@@ -1,0 +1,15 @@
+{
+  "localizedAt": "2026-10-22T14:11:57.283Z",
+  "heroes": {
+    "complete": 254,
+    "failed": 0
+  },
+  "abilities": {
+    "complete": 614,
+    "failed": 120
+  },
+  "items": {
+    "complete": 415,
+    "failed": 105
+  }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta
+			name="description"
+			content="遗迹牌局：用 DOTA2 英雄技能与装备构筑牌组，完成五场远征的单人卡牌游戏。"
+		/>
+		<meta name="theme-color" content="#0b0e0c" />
+		<title>遗迹牌局</title>
+		<link rel="stylesheet" href="./styles.css" />
+	</head>
+	<body>
+		<a class="skip-link" href="#game-root">跳到游戏</a>
+		<div id="game-root" class="game-shell"></div>
+		<div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+		<dialog id="collection-dialog" class="modal collection-modal" aria-labelledby="collection-title"></dialog>
+		<dialog id="help-dialog" class="modal help-modal" aria-labelledby="help-title"></dialog>
+		<noscript>
+			<div class="noscript">需要启用 JavaScript 才能进入遗迹牌局。</div>
+		</noscript>
+		<script src="./data/heroes.js"></script>
+		<script src="./data/items.js"></script>
+		<script src="./app.js"></script>
+	</body>
+</html>
