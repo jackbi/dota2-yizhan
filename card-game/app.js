@@ -1334,32 +1334,30 @@
 				: game.battle.energy < cost
 					? "法力不足"
 					: "";
+		const variant = card.kind === "item" ? "cg-item" : "cg-ability";
+		const ultimate = card.kind === "ultimate" ? "cg-ultimate" : "";
 		return `
 			<button
-				class="card kind-${esc(card.kind)} ${disabled ? "disabled" : ""}"
+				class="cg-card ${variant} ${ultimate} ${disabled ? "is-disabled" : ""}"
 				type="button"
 				data-action="play-card"
 				data-card-id="${esc(card.uid)}"
 				data-card-index="${index + 1}"
 				aria-disabled="${disabled}"
 				aria-label="${esc(card.name)}，消耗 ${cost} 点法力，${esc(card.summary)}"
-				title="${reason || `${esc(card.name)} · ${esc(card.summary)}`}"
+				title="${reason || `${esc(card.name)} · ${esc(card.desc || card.summary)}`}"
 			>
-				<span class="card-cost">${cost}${costDiscount ? '<small style="font-size:7px;color:var(--gold)">↓</small>' : ""}</span>
-				<span class="card-kind">${esc(card.kindLabel)}</span>
-				<span class="card-art">
+				<span class="cg-art">
 					<img src="${esc(cardImage(card))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
-					<span class="card-hero-mini">${esc(card.source)}</span>
 				</span>
-				<span class="card-body">
-					<span class="card-name">${esc(card.name)}</span>
-					<span class="card-effect">${esc(card.summary)}</span>
+				<span class="cg-cost">${cost}${costDiscount ? "<small>↓</small>" : ""}</span>
+				<span class="cg-type">${esc(card.kindLabel)}</span>
+				<span class="cg-plate"><span class="cg-name">${esc(card.name)}</span></span>
+				<span class="cg-text">${esc(card.summary)}</span>
+				<span class="cg-foot">
+					<span class="cg-attr attr-${esc(card.attr)}">${esc(ATTRS[card.attr]?.label || "全才")}</span>
+					<span class="cg-source">${esc(reason || card.source)}</span>
 				</span>
-				<span class="card-flavor">
-					<span class="attr-${esc(card.attr)}">${esc(ATTRS[card.attr]?.label || "全才")}</span>
-					<span>${reason || `按 ${index + 1}`}</span>
-				</span>
-				<span class="card-tooltip"><strong>${esc(card.name)}</strong>${esc(card.desc)}</span>
 			</button>
 		`;
 	}
