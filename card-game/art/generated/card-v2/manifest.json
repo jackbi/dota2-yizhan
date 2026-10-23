@@ -1,0 +1,64 @@
+{
+	"generatedAt": "2026-10-23T09:15:09.681Z",
+	"model": "z_image_turbo_int8_convrot",
+	"size": [
+		768,
+		512
+	],
+	"heroes": {
+		"crystal-maiden": {
+			"name": "水晶室女",
+			"attr": "INT",
+			"seed": 20261023,
+			"promptId": "7f228606-14fc-459f-be83-38f66dca226a",
+			"file": "hero-crystal-maiden.png",
+			"bytes": 643577,
+			"status": "ok"
+		},
+		"axe": {
+			"name": "斧王",
+			"attr": "STR",
+			"seed": 20261023,
+			"promptId": "700d2690-d94c-4271-b63c-e0af4d18d59a",
+			"file": "hero-axe.png",
+			"bytes": 594943,
+			"status": "ok"
+		},
+		"anti-mage": {
+			"name": "敌法师",
+			"attr": "AGI",
+			"seed": 20261023,
+			"promptId": "01890c5a-1090-4ef6-91fe-8b963c413253",
+			"file": "hero-anti-mage.png",
+			"bytes": 626525,
+			"status": "ok"
+		},
+		"lina": {
+			"name": "莉娜",
+			"attr": "INT",
+			"seed": 20261023,
+			"promptId": "22224bd9-0d03-4c5c-a31f-74ad5c722ed1",
+			"file": "hero-lina.png",
+			"bytes": 644147,
+			"status": "ok"
+		},
+		"tidehunter": {
+			"name": "潮汐猎人",
+			"attr": "STR",
+			"seed": 20261023,
+			"promptId": "d1b4ead4-6b5d-4855-8607-f33ce72fad0d",
+			"file": "hero-tidehunter.png",
+			"bytes": 657354,
+			"status": "ok"
+		},
+		"tinker": {
+			"name": "修补匠",
+			"attr": "INT",
+			"seed": 20261023,
+			"promptId": "84d778cb-72f8-43e0-8e48-9cfabcd845a4",
+			"file": "hero-tinker.png",
+			"bytes": 613039,
+			"status": "ok"
+		}
+	}
+}

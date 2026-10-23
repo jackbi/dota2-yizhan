@@ -179,3 +179,32 @@ art/
 ```
 
 命名必须带内容 slug（`hero-juggernaut`、`ability-blade-fury`、`item-bkb`），不要用数字 ID——内容表重建时 ID 会漂移。
+
+## 9. 批量管线
+
+三条命令构成完整回路，缺一条都会退化成手工操作：
+
+```bash
+# 1. 生成（可断点续做，已存在的会跳过）
+node card-game/art/batch-heroes.mjs            # 全部锚点
+node card-game/art/batch-heroes.mjs --only axe,lina   # 指定
+node card-game/art/batch-heroes.mjs --force    # 重画
+
+# 2. 生成前端映射（英雄 ID → 图片路径）
+node card-game/art/build-art-map.mjs
+
+# 3. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
+```
+
+- 锚点表在 `art/hero-anchors.mjs`，**新英雄只要往数组里加一项**，其余全自动。
+- 生成结果写 `manifest.json`（含 slug / seed / prompt_id / 状态），失败的条目重跑同一条命令即可续做，不会重复消耗 GPU。
+- `art-map.js` 是生成物，但**必须提交**——`index.html` 直接引用它；缺文件时 `heroArt()` 会整体回落到原版素材，不会报错。
+- 已经画过的英雄不会重复生成，所以分批推进没有额外成本。
+
+## 10. 已知的混合期
+
+在 127 位英雄全部画完之前，游戏里会同时出现手绘 Q 版和原版 3D 立绘。这不是 bug：
+
+- 新美术优先，没画的自动用原版兜底
+- 选人界面 4:3 的图框配 3:2 的新图会裁掉两侧，`cards-v2.css` 里已按 `src*="card-v2"` 单独覆盖了 `object-position`
+- 全部画完后这份混合会自然消失，期间不要为了"统一"去改原版素材

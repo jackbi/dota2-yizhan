@@ -462,3 +462,20 @@
 	background: linear-gradient(90deg, transparent, var(--cg-gold-hi), transparent);
 	opacity: 0.75;
 }
+
+/* ---------------------------------------------------------------- 与新美术共存的适配 */
+
+/*
+ * 选人/图鉴的大图框是 4:3，而新美术是 3:2 的横构图。
+ * 原来的 object-position: top center 是按 DOTA 官方立绘调的（人物偏上、下方留白多），
+ * 套到新图上会把头顶切掉，所以按图片来源单独覆盖一次。
+ */
+.hero-portrait img[src*="card-v2"],
+.hero-detail-portrait img[src*="card-v2"] {
+	object-position: center 38%;
+}
+
+/* 战斗背景同理：新图主体居中，不要贴着顶部裁 */
+.battlefield-bg[src*="card-v2"] {
+	object-position: center 30%;
+}

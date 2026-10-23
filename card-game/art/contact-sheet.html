@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>英雄插画样张 · 校验用</title>
+		<link rel="stylesheet" href="../cards-v2.css" />
+		<style>
+			body {
+				margin: 0;
+				padding: 30px 26px 60px;
+				background:
+					radial-gradient(120% 80% at 50% -10%, #1b241c 0%, transparent 60%),
+					linear-gradient(180deg, #0a0d0a, #070907);
+				color: #d8cbb4;
+				font-family: var(--font-ui, system-ui, sans-serif);
+			}
+			h1 {
+				margin: 0 0 6px;
+				font-family: var(--font-display, "Russo One"), sans-serif;
+				font-size: 22px;
+				color: var(--cg-gold-hi, #f6e3b0);
+			}
+			p.lede {
+				margin: 0 0 22px;
+				font-size: 12.5px;
+				line-height: 1.65;
+				color: #8c7f66;
+				max-width: 70ch;
+			}
+			h2 {
+				margin: 26px 0 10px;
+				font-family: var(--font-display, "Russo One"), sans-serif;
+				font-size: 12px;
+				letter-spacing: 0.14em;
+				color: var(--cg-gold, #d8b06a);
+			}
+			.row {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 16px;
+				align-items: flex-start;
+			}
+			.label {
+				margin-top: 6px;
+				font-size: 11px;
+				text-align: center;
+				color: #8c7f66;
+			}
+			.cell {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>英雄插画样张</h1>
+		<p class="lede">
+			同一套锚点模板产出的 7 位英雄。判读标准：把整张图缩小到手指盖大小，仍然能说出“这是谁”，而不是“一个角色”。
+			下面第一排是卡面尺寸（168px），第二排是真实手牌尺寸（142px）。
+		</p>
+
+		<h2>卡面尺寸 · 168px</h2>
+		<div class="row" id="row-big"></div>
+
+		<h2>手牌尺寸 · 142px</h2>
+		<div class="row" id="row-small"></div>
+
+		<script>
+			const SAMPLES = [
+				["主宰", "AGI", "hero-juggernaut-a.png"],
+				["水晶室女", "INT", "hero-crystal-maiden.png"],
+				["斧王", "STR", "hero-axe.png"],
+				["敌法师", "AGI", "hero-anti-mage.png"],
+				["莉娜", "INT", "hero-lina.png"],
+				["潮汐猎人", "STR", "hero-tidehunter.png"],
+				["修补匠", "INT", "hero-tinker.png"],
+			];
+
+			const ATTR_LABEL = { STR: "力量", AGI: "敏捷", INT: "智力", UNI: "全才" };
+
+			function card(name, attr, file) {
+				return `
+					<article class="cg-card cg-hero">
+						<div class="cg-art"><img src="./generated/card-v2/${file}" alt="${name}" /></div>
+						<span class="cg-cost">2</span>
+						<span class="cg-type">英雄</span>
+						<div class="cg-plate"><h3 class="cg-name">${name}</h3></div>
+						<div class="cg-text">这是一段用于检查排版长度的占位文本，真实卡面会显示英雄被动的一句话说明。</div>
+						<div class="cg-foot">
+							<span class="cg-attr attr-${attr}">${ATTR_LABEL[attr]}</span>
+							<span class="cg-source">${file.replace("hero-", "").replace(".png", "")}</span>
+						</div>
+					</article>`;
+			}
+
+			const big = document.getElementById("row-big");
+			const small = document.getElementById("row-small");
+			for (const [name, attr, file] of SAMPLES) {
+				big.insertAdjacentHTML("beforeend", `<div class="cell">${card(name, attr, file)}</div>`);
+				small.insertAdjacentHTML(
+					"beforeend",
+					`<div class="cell">${card(name, attr, file).replace("cg-card cg-hero", "cg-card cg-hero cg-compact")}</div>`,
+				);
+			}
+		</script>
+	</body>
+</html>

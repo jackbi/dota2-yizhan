@@ -142,6 +142,9 @@
 	}
 
 	function heroArt(hero, crop = true) {
+		// 新美术优先：art-map.js 由 art/build-art-map.mjs 生成，缺失时整体回落原版素材
+		const painted = window.CARD_ART?.heroes?.[String(hero.id)];
+		if (painted) return `./${painted}`;
 		return (crop ? hero.imgCrop : hero.img) || hero.img || hero.imgCrop || "";
 	}
 

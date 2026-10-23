@@ -148,6 +148,7 @@
 			</section>
 		</div>
 
+		<script src="./generated/card-v2/art-map.js"></script>
 		<script src="../data/heroes.js"></script>
 		<script src="../data/items.js"></script>
 		<script>
@@ -155,6 +156,10 @@
 			const ITEMS = (window.DOTA_ITEMS && window.DOTA_ITEMS.items) || [];
 
 			// 新美术样本的映射；没有新图的走原版素材兜底
+			// build-art-map.mjs 产出的映射，路径相对 card-game 根目录
+			const ART = (window.CARD_ART && window.CARD_ART.heroes) || {};
+			const heroPainted = (id) => (ART[String(id)] ? "../" + ART[String(id)] : null);
+
 			const NEW_ART = {
 				"hero:8": "./generated/card-v2/hero-juggernaut-a.png",
 				"ability:5028": "./generated/card-v2/ability-blade-fury.png",
@@ -195,7 +200,7 @@
 			}
 
 			function heroCard(hero, extraClass) {
-				const art = NEW_ART["hero:" + hero.id] || hero.imgCrop || hero.img;
+				const art = NEW_ART["hero:" + hero.id] || heroPainted(hero.id) || hero.imgCrop || hero.img;
 				const passive = hero.passive ? hero.passive.desc : "";
 				return card({
 					variant: "hero",
