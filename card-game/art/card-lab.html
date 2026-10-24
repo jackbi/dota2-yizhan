@@ -155,16 +155,16 @@
 			const HEROES = (window.DOTA_HEROES && window.DOTA_HEROES.heroes) || [];
 			const ITEMS = (window.DOTA_ITEMS && window.DOTA_ITEMS.items) || [];
 
-			// 新美术样本的映射；没有新图的走原版素材兜底
-			// build-art-map.mjs 产出的映射，路径相对 card-game 根目录
-			const ART = (window.CARD_ART && window.CARD_ART.heroes) || {};
-			const heroPainted = (id) => (ART[String(id)] ? "../" + ART[String(id)] : null);
-
-			const NEW_ART = {
-				"hero:8": "./generated/card-v2/hero-juggernaut-a.png",
-				"ability:5028": "./generated/card-v2/ability-blade-fury.png",
-				"item:black_king_bar": "./generated/card-v2/item-bkb.png",
+			// build-art-map.mjs 产出的映射，路径相对 card-game 根目录；没有新图的走原版素材兜底
+			const ART = window.CARD_ART || {};
+			const painted = (kind, key) => {
+				const src = ART[kind] && ART[kind][String(key)];
+				return src ? "../" + src : null;
 			};
+			const local = (path) => (path ? "../" + String(path).replace(/^\.\//, "") : null);
+			const heroPainted = (id) => painted("heroes", id);
+			const abilityPainted = (id) => painted("abilities", id);
+			const itemPainted = (key) => painted("items", key);
 
 			const ATTR = {
 				STR: { label: "力量", short: "力" },
@@ -200,7 +200,8 @@
 			}
 
 			function heroCard(hero, extraClass) {
-				const art = NEW_ART["hero:" + hero.id] || heroPainted(hero.id) || hero.imgCrop || hero.img;
+				// 官方素材路径是相对 card-game 根目录的，本页在 art/ 下，必须补一级
+				const art = heroPainted(hero.id) || local(hero.imgCrop || hero.img);
 				const passive = hero.passive ? hero.passive.desc : "";
 				return card({
 					variant: "hero",
@@ -216,7 +217,7 @@
 			}
 
 			function abilityCard(hero, ability, extraClass) {
-				const art = NEW_ART["ability:" + ability.id] || ability.img;
+				const art = abilityPainted(ability.id) || local(ability.img);
 				const mana = Number(ability.manaCost) || 0;
 				let cost = mana <= 75 ? 1 : mana <= 125 ? 2 : mana <= 200 ? 3 : 4;
 				if (ability.isUltimate) cost = Math.max(3, cost);
@@ -234,7 +235,7 @@
 			}
 
 			function itemCard(item, extraClass) {
-				const art = NEW_ART["item:" + item.key] || item.img;
+				const art = itemPainted(item.key) || local(item.img);
 				return card({
 					variant: "item",
 					cost: Math.max(1, Math.min(5, Math.round((item.cost || 1000) / 1200))),
