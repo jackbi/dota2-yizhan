@@ -258,7 +258,8 @@ async function uploadInit(task) {
 	const source = resolve(import.meta.dirname, "..", task.init.replace(/^\.\//, ""));
 	const buf = await readFile(source);
 	const form = new FormData();
-	form.append("image", new Blob([buf]), task.file);
+	// 只能传文件名：带子目录会让 ComfyUI 往 input/items/ 写，而那个目录不存在
+	form.append("image", new Blob([buf]), basename(task.file));
 	form.append("overwrite", "true");
 	const res = await api("/upload/image", { method: "POST", body: form });
 	const json = await res.json();
