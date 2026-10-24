@@ -141,11 +141,24 @@
 		return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.help}</svg>`;
 	}
 
+	// 新美术优先：art-map.js 由 art/build-art-map.mjs 生成，缺失时整体回落原版素材
+	function paintedArt(kind, key) {
+		const src = window.CARD_ART?.[kind]?.[String(key)];
+		return src ? `./${src}` : "";
+	}
+
 	function heroArt(hero, crop = true) {
-		// 新美术优先：art-map.js 由 art/build-art-map.mjs 生成，缺失时整体回落原版素材
-		const painted = window.CARD_ART?.heroes?.[String(hero.id)];
-		if (painted) return `./${painted}`;
+		const painted = paintedArt("heroes", hero.id);
+		if (painted) return painted;
 		return (crop ? hero.imgCrop : hero.img) || hero.img || hero.imgCrop || "";
+	}
+
+	function abilityArt(ability) {
+		return paintedArt("abilities", ability?.id) || ability?.img || "";
+	}
+
+	function itemArt(item) {
+		return paintedArt("items", item?.key) || item?.img || "";
 	}
 
 	function cardImage(card) {
@@ -402,7 +415,7 @@
 			name: ability.name || (kind === "ultimate" ? "终极技能" : "战斗技能"),
 			source: hero.name,
 			desc: ability.desc || `${hero.name}施放${ability.name}。`,
-			img: ability.img || heroArt(hero, false),
+			img: abilityArt(ability) || heroArt(hero, false),
 			attr: hero.attr,
 			cost,
 			effects,
@@ -955,7 +968,7 @@
 				name: item.name,
 				source: "主动装备",
 				desc: item.desc,
-				img: item.img,
+				img: itemArt(item),
 				attr: "UNI",
 				cost: clamp(Math.round((Number(item.cooldown) || 25) / 14), 1, 3),
 				effects,
@@ -1014,7 +1027,7 @@
 			key: item.key,
 			name: item.name,
 			cost: item.cost,
-			img: item.img,
+			img: itemArt(item),
 			desc: item.desc,
 			category: item.group || item.sectionLabel || "中立装备",
 			effect: deriveItemEffect(item),
@@ -1214,7 +1227,7 @@
 													.map(
 														(ability) => `
 															<div class="ability-mini" title="${esc(ability.name)}">
-																<img src="${esc(ability.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
+																<img src="${esc(abilityArt(ability))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
 																<span>${esc(ability.name)}</span>
 															</div>
 														`,
@@ -1623,7 +1636,7 @@
 						.map(
 							(item) => `
 								<button class="library-item" type="button" data-action="library-item" data-item-key="${esc(item.key)}">
-									<img src="${esc(item.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
+									<img src="${esc(itemArt(item))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
 									<span>
 										<strong>${esc(item.name)}</strong>
 										<span>${esc(item.group || item.sectionLabel || "装备")} · ${item.cost.toLocaleString("zh-CN")} 金</span>
@@ -1718,7 +1731,7 @@
 							.map(
 								(ability) => `
 									<div class="ability-detail">
-										<img src="${esc(ability.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
+										<img src="${esc(abilityArt(ability))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
 										<div>
 											<h5>${esc(ability.name)} ${ability.isUltimate ? '<span class="tag hot">终极</span>' : ability.isInnate ? '<span class="tag">先天</span>' : ""}</h5>
 											<p>${esc(ability.desc)}</p>
@@ -1739,7 +1752,7 @@
 		return `
 			<div class="item-detail-layout">
 				<aside>
-					<img class="item-detail-icon" src="${esc(item.img)}" alt="${esc(item.name)}" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
+					<img class="item-detail-icon" src="${esc(itemArt(item))}" alt="${esc(item.name)}" referrerpolicy="no-referrer" onerror="this.src='./assets/placeholder.png';this.onerror=null" />
 				</aside>
 				<div>
 					<div class="section-line">
