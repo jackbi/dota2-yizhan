@@ -222,8 +222,35 @@ function buildWorkflow(task, initImage) {
 
 async function api(path, init) {
 	const res = await fetch(`${host}${path}`, init);
-	if (!res.ok) throw new Error(`${path} -> ${res.status} ${await res.text()}`);
+	if (!res.ok) {
+		const body = await res.text();
+		const error = new Error(`${path} -> ${res.status} ${body.slice(0, 120)}`);
+		error.status = res.status;
+		throw error;
+	}
 	return res;
+}
+
+/**
+ * 网络与服务端的抖动不该被当成"这张图生不出来"。
+ * ComfyUI 在中断任务后短暂会对 /upload/image 返 500，重试一次就好了。
+ */
+async function withRetry(label, fn, tries = 3) {
+	let last;
+	for (let attempt = 1; attempt <= tries; attempt += 1) {
+		try {
+			return await fn();
+		} catch (error) {
+			last = error;
+			// 4xx 是工作流本身的问题，重试没有意义
+			if (error.status && error.status >= 400 && error.status < 500) break;
+			if (attempt < tries) {
+				console.log(`  ↻ ${label} 第 ${attempt} 次失败，${attempt * 2}s 后重试：${String(error.message).slice(0, 80)}`);
+				await new Promise((r) => setTimeout(r, attempt * 2000));
+			}
+		}
+	}
+	throw last;
 }
 
 /** 把本地垫图传给 ComfyUI，返回 LoadImage 可用的名字 */
@@ -337,17 +364,19 @@ for (const klass of wanted) {
 
 	let cursor = 0;
 	let ok = 0;
+	let consecutiveFailures = 0;
+	let aborted = false;
 	const failed = [];
 	const startedAt = Date.now();
 
 	const pump = async () => {
-		while (cursor < todo.length) {
+		while (cursor < todo.length && !aborted) {
 			const task = todo[cursor];
 			cursor += 1;
 			const t0 = Date.now();
 			try {
-				const initImage = initClasses.has(klass) && task.init ? await uploadInit(task) : null;
-				const promptId = await queue(task, initImage);
+				const initImage = initClasses.has(klass) && task.init ? await withRetry("上传垫图", () => uploadInit(task)) : null;
+				const promptId = await withRetry("入队", () => queue(task, initImage));
 				const bytes = await waitDownload(task, promptId);
 				const seconds = Math.round((Date.now() - t0) / 1000);
 				manifest.classes[klass].assets[task.key] = {
@@ -360,6 +389,7 @@ for (const klass of wanted) {
 					status: "ok",
 				};
 				ok += 1;
+				consecutiveFailures = 0;
 				const elapsed = Math.round((Date.now() - startedAt) / 1000);
 				const eta = Math.round((elapsed / ok) * (todo.length - ok));
 				console.log(
@@ -368,7 +398,13 @@ for (const klass of wanted) {
 			} catch (error) {
 				manifest.classes[klass].assets[task.key] = { ...task.meta, file: task.file, status: "failed", error: String(error) };
 				failed.push(task.file);
+				consecutiveFailures += 1;
 				console.log(`  ✗ ${task.file}  ${error}`);
+				// 连续失败说明服务端出了问题，继续跑只会把剩下的任务全标成失败
+				if (consecutiveFailures >= 5) {
+					aborted = true;
+					console.log(`  ! 连续 ${consecutiveFailures} 张失败，停止本次运行。修好服务后重跑同一条命令即可续做。`);
+				}
 			}
 			if (ok % 5 === 0) await saveManifest();
 		}
@@ -383,7 +419,7 @@ for (const klass of wanted) {
 	await saveManifest();
 
 	const minutes = ((Date.now() - startedAt) / 60000).toFixed(1);
-	console.log(`[${label}] 完成 ${ok} 张，失败 ${failed.length} 张，用时 ${minutes} 分钟`);
+	console.log(`[${label}] 完成 ${ok} 张，失败 ${failed.length} 张，用时 ${minutes} 分钟${aborted ? "（已熔断）" : ""}`);
 	if (failed.length) console.log(`  失败：${failed.join(", ")}（重跑同一条命令即可续做）`);
 }
 
