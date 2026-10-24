@@ -72,12 +72,25 @@ if (!placeholderPrint) {
 }
 
 const classes = values.class === "all" ? ["hero", "ability", "item"] : [values.class];
-const files = [];
-for (const file of (await readdir(outDir)).sort()) {
-	if (!/\.png$/.test(file)) continue;
-	if (!classes.some((prefix) => file.startsWith(`${prefix}-`))) continue;
-	files.push(file);
+// 产物分在 heroes/ abilities/ items/ 里，递归收集（相对路径）
+async function collect(base, relative = "") {
+	const here = resolve(base, relative);
+	const out = [];
+	for (const entry of await readdir(here, { withFileTypes: true })) {
+		const child = relative ? `${relative}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) {
+			if (entry.name === "test") continue;
+			out.push(...(await collect(base, child)));
+		} else if (entry.name.endsWith(".png")) {
+			out.push(child);
+		}
+	}
+	return out;
 }
+
+const files = (await collect(outDir))
+	.sort()
+	.filter((file) => classes.some((prefix) => file.split("/").pop().startsWith(`${prefix}-`)));
 
 if (!files.length) {
 	console.log("没有可巡检的图");
@@ -97,7 +110,7 @@ for (const file of files) {
 	const brightness = mean(print);
 	const logoDistance = distance(print, placeholderPrint);
 	if (logoDistance < similarLimit) logoHits.push([file, logoDistance.toFixed(1)]);
-	if (file.startsWith("hero-") && brightness < darkLimit) darkHits.push([file, Math.round(brightness)]);
+	if (file.split("/").pop().startsWith("hero-") && brightness < darkLimit) darkHits.push([file, Math.round(brightness)]);
 }
 
 console.log(`巡检 ${files.length} 张（logo 相似阈值 ${similarLimit}，过暗阈值 ${darkLimit}）`);

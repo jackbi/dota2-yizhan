@@ -17,6 +17,7 @@
 
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { resolve } from "node:path";
@@ -45,10 +46,13 @@ manifest.classes = manifest.classes || {};
 manifest.classes.abilities = manifest.classes.abilities || { size: [512, 512], assets: {} };
 manifest.classes.items = manifest.classes.items || { size: [512, 512], assets: {} };
 
-const sourceOf = (base) => {
-	for (const ext of [".webp", ".png"]) {
-		const p = resolve(outDir, `${base}${ext}`);
-		if (existsSync(p)) return p;
+/** 先找分类目录，再回落旧的平铺位置 */
+const sourceOf = (base, ...dirs) => {
+	for (const dir of dirs) {
+		for (const ext of [".webp", ".png"]) {
+			const p = resolve(outDir, dir ? `${dir}/${base}${ext}` : `${base}${ext}`);
+			if (existsSync(p)) return p;
+		}
 	}
 	return null;
 };
@@ -60,16 +64,17 @@ const missingHero = [];
 
 for (const hero of heroes) {
 	const slug = slugOf(hero.nameEn);
-	const heroArt = sourceOf(`hero-${slug}`);
+	const heroArt = sourceOf(`hero-${slug}`, "heroes", "");
 	for (const [index, ability] of hero.abilities.entries()) {
 		if (!isPlaceholder(ability.img)) continue;
 		const key = `${slug}-${index + 1}`;
-		const dest = resolve(outDir, `ability-${key}.png`);
+		const dest = resolve(outDir, "abilities", `ability-${key}.png`);
 		if (!heroArt) {
 			missingHero.push(hero.name);
 			continue;
 		}
 		if (!values.dry) {
+			await mkdir(dirname(dest), { recursive: true });
 			// sips 居中裁方形：立绘是 768×512，裁成 512×512 正好取到中间的头部
 			await run("sips", ["-s", "format", "png", "-c", "512", "512", heroArt, "--out", dest]);
 		}
@@ -79,7 +84,7 @@ for (const hero of heroes) {
 			hero: hero.name,
 			heroSlug: slug,
 			index: index + 1,
-			file: `ability-${key}.png`,
+			file: `abilities/ability-${key}.png`,
 			derived: "hero-portrait",
 			status: "ok",
 		};
@@ -89,8 +94,10 @@ for (const hero of heroes) {
 
 // ---------------------------------------------------------------- 图纸：共用卷轴
 
-const scrollFile = "item-recipe-scroll.png";
-const scrollReady = existsSync(resolve(outDir, scrollFile));
+const scrollFile = "items/item-recipe-scroll.png";
+const scrollReady = ["items/item-recipe-scroll.png", "item-recipe-scroll.png"].some((p) => existsSync(resolve(outDir, p)))
+	? scrollFile
+	: null;
 let recipes = 0;
 const recipeNames = [];
 
@@ -104,7 +111,7 @@ for (const item of items) {
 		key: item.key,
 		cost: item.cost,
 		group: item.group || "合成图纸",
-		file: scrollFile,
+		file: scrollReady,
 		derived: "shared-recipe-scroll",
 		status: "ok",
 	};

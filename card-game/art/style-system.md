@@ -173,7 +173,7 @@ Q 版会牺牲写实细节，所以**身份必须由 3 个"即使只剩 40 像�
 
 固定 seed 并落盘任务 JSON，任何一张不合格都按 seed 重跑，不做手工挑选式返工。
 
-## 5. 验收：眯眼测试
+## 6. 验收：眯眼测试
 
 **这是唯一有效的验收手段，不要用"看着挺好看"来判断。**
 
@@ -228,12 +228,15 @@ art/
   card-lab.html              # 卡牌设计台（验收 + 观感确认）
   contact-sheet.html         # 英雄缩略图对照
   generated/
-    card-v2/                 # 本规范的产出
-      hero-<slug>.png        # 768×512
-      ability-<heroSlug>-<序号>.png   # 512×512
-      item-<itemKey>.png     # 512×512
-      manifest.json          # 每张图的 seed / prompt_id / 状态
+    card-v2/                 # 本规范的产出，按类别分目录
+      heroes/hero-<slug>.png            # 768×512
+      abilities/ability-<heroSlug>-<序号>.png   # 512×512
+      abilities/ability-<heroSlug>-<序号>.png    # 占位图来源的技能，用英雄立绘裁方形
+      items/item-<itemKey>.png          # 512×512
+      items/item-recipe-scroll.png      # 全部「图纸」共用
+      manifest.json          # 每张图的 seed / prompt_id / 状态，file 字段带目录
       art-map.js             # 生成物，必须提交
+      crop-focus.css         # 4:3 选人框的纵向焦点覆盖，只有例外才生成
       test/                  # 眯眼测试缩略图，不进生产
 ```
 
@@ -249,17 +252,20 @@ node card-game/art/batch-art.mjs --class abilities --only axe     # 只跑斧王
 node card-game/art/batch-art.mjs --class all --init abilities,items --denoise 0.62   # 图标走垫图
 node card-game/art/batch-art.mjs --dry                            # 只打印计划，不入队
 
-# 2. 占位图兜底（技能用英雄立绘裁方形、图纸共用卷轴），需先跑完英雄批次
+# 2. 把旧产物迁进分类目录（幂等，已迁过的不会动）
+node card-game/art/migrate-layout.mjs
+
+# 3. 占位图兜底（技能用英雄立绘裁方形、图纸共用卷轴），需先跑完英雄批次
 node card-game/art/derive-fallback-icons.mjs
 
-# 3. 压体积（PNG → WebP，英雄 512 宽 / 图标 320 见方，质量 88）
+# 4. 压体积（PNG → WebP，英雄 512 宽 / 图标 320 见方，质量 88）
 node card-game/art/optimize-art.mjs
 node card-game/art/optimize-art.mjs --dry          # 只统计体积
 
-# 4. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
+# 5. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
 node card-game/art/build-art-map.mjs
 
-# 5. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
+# 6. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
 ```
 
 - 锚点表在 `art/hero-anchors.mjs`，**新英雄只要往表里加一行**（`slug|头部|符号|配色`），姿势与背景有默认值。

@@ -20,6 +20,7 @@
  */
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -57,10 +58,11 @@ const outDir = resolve(values.out);
 const windowSize = Math.max(1, Number(values.window) || 3);
 const baseSeed = Number(values["base-seed"]) || 20261023;
 
+// 三类资产分目录存放：一个目录里堆一千多个文件既不好翻，也不好按类打包
 const CLASSES = {
-	heroes: { width: 768, height: 512, label: "英雄" },
-	abilities: { width: 512, height: 512, label: "技能" },
-	items: { width: 512, height: 512, label: "装备" },
+	heroes: { width: 768, height: 512, label: "英雄", dir: "heroes" },
+	abilities: { width: 512, height: 512, label: "技能", dir: "abilities" },
+	items: { width: 512, height: 512, label: "装备", dir: "items" },
 };
 
 // ---------------------------------------------------------------- 素材清单
@@ -91,7 +93,7 @@ const TASKS = {
 			return {
 				klass: "heroes",
 				key: anchor.slug,
-				file: `hero-${anchor.slug}.png`,
+				file: `${CLASSES.heroes.dir}/hero-${anchor.slug}.png`,
 				prompt: heroPrompt(anchor),
 				negative: NEGATIVE,
 				meta: { name: h.name, nameEn: h.nameEn, attr: h.attr },
@@ -110,7 +112,7 @@ const TASKS = {
 				skip: isPlaceholder(ability.img),
 				init: ability.img,
 				key: `${slug}-${index + 1}`,
-				file: `ability-${slug}-${index + 1}.png`,
+				file: `${CLASSES.abilities.dir}/ability-${slug}-${index + 1}.png`,
 				prompt: abilityPrompt({
 					heroName: h.name,
 					name: ability.name,
@@ -136,7 +138,7 @@ const TASKS = {
 			klass: "items",
 			init: item.img,
 			key: itemSlug(item.key),
-			file: `item-${itemSlug(item.key)}.png`,
+			file: `${CLASSES.items.dir}/item-${itemSlug(item.key)}.png`,
 			prompt: itemPrompt(item),
 			negative: NEGATIVE_ICON,
 			meta: { name: item.name, key: item.key, cost: item.cost, group: item.group || item.sectionLabel || "" },
@@ -146,7 +148,7 @@ const TASKS = {
 			klass: "items",
 			init: null,
 			key: "recipe-scroll",
-			file: "item-recipe-scroll.png",
+			file: `${CLASSES.items.dir}/item-recipe-scroll.png`,
 			prompt: recipeScrollPrompt(),
 			negative: NEGATIVE_ICON,
 			meta: { name: "图纸", key: "recipe-scroll", cost: 0, group: "合成图纸", synthetic: true },
@@ -261,7 +263,9 @@ async function waitDownload(task, promptId, timeoutMs = 420_000) {
 		if (!image) continue;
 		const qs = new URLSearchParams({ filename: image.filename, subfolder: image.subfolder || "", type: image.type });
 		const buf = Buffer.from(await (await api(`/view?${qs}`)).arrayBuffer());
-		await writeFile(resolve(outDir, task.file), buf);
+		const dest = resolve(outDir, task.file);
+		await mkdir(dirname(dest), { recursive: true });
+		await writeFile(dest, buf);
 		return buf.length;
 	}
 	throw new Error(`等待超时（${Math.round(timeoutMs / 1000)}s）`);
@@ -308,9 +312,11 @@ for (const klass of wanted) {
 	let todo = TASKS[klass];
 	if (only) todo = todo.filter((t) => only.has(t.key) || only.has(t.meta.name) || only.has(t.meta.heroSlug));
 	if (values.limit) todo = todo.slice(0, Number(values.limit));
-	// optimize-art.mjs 会把 PNG 转成 WebP，所以两种后缀都算「已有」
+	// 三种情况都算「已有」：分目录后的新路径、迁移前的平铺路径、以及优化后的 .webp
 	const has = (task) =>
-		existsSync(resolve(outDir, task.file)) || existsSync(resolve(outDir, task.file.replace(/\.png$/, ".webp")));
+		[task.file, basename(task.file)].some((relative) =>
+			[relative, relative.replace(/\.png$/, ".webp")].some((candidate) => existsSync(resolve(outDir, candidate))),
+		);
 	if (!values.force) todo = todo.filter((t) => !has(t));
 
 	const total = TASKS[klass].length;

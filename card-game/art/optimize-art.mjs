@@ -13,11 +13,11 @@
  * 生成的图仍是 PNG 原件，所以想让 build-art-map.mjs 生效，转完要重跑它。
  */
 
-import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const run = promisify(execFile);
@@ -41,11 +41,29 @@ const LONG_EDGE = [
 ];
 
 function longEdgeFor(file) {
-	const hit = LONG_EDGE.find(([prefix]) => file.startsWith(prefix));
+	// file 可能带子目录前缀，只看文件名
+	const name = file.split("/").pop();
+	const hit = LONG_EDGE.find(([prefix]) => name.startsWith(prefix));
 	return hit ? hit[1] : 384;
 }
 
-const files = (await readdir(dir)).filter((file) => file.endsWith(".png"));
+// 产物分在 heroes/ abilities/ items/ 三个子目录里，逐层收集
+async function collectPng(base, relative = "") {
+	const here = resolve(base, relative);
+	const out = [];
+	for (const entry of await readdir(here, { withFileTypes: true })) {
+		const child = relative ? `${relative}/${entry.name}` : entry.name;
+		if (entry.isDirectory()) {
+			if (entry.name === "test") continue;
+			out.push(...(await collectPng(base, child)));
+		} else if (entry.name.endsWith(".png")) {
+			out.push(child);
+		}
+	}
+	return out;
+}
+
+const files = (await collectPng(dir)).sort();
 if (!files.length) {
 	console.log("没有 PNG 可转换");
 	process.exit(0);
@@ -60,6 +78,7 @@ console.log(`${values.dry ? "试算" : "转换"} ${files.length} 张，质量 ${
 
 for (const file of files) {
 	const source = resolve(dir, file);
+	await mkdir(dirname(source), { recursive: true }).catch(() => {});
 	const sourceStat = await stat(source);
 	before += sourceStat.size;
 	if (values.dry) continue;

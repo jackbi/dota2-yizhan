@@ -62,7 +62,9 @@ async function rowsOf(path) {
 	return { top: top / 64, spread };
 }
 
-const files = (await readdir(outDir)).filter((f) => /^hero-.*\.(webp|png)$/.test(f));
+const heroDir = resolve(outDir, "heroes");
+const scanDir = existsSync(heroDir) ? heroDir : outDir;
+const files = (await readdir(scanDir)).filter((f) => /^hero-.*\.(webp|png)$/.test(f));
 if (!files.length) {
 	console.error("还没有英雄立绘");
 	process.exit(1);
@@ -85,7 +87,7 @@ const stats = { ok: 0, need: 0, noSubject: 0 };
 const noSubject = [];
 
 for (const [slug, file] of [...bySlug.entries()].sort()) {
-	const box = await rowsOf(resolve(outDir, file));
+	const box = await rowsOf(resolve(scanDir, file));
 	// 检测不到人物边界时按"头顶贴着画面顶边"处理：一分都不裁最安全
 	const detected = box !== null;
 	if (!detected) {
