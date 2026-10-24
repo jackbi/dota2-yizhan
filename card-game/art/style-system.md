@@ -185,6 +185,10 @@ Q 版会牺牲写实细节，所以**身份必须由 3 个"即使只剩 40 像�
 
 这是**一遍过的成本**。返工按 1.5 倍估，整轮约 34 GPU 小时。
 
+体积：1381 张 PNG 合计约 450MB，直接进仓库和部署包都不可接受。`optimize-art.mjs`
+会转成 WebP 并删掉原图，总量降到约 30MB；卡面最大只显示到 168px，肉眼看不出差别。
+**提交前必须跑一次**，转完还要重跑 `build-art-map.mjs`——清单里的 `file` 字段会变成 `.webp`。
+
 上一版建议"技能和装备不做全量"，理由是 734 个技能一局最多出现十几个。现按明确要求改为全量生成；如果后续要压成本，仍应优先保证：英雄全部 → 高出场率英雄的技能 → 其余按需。
 
 ## 7. 卡面文字不烧进图里
@@ -228,10 +232,14 @@ node card-game/art/batch-art.mjs --class abilities --only axe     # 只跑斧王
 node card-game/art/batch-art.mjs --class all --init abilities,items --denoise 0.62   # 图标走垫图
 node card-game/art/batch-art.mjs --dry                            # 只打印计划，不入队
 
-# 2. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
+# 2. 压体积（PNG → WebP，英雄 512 宽 / 图标 320 见方，质量 88）
+node card-game/art/optimize-art.mjs
+node card-game/art/optimize-art.mjs --dry          # 只统计体积
+
+# 3. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
 node card-game/art/build-art-map.mjs
 
-# 3. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
+# 4. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
 ```
 
 - 锚点表在 `art/hero-anchors.mjs`，**新英雄只要往表里加一行**（`slug|头部|符号|配色`），姿势与背景有默认值。

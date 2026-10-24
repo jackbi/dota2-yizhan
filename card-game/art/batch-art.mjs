@@ -277,10 +277,13 @@ for (const klass of wanted) {
 	let todo = TASKS[klass];
 	if (only) todo = todo.filter((t) => only.has(t.key) || only.has(t.meta.name) || only.has(t.meta.heroSlug));
 	if (values.limit) todo = todo.slice(0, Number(values.limit));
-	if (!values.force) todo = todo.filter((t) => !existsSync(resolve(outDir, t.file)));
+	// optimize-art.mjs 会把 PNG 转成 WebP，所以两种后缀都算「已有」
+	const has = (task) =>
+		existsSync(resolve(outDir, task.file)) || existsSync(resolve(outDir, task.file.replace(/\.png$/, ".webp")));
+	if (!values.force) todo = todo.filter((t) => !has(t));
 
 	const total = TASKS[klass].length;
-	const done = total - TASKS[klass].filter((t) => !existsSync(resolve(outDir, t.file))).length;
+	const done = TASKS[klass].filter(has).length;
 	const label = CLASSES[klass].label;
 
 	if (!todo.length) {
