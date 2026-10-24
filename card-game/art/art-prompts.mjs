@@ -9,7 +9,8 @@
  * 提示词模板与 style-system.md §3 一一对应，改模板时同步改文档。
  */
 
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
 
@@ -32,6 +33,27 @@ export function itemSlug(key) {
 		.replace(/[^a-zA-Z0-9]+/g, "-")
 		.replace(/^-|-$/g, "")
 		.toLowerCase();
+}
+
+/**
+ * 官方素材里有一部分图标其实是一张统一的占位图（DOTA2 logo）。
+ * 拿它当垫图，模型会把 logo 重画一遍，还顺手编出伪中文——这类资产必须走文生图。
+ *
+ * @returns {(imgPath: string) => boolean} 传入数据里的 img 路径，判断是否为占位图
+ */
+export function createPlaceholderProbe(root) {
+	const hashOf = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+	const placeholderPath = resolve(root, "assets/placeholder.png");
+	if (!existsSync(placeholderPath)) return () => false;
+	const placeholderHash = hashOf(placeholderPath);
+	const cache = new Map();
+	return (imgPath) => {
+		if (!imgPath || /^https?:/.test(imgPath)) return true;
+		const local = resolve(root, imgPath.replace(/^\.\//, ""));
+		if (!existsSync(local)) return true;
+		if (!cache.has(local)) cache.set(local, hashOf(local) === placeholderHash);
+		return cache.get(local);
+	};
 }
 
 export function loadContent(root = resolve(import.meta.dirname, "..")) {
@@ -184,6 +206,22 @@ export function itemPrompt(entry) {
 		"硬性要求：物件居中，略微俯视的四分之三角度，占画面约 70%，厚实立体、材质明确（金属要有暗部，布料要有褶皱），四个主色以内，缩到 48 像素仍能看清是什么；背景是极简的深色渐变，不要手、不要人物、不要场景、不要边框、不要文字。",
 	);
 	return lines.join("\n");
+}
+
+/**
+ * 合成图纸共用一张图。
+ *
+ * 官方素材里 105 件「图纸（xxx）」用的是同一张 logo 占位图，它们本身不是装备，
+ * 而是一张卷轴的合成说明。逐张生成没有意义，统一画一卷羊皮纸图纸即可。
+ */
+export function recipeScrollPrompt() {
+	return [
+		"卡牌游戏道具图标，正方形，画面里只有一个物件。",
+		"物件：一卷展开一半的旧羊皮纸图纸，纸面泛黄、有折痕和破损的毛边，两端卷起。",
+		"纸面上用褪色的褐色墨迹画着简单的结构示意线，只有线条与箭形标记，没有任何文字、字母或数字。",
+		"画风：1980-90 年代日本手绘奇幻动画的道具设定稿，水彩与水粉，干净深棕墨线，柔和赛璐璐阴影，纸面颗粒。",
+		"硬性要求：物件居中，略微俯视的四分之三角度，占画面约 70%，厚实立体，四个主色以内，缩到 48 像素仍能看出是卷轴；背景是极简的深色渐变，不要手、不要人物、不要场景、不要边框、不要文字。",
+	].join("\n");
 }
 
 export const NEGATIVE_ICON =

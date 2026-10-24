@@ -76,6 +76,8 @@ eachAsset("abilities", (key, record) => {
 });
 
 eachAsset("items", (key, record) => {
+	// 图纸卷轴是多件装备共用的素材，本身不是一件装备
+	if (record.synthetic) return;
 	const item = itemBySlug.get(key);
 	if (!item) {
 		problems.push(`装备图 ${record.file} 找不到对应装备（key=${key}）`);

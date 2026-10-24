@@ -24,7 +24,17 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildHeroAnchors, NEGATIVE } from "./hero-anchors.mjs";
-import { abilityPrompt, heroPrompt, itemPrompt, itemSlug, loadContent, NEGATIVE_ICON, slugOf } from "./art-prompts.mjs";
+import {
+	abilityPrompt,
+	createPlaceholderProbe,
+	heroPrompt,
+	itemPrompt,
+	itemSlug,
+	recipeScrollPrompt,
+	loadContent,
+	NEGATIVE_ICON,
+	slugOf,
+} from "./art-prompts.mjs";
 
 const { values } = parseArgs({
 	options: {
@@ -55,7 +65,10 @@ const CLASSES = {
 
 // ---------------------------------------------------------------- 素材清单
 
-const { heroes, items } = loadContent();
+const contentRoot = resolve(import.meta.dirname, "..");
+const { heroes, items } = loadContent(contentRoot);
+// 官方图标里混着一张占位图（DOTA2 logo）：拿它垫图会画出 logo 和伪中文
+const isPlaceholder = createPlaceholderProbe(contentRoot);
 const meta = Object.fromEntries(
 	heroes.map((h) => [slugOf(h.nameEn), { name: h.name, attr: h.attr, attack: h.attack }]),
 );
@@ -88,30 +101,37 @@ const TASKS = {
 		const slug = slugOf(h.nameEn);
 		const anchor = anchorBySlug.get(slug);
 		if (!anchor) return [];
-		return (h.abilities || []).map((ability, index) => ({
-			klass: "abilities",
-			init: ability.img,
-			key: `${slug}-${index + 1}`,
-			file: `ability-${slug}-${index + 1}.png`,
-			prompt: abilityPrompt({
-				heroName: h.name,
-				name: ability.name,
-				desc: ability.desc,
-				isUltimate: ability.isUltimate,
-				palette: anchor.palette,
-			}),
-			negative: NEGATIVE_ICON,
-			meta: {
-				name: ability.name,
-				abilityId: ability.id,
-				hero: h.name,
-				heroSlug: slug,
-				index: index + 1,
-			},
-		}));
+		// 序号必须用原始下标：文件名 ability-<slug>-<序号> 要和数据表里技能顺序一致，
+		// 所以先带下标建任务，再剔除占位图来源的那些
+		return (h.abilities || [])
+			.map((ability, index) => ({
+				klass: "abilities",
+				// 官方图标是占位图的技能没法垫图（会把 logo 重画一遍），交给兜底脚本
+				skip: isPlaceholder(ability.img),
+				init: ability.img,
+				key: `${slug}-${index + 1}`,
+				file: `ability-${slug}-${index + 1}.png`,
+				prompt: abilityPrompt({
+					heroName: h.name,
+					name: ability.name,
+					desc: ability.desc,
+					isUltimate: ability.isUltimate,
+					palette: anchor.palette,
+				}),
+				negative: NEGATIVE_ICON,
+				meta: {
+					name: ability.name,
+					abilityId: ability.id,
+					hero: h.name,
+					heroSlug: slug,
+					index: index + 1,
+				},
+			}))
+			.filter((task) => !task.skip);
 	}),
-	items: items
-		.filter((item) => item.name && item.key)
+	items: [
+		...items
+		.filter((item) => item.name && item.key && !isPlaceholder(item.img))
 		.map((item) => ({
 			klass: "items",
 			init: item.img,
@@ -121,6 +141,17 @@ const TASKS = {
 			negative: NEGATIVE_ICON,
 			meta: { name: item.name, key: item.key, cost: item.cost, group: item.group || item.sectionLabel || "" },
 		})),
+		// 全部「图纸」共用这一张卷轴图，没有可垫的官方图标，只能文生图
+		{
+			klass: "items",
+			init: null,
+			key: "recipe-scroll",
+			file: "item-recipe-scroll.png",
+			prompt: recipeScrollPrompt(),
+			negative: NEGATIVE_ICON,
+			meta: { name: "图纸", key: "recipe-scroll", cost: 0, group: "合成图纸", synthetic: true },
+		},
+	],
 };
 
 // ---------------------------------------------------------------- ComfyUI

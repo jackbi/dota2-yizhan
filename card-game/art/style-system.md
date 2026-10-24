@@ -153,6 +153,22 @@ Q 版会牺牲写实细节，所以**身份必须由 3 个"即使只剩 40 像�
 1. **文生图会让同一英雄的技能塌成同一个元素。** 莉娜的「龙破斩」和「光击阵」描述里都有火焰，纯文生图两次都出成一团火，摆在牌组里分不出是哪个技能。734 张里有大量同英雄技能共享元素词，这是结构性问题，不是个案。
 2. **官方图标本身就已经是"平面符号"。** 96×96 的图标没有透视、没有背景，正是§1.2 要求的形状语言。垫图把形状钉住，只换画风，同时天然避免文字和人物——这两类失败在文生图里都出现过（画出技能名汉字、画出施法的小人）。
 
+### 官方素材里混着占位图
+
+官方素材里有 **120 个技能图标和 105 件装备图标其实是同一张 DOTA2 logo 占位图**。
+拿它垫图，模型会一丝不苟地把 logo 重画一遍，还会编出"瞬""秒站""一路风"这种伪中文，
+整张作废。这不是偶发，是必然——垫图的全部作用就是"照着它画"。
+
+所以这两类资产**不走扩散模型**，由 `derive-fallback-icons.mjs` 兜底：
+
+- **技能** → 用该英雄的立绘居中裁成 512×512 方形。牌面上本来就是这个英雄的技法，
+  语义说得通，风格也一致，零 GPU 成本。
+- **装备** → 105 件全是「图纸（xxx）」，不是装备而是合成卷轴，统一指向一张卷轴图
+  （`item-recipe-scroll.png`）。逐张生成没有意义。
+
+判定方式是比对 SHA-256，不是看文件名：`createPlaceholderProbe()` 会读
+`assets/placeholder.png` 的哈希，凡是同哈希的图标都算占位图。
+
 垫图代价：会继承官方图里的构图怪癖（例如神灭斩的原图有一个很小的施法者剪影）。可接受，因为 40px 下那个小人只是一块暗斑，而"认不出是哪个技能"是不可接受的。
 
 固定 seed 并落盘任务 JSON，任何一张不合格都按 seed 重跑，不做手工挑选式返工。
@@ -207,6 +223,7 @@ art/
   hero-anchors.mjs           # 127 位英雄的身份锚点表 + 负面词
   art-prompts.mjs            # 三类提示词拼装 + 内容表加载
   batch-art.mjs              # 全量生成入口
+  derive-fallback-icons.mjs  # 占位图来源的兜底图标
   build-art-map.mjs          # manifest → art-map.js
   card-lab.html              # 卡牌设计台（验收 + 观感确认）
   contact-sheet.html         # 英雄缩略图对照
@@ -232,14 +249,17 @@ node card-game/art/batch-art.mjs --class abilities --only axe     # 只跑斧王
 node card-game/art/batch-art.mjs --class all --init abilities,items --denoise 0.62   # 图标走垫图
 node card-game/art/batch-art.mjs --dry                            # 只打印计划，不入队
 
-# 2. 压体积（PNG → WebP，英雄 512 宽 / 图标 320 见方，质量 88）
+# 2. 占位图兜底（技能用英雄立绘裁方形、图纸共用卷轴），需先跑完英雄批次
+node card-game/art/derive-fallback-icons.mjs
+
+# 3. 压体积（PNG → WebP，英雄 512 宽 / 图标 320 见方，质量 88）
 node card-game/art/optimize-art.mjs
 node card-game/art/optimize-art.mjs --dry          # 只统计体积
 
-# 3. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
+# 4. 生成前端映射（英雄 ID / 技能 ID / item.key → 图片路径）
 node card-game/art/build-art-map.mjs
 
-# 4. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
+# 5. 验收：打开 art/contact-sheet.html，或 art/card-lab.html
 ```
 
 - 锚点表在 `art/hero-anchors.mjs`，**新英雄只要往表里加一行**（`slug|头部|符号|配色`），姿势与背景有默认值。
