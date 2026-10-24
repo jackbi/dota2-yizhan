@@ -1,0 +1,23 @@
+/* 由 build-crop-focus.mjs 生成，不要手改。
+ * 3:2 的卡牌插画放进 4:3 的选人框，纵向要裁掉约 11.1%。
+ * 这里只给"用统一值会把人物切到"的英雄单独指定纵向焦点，其余沿用 cards-v2.css。
+ */
+.hero-portrait img[src*="hero-dark-seer"],
+.hero-detail-portrait img[src*="hero-dark-seer"] {
+	object-position: center 0%;
+}
+
+.hero-portrait img[src*="hero-earth-spirit"],
+.hero-detail-portrait img[src*="hero-earth-spirit"] {
+	object-position: center 0%;
+}
+
+.hero-portrait img[src*="hero-techies"],
+.hero-detail-portrait img[src*="hero-techies"] {
+	object-position: center 0%;
+}
+
+.hero-portrait img[src*="hero-zeus"],
+.hero-detail-portrait img[src*="hero-zeus"] {
+	object-position: center 0%;
+}
