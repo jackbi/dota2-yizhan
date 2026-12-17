@@ -203,7 +203,7 @@ const dataSourceReport = {
 		 * 图片频道有自己的 30 天规则、`health/` 每轮清空，都在 skip 里让开。
 		 */
 		const pruned = await pruneCacheDirs(fileURLToPath(CACHE_BASE), {
-			skip: [...IMAGE_CHANNELS.map((channel) => channel.dir), 'health'],
+			skip: [...IMAGE_CHANNELS.map((channel) => channel.dir), 'health', 'match-series'],
 		});
 		if (pruned.removed > 0 || pruned.tmpRemoved > 0) {
 			logger.info(

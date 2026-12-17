@@ -2,6 +2,16 @@ import path from 'node:path';
 import type { TeamRef } from '../data/types';
 import { cacheFile as cachePath, readCacheJson, writeCacheFile } from './buildCache';
 import { fetchHeroListCached } from './heroList';
+import {
+	HISTORY_DAYS,
+	HISTORY_PAGE_LIMIT,
+	historyBackfillReady,
+	historyPageFinished,
+	mergeHistoryRows,
+	sortHistoryRows,
+	type HistoryMatch,
+	type HistoryMeta,
+} from './matchHistory.ts';
 import { createPace } from './pace';
 
 /**
@@ -225,6 +235,53 @@ interface OdTeamListEntry extends OdTeam {
 
 let teamIndexPromise: Promise<Map<string, OdTeam>> | null = null;
 
+/** proMatches 仅返回最近一页。保存按局号去重的近期索引，每轮限量回补。 */
+let history: Promise<OdProMatch[]> | undefined;
+function recentGames(): Promise<OdProMatch[]> {
+	return history ??= (async () => {
+		const current = await cachedJson<OdProMatch[]>('pro-matches', API + '/proMatches', 1800) ?? [];
+		const previousEntry = await readCache<OdProMatch[]>('pro-history');
+		const metaEntry = await readCache<HistoryMeta>('pro-history-meta');
+		const previous = previousEntry?.value ?? [];
+		const now = Date.now() / 1000;
+		const since = now - HISTORY_DAYS * DAY_SECONDS;
+		let { rows, changed } = mergeHistoryRows(previous, current, since);
+		if (OFFLINE) return rows;
+
+		let complete = historyBackfillReady(rows, metaEntry?.value ?? null, since, now);
+		if (!complete) {
+			const games = new Map(rows.map((row) => [row.match_id, row]));
+			complete = false;
+			for (let i = 0; i < HISTORY_PAGE_LIMIT && games.size; i++) {
+				const cursor = Math.min(...games.keys());
+				const page = await cachedJson<OdProMatch[]>(
+					'history-' + cursor,
+					API + '/proMatches?less_than_match_id=' + cursor,
+					7 * DAY_SECONDS,
+				);
+				if (!page?.length) {
+					complete = true;
+					break;
+				}
+				for (const row of page) if (row.start_time >= since) games.set(row.match_id, row);
+				if (historyPageFinished(page, since)) {
+					complete = true;
+					break;
+				}
+				if (Math.min(...games.keys()) >= cursor) break;
+			}
+			rows = sortHistoryRows([...games.values()]);
+			changed = JSON.stringify(rows) !== JSON.stringify(previous);
+		}
+		if (changed && rows.length) await writeCache('pro-history', rows);
+		const previousComplete = metaEntry?.value.complete ?? false;
+		if (complete !== previousComplete) {
+			await writeCache<HistoryMeta>('pro-history-meta', { complete, since });
+		}
+		return rows;
+	})();
+}
+
 async function getTeamIndex(): Promise<Map<string, OdTeam>> {
 	teamIndexPromise ??= (async () => {
 		const list = (await cachedJson<OdTeamListEntry[]>('teams', `${API}/teams`, DAY_SECONDS)) ?? [];
@@ -250,7 +307,7 @@ async function getTeamIndex(): Promise<Map<string, OdTeam>> {
 			put(`n:${norm(team.name)}`, { team_id: team.team_id, name: team.name, tag: team.tag ?? null }, team.last_match_time ?? 0);
 		}
 		// `/api/teams` 只给评分前 1000 的队伍，三线队往往只出现在 proMatches 里。
-		const pro = (await cachedJson<OdProMatch[]>('pro-matches', `${API}/proMatches`, 6 * 3600)) ?? [];
+		const pro = await recentGames();
 		for (const match of pro) {
 			const pairs: [string | null, number | null][] = [
 				[match.radiant_name, match.radiant_team_id],
@@ -283,6 +340,11 @@ export async function resolveTeam(team: TeamRef): Promise<OdTeam | null> {
 	const index = await getTeamIndex();
 	const byName = index.get(`n:${key}`);
 	if (byName) return byName;
+	// 仅接受明确的别名（如 Xipto Esports → Xipto），不模糊匹配短队标。
+	for (const alias of [team.wiki, team.name.replace(/\s+esports$/i, '')]) {
+		const candidate = alias && index.get('n:' + norm(alias));
+		if (candidate) return candidate;
+	}
 	const byTag = index.get(`t:${key}`);
 	if (!byTag) return null;
 	const info = await cachedJson<{ name?: string | null; tag?: string | null }>(
@@ -319,15 +381,7 @@ export function normalizeTeamName(value: string): string {
 
 // ---------------------------------------------------------------- 比赛英雄
 
-interface OdProMatch {
-	match_id: number;
-	start_time: number;
-	radiant_team_id: number | null;
-	dire_team_id: number | null;
-	radiant_name: string | null;
-	dire_name: string | null;
-	leagueid: number | null;
-}
+type OdProMatch = HistoryMatch;
 
 interface OdLeagueMatch {
 	match_id: number;
@@ -365,13 +419,13 @@ async function loadSchedule(): Promise<Map<string, OdScheduleEntry[]>> {
 			else map.set(key, [entry]);
 		};
 
-		const pro = (await cachedJson<OdProMatch[]>('pro-matches', `${API}/proMatches`, 6 * 3600)) ?? [];
+		const pro = await recentGames();
 		for (const match of pro) push(match.radiant_team_id, match.dire_team_id, match.match_id, match.start_time);
 
 		const leagueIds = new Set<number>();
-		for (const match of pro) if (match.leagueid) leagueIds.add(match.leagueid);
+		for (const match of pro) if (match.leagueid && match.start_time > Date.now() / 1000 - 7 * DAY_SECONDS) leagueIds.add(match.leagueid);
 		for (const leagueId of leagueIds) {
-			const list = (await cachedJson<OdLeagueMatch[]>(`league-${leagueId}`, `${API}/leagues/${leagueId}/matches`, 7 * DAY_SECONDS)) ?? [];
+			const list = (await cachedJson<OdLeagueMatch[]>(`league-${leagueId}`, `${API}/leagues/${leagueId}/matches`, 3 * 3600)) ?? [];
 			for (const match of list) push(match.radiant_team_id, match.dire_team_id, match.match_id, match.start_time);
 		}
 		return map;
@@ -433,7 +487,7 @@ export interface OdMatchDetail {
 const MATCH_INCOMPLETE_TTL_SECONDS = 6 * 3600;
 
 function matchDetailTtlSeconds(detail: OdMatchDetail): number {
-	const complete = detail.picksBans.length > 0 && detail.radiantWin !== undefined && detail.duration !== undefined;
+	const complete = detail.picksBans.filter(p => p.isPick).length === 10 && detail.players.length === 10 && detail.radiantWin != null && (detail.duration ?? 0) > 0;
 	return complete ? Number.MAX_SAFE_INTEGER : MATCH_INCOMPLETE_TTL_SECONDS;
 }
 

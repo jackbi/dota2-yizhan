@@ -44,6 +44,8 @@ const NOW = 1790233300;
 const list = parseMatches(MATCHLIST_BLOCK + TBD_BLOCK, NOW);
 assert.equal(list.length, 1, 'TBD 的那一场应当被跳过，只解析出有对阵的那一场');
 const [match] = list;
+const links = '<a href="https://www.dotabuff.com/matches/9149233860"></a><a href="https://stratz.com/matches/9149233860"></a><a href="https://example.com/matches/1111111111"></a>';
+assert.deepEqual(parseMatches(MATCHLIST_BLOCK + links, NOW)[0].gameIds, [9149233860]);
 assert.equal(match.home.name, 'Team Nemesis', '只有亮色队标的队伍也要能解析出来');
 assert.equal(match.away.name, 'Xtreme Gaming');
 assert.equal(match.status, 'completed', 'data-finished=finished 应当判成已完赛');

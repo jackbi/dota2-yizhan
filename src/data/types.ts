@@ -208,6 +208,8 @@ export interface TeamRef {
 
 /** 一场具体的对阵（BO1/BO3/BO5 中的一场）。 */
 export interface EsportsMatch {
+	/** 赛事来源提供的 Valve 小局链接，仍需核对队伍与时间。 */
+	gameIds?: number[];
 	id: string;
 	eventId: string;
 	eventName: string;

@@ -102,7 +102,7 @@ export function coversBothTeams(
 	awayTeamId: number,
 ): boolean {
 	const ids = new Set([detail.radiantTeamId, detail.direTeamId]);
-	return ids.has(homeTeamId) && ids.has(awayTeamId);
+	return homeTeamId !== awayTeamId && ids.has(homeTeamId) && ids.has(awayTeamId);
 }
 
 /**
@@ -198,15 +198,87 @@ function toDraft(
 export function toGames(
 	ordered: { id: number }[],
 	details: Map<number, NormalizedDraft>,
-	homeTeamId: number,
+	homeTeamId: number | null,
 	heroes: Map<number, HeroInfo>,
 ): MatchDraftGame[] {
 	const games: MatchDraftGame[] = [];
 	for (const [index, entry] of ordered.entries()) {
 		const detail = details.get(entry.id);
 		if (!detail) continue;
-		const game = toDraft(detail, detail.radiantTeamId === homeTeamId, heroes);
+		const game = toDraft(detail, homeTeamId === null || detail.radiantTeamId === homeTeamId, heroes);
 		if (game) games.push({ ...game, ordinal: index + 1 });
 	}
 	return games;
+}
+
+/** OpenDota 的单局赛程固定左侧天辉，不依赖队名索引。 */
+export function directGameId(id: string): number | null {
+	const raw = /^od-(?:live-)?(\d{8,12})$/.exec(id);
+	return raw ? Number(raw[1]) || null : null;
+}
+
+export function draftQuality(d: NormalizedDraft): number {
+	return d.players.filter(p => p.heroId > 0).length + d.picksBans.filter(p => p.heroId > 0 && p.isPick).length
+		+ Math.min(14, d.picksBans.filter(p => p.heroId > 0 && !p.isPick).length) / 14;
+}
+
+/**
+ * 一个系列是否已经完整到可以跳过联网重查。
+ *
+ * 局数必须等于已知总局数，每局都要有 10 名选手、10 个英雄和至少 14 个禁用，并且胜负已解析。
+ * 少任何一项都只代表“目前同步到这里”，不能当作最终结果永久缓存。
+ */
+export function isCompleteSeries(series: MatchSeriesDraft): boolean {
+	return series.games.length > 0 && series.games.length === series.total &&
+		series.games.every((game) =>
+			game.players.length === 10 &&
+			game.picks.length === 10 &&
+			game.bans.length >= 14 &&
+			game.winner !== null,
+		);
+}
+
+/**
+ * 把新抓到的系列与旧缓存合并。
+ *
+ * 同一个小局优先采用字段更完整的一份；局号保留系列里的权威位次，不按数组下标重排。
+ * 这样中间一局暂时缺明细时，后面的小局仍然叫“第 3 局”，不会错位成“第 2 局”。
+ */
+export function mergeSeriesDrafts(saved: MatchSeriesDraft, fresh: MatchSeriesDraft): MatchSeriesDraft {
+	const merged = new Map(saved.games.map((game) => [game.matchId, game]));
+	for (const game of fresh.games) {
+		const old = merged.get(game.matchId);
+		const freshWeight = game.players.length + game.picks.length + game.bans.length;
+		const oldWeight = old ? old.players.length + old.picks.length + old.bans.length : -1;
+		if (!old || freshWeight >= oldWeight) merged.set(game.matchId, game);
+	}
+	const ordinalOf = new Map(fresh.games.map((game) => [game.matchId, game.ordinal]));
+	for (const game of saved.games) if (!ordinalOf.has(game.matchId)) ordinalOf.set(game.matchId, game.ordinal);
+	return {
+		games: [...merged.values()]
+			.map((game) => ({ ...game, ordinal: ordinalOf.get(game.matchId) ?? game.ordinal }))
+			.sort((a, b) => a.ordinal - b.ordinal || a.startTime - b.startTime),
+		total: Math.max(saved.total, fresh.total),
+	};
+}
+
+/**
+ * 找定位了系列，却不能把已收录小局当成这场比赛的情况。
+ *
+ * 典型例子：Liquipedia 与赛程比分是 BO3 1:2，但 STRATZ 的 series 返回 4 局完整有效比赛。
+ * 宁可不展示，也不能把 4 局硬挂到一场 BO3 上；胜场超过日历比分同理。
+ */
+export function seriesConflicts(
+	match: { bo?: number; status?: string; homeScore?: number | null; awayScore?: number | null },
+	orderedLength: number,
+	homeWins: number,
+	awayWins: number,
+): boolean {
+	const completed = match.status === 'completed';
+	const homeScore = completed ? (match.homeScore ?? 0) : 0;
+	const awayScore = completed ? (match.awayScore ?? 0) : 0;
+	const expected = homeScore + awayScore;
+	if (completed && (homeWins > homeScore || awayWins > awayScore)) return true;
+	if (match.bo && orderedLength > match.bo) return true;
+	return expected > 0 && orderedLength > expected;
 }

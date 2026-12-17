@@ -41,7 +41,8 @@ const { match, eventExists, related, h2h } = Astro.props;
  * 取回来的是一个**系列的全部小局**——日历上的一条是 BO3/BO5，Valve 的每个比赛 id
  * 只对应其中一局，只展示一局会让人把某一局的阵容当成整场的阵容。
  */
-const series = (await loadMatchDrafts([match])).get(match.id) ?? null;
+const missing = new Map<string, import('../../lib/matchDraft').MatchDraftMiss>();
+const series = (await loadMatchDrafts([match], missing)).get(match.id) ?? null;
 const now = Math.floor(Date.now() / 1000);
 const st = MATCH_STATUS_META[match.status];
 
@@ -75,8 +76,14 @@ function clock(seconds: number): string {
  *
  * 局号取 `game.ordinal`——它按系列的真实位次给，缺了一局也不会让后面的局号往前顶。
  */
+function gameLabel(game: MatchDraftGame): string {
+	return match.id.startsWith('od-') || (series && series.games.length < series.total)
+		? `小局 #${game.matchId}`
+		: `第 ${game.ordinal} 局`;
+}
+
 function gameSummary(game: MatchDraftGame): string {
-	const parts = [`第 ${game.ordinal} 局`];
+	const parts = [gameLabel(game)];
 	if (game.duration > 0) parts.push(clock(game.duration));
 	if (game.winner) parts.push(`${game.winner === 'home' ? match.home.name : match.away.name} 胜`);
 	return parts.join(' · ');
@@ -219,7 +226,7 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 				<section class="mt-10">
 					<div class="flex flex-wrap items-baseline justify-between gap-2">
 						<h2 class="font-display text-xl">英雄阵容</h2>
-						{series.total > 1 ? <span class="text-xs text-faint">共 {series.total} 局</span> : null}
+						{series.total > 1 ? <span class="text-xs text-faint">已同步 {series.games.length} / {series.total} 局</span> : null}
 					</div>
 
 					{
@@ -235,7 +242,7 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 										tabindex={index === 0 ? 0 : -1}
 										class="rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition hover:text-cream aria-selected:border-dota aria-selected:bg-dota/15 aria-selected:text-dota-light"
 									>
-										第 {game.ordinal} 局
+										{gameLabel(game)}
 									</button>
 								))}
 							</div>
@@ -352,9 +359,12 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 						))
 					}
 				</section>
-			) : match.status === 'upcoming' ? null : (
+			) : match.status === 'upcoming' || match.status === 'postponed' ? null : (
 				<p class="mt-10 border-t border-line pt-6 text-xs text-faint">
-					该场暂无英雄数据：只有被 OpenDota 或 STRATZ 收录的职业比赛才能提供 BP 与选手英雄，未收录的比赛无法补全。
+					{missing.get(match.id) === 'team' ? '尚未识别双方战队，暂时无法关联英雄数据。'
+						: missing.get(match.id) === 'schedule' ? '暂未匹配到对应小局，赛程更新后会重新查找。'
+						: missing.get(match.id) === 'conflict' ? '已找到疑似系列，但局数或比分与赛程不一致，为避免展示错场已暂缓。'
+						: '本局 BP 和选手英雄尚未同步，后续更新会重试。'}
 				</p>
 			)
 		}

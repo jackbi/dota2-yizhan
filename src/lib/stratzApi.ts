@@ -300,7 +300,7 @@ function toMatch(raw: RawMatch): StratzMatch | null {
 const MATCH_INCOMPLETE_TTL_SECONDS = 6 * 3600;
 
 function matchTtlSeconds(detail: StratzMatch): number {
-	return detail.pickBans.length > 0 ? MATCH_TTL_SECONDS : MATCH_INCOMPLETE_TTL_SECONDS;
+	return detail.pickBans.filter(p => p.isPick).length === 10 && detail.players.length === 10 && detail.durationSeconds > 0 ? MATCH_TTL_SECONDS : MATCH_INCOMPLETE_TTL_SECONDS;
 }
 
 /** 取一场比赛的 BP 与选手数据；取不到返回 null，由调用方回落到 OpenDota。 */
@@ -391,9 +391,9 @@ interface RawTeamMatch {
 	direTeamId?: number | null;
 }
 
-const TEAM_MATCHES_DOCUMENT = `query TeamMatches($id: Int!, $from: Long!) {
+const TEAM_MATCHES_DOCUMENT = `query TeamMatches($id: Int!, $from: Long!, $to: Long!, $skip: Int!) {
 	team(teamId: $id) {
-		matches(request: { startDateTime: $from, take: 50, skip: 0 }) {
+		matches(request: { startDateTime: $from, endDateTime: $to, take: 50, skip: $skip }) {
 			id
 			startDateTime
 			radiantTeamId
@@ -402,17 +402,22 @@ const TEAM_MATCHES_DOCUMENT = `query TeamMatches($id: Int!, $from: Long!) {
 	}
 }`;
 
-/** 最近 30 天的队伍比赛，用于补 OpenDota 的 proMatches 索引漏掉的场次。 */
-export const TEAM_MATCHES_WINDOW_DAYS = 30;
-
-export async function fetchTeamMatches(teamId: number): Promise<StratzTeamMatch[]> {
-	const key = `team-matches-${teamId}`;
+// 以赛程所在周为中心，两端各留半天给延迟开赛和跨日系列。
+export async function fetchTeamMatches(teamId: number, at: number): Promise<StratzTeamMatch[]> {
+	const week = 7 * 86400;
+	const bucket = Math.floor(at / week) * week;
+	const from = bucket - 43200;
+	const to = bucket + week + 43200;
+	const key = `team-week-${teamId}-${bucket}`;
 	const rows = await cached<StratzTeamMatch[]>(key, TEAM_MATCHES_TTL_SECONDS, async () => {
-		// 缓存键按队伍固定，窗口起点每次请求都取当下，避免旧缓存把新比赛挡在外面。
-		const from = Math.floor(Date.now() / 1000) - TEAM_MATCHES_WINDOW_DAYS * 24 * 3600;
-		const data = await query<{ team: { matches: RawTeamMatch[] | null } | null }>(TEAM_MATCHES_DOCUMENT, { id: teamId, from });
-		const list = data?.team?.matches;
-		if (!list) return null;
+		const list: RawTeamMatch[] = [];
+		for (let skip = 0; skip < 150; skip += 50) {
+			const data = await query<{ team: { matches: RawTeamMatch[] | null } | null }>(TEAM_MATCHES_DOCUMENT, { id: teamId, from, to, skip });
+			const page = data?.team?.matches;
+			if (!page) return null;
+			list.push(...page);
+			if (page.length < 50) break;
+		}
 		return list
 			.filter((entry) => entry.id && entry.startDateTime)
 			.map((entry) => ({
@@ -423,6 +428,45 @@ export async function fetchTeamMatches(teamId: number): Promise<StratzTeamMatch[
 			}));
 	});
 	return rows ?? [];
+}
+
+// ---------------------------------------------------------------- 队伍资料
+
+export interface StratzTeamInfo {
+	id: number;
+	name: string;
+	tag: string | null;
+}
+
+const TEAM_INFO_TTL_SECONDS = 30 * 24 * 3600;
+
+const TEAM_INFO_DOCUMENT = `query TeamInfo($id: Int!) {
+	team(teamId: $id) {
+		id
+		name
+		tag
+	}
+}`;
+
+/**
+ * 按 Valve 队伍 id 读取 STRATZ 保存的准确队名。
+ *
+ * OpenDota 的队名索引覆盖不到大量青训队和业余队，但已经识别出的对手赛程里常常有它们的
+ * 队伍 id。这里只做“id → 准确名称”的查询，再由调用方与赛事页队名做严格同名核对；
+ * **不使用 `stratz.search` 做模糊匹配**，因为实测它会把无关队伍排到前面。
+ */
+export async function fetchTeamInfo(teamId: number): Promise<StratzTeamInfo | null> {
+	if (!Number.isInteger(teamId) || teamId <= 0) return null;
+	return cached<StratzTeamInfo>(`team-info-${teamId}`, TEAM_INFO_TTL_SECONDS, async () => {
+		const data = await query<{ team: { id?: number | null; name?: string | null; tag?: string | null } | null }>(
+			TEAM_INFO_DOCUMENT,
+			{ id: teamId },
+		);
+		const team = data?.team;
+		const name = team?.name?.trim() ?? '';
+		if (!team?.id || team.id !== teamId || !name) return null;
+		return { id: teamId, name, tag: team.tag?.trim() || null };
+	});
 }
 
 // ---------------------------------------------------------------- 英雄数据

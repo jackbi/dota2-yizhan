@@ -209,6 +209,7 @@ function parseMatchBlock(block: string, pagePath: string, nowSec: number): Espor
 		away: { id: liquipediaTeamId(away.wiki ?? away.name), name: away.name, logo: away.logo, wiki: away.wiki, score: score?.[1] },
 		winner: homeWon ? 'home' : awayWon ? 'away' : undefined,
 		source: 'liquipedia',
+		gameIds: [...new Set(Array.from(block.matchAll(/href=["'](?:https?:)?\/\/(?:www\.)?(?:dotabuff\.com|opendota\.com|stratz\.com)\/matches\/(\d{8,12})(?=[?#/"'])/gi), (m) => Number(m[1])))],
 		// 指回**这一场所在的页面**（可能是阶段子页），赛事页补全要靠它取回路径。
 		sourceUrl: `https://liquipedia.net/dota2/${pagePath}`,
 	};

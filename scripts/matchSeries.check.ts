@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import {
 	SERIES_WINDOW_SECONDS,
+	directGameId,
+	draftQuality,
 	byStartTime,
 	coversBothTeams,
+	isCompleteSeries,
+	mergeSeriesDrafts,
+	seriesConflicts,
 	seriesNearAnchor,
 	toGames,
 	winnerSide,
@@ -10,6 +15,7 @@ import {
 	type NormalizedDraft,
 } from '../src/lib/matchSeries.ts';
 import type { HeroInfo } from '../src/lib/opendota.ts';
+import { teamNameKeys, teamNamesOverlap } from '../src/lib/teamNames.ts';
 
 /**
  * 对阵页"按小局"拆分逻辑的自检。
@@ -138,5 +144,85 @@ const middleMissing = new Map<number, NormalizedDraft>([
 const numbered = toGames([{ id: 900 }, { id: 901 }, { id: 902 }], middleMissing, homeTeamId, heroes);
 assert.deepEqual(numbered.map((game) => game.ordinal), [1, 3], '缺第 2 局时，后面那局的编号要留在原位');
 assert.deepEqual(numbered.map((game) => game.matchId), [900, 902], '缺明细的局不占页面位置');
+
+assert.equal(directGameId('od-live-9149233860'), 9149233860);
+assert.equal(directGameId('od-9149251710'), 9149251710);
+assert.equal(directGameId('lp-1794744000-xipto-esports-potn9ki'), null);
+assert.equal(coversBothTeams(homeIsDire, homeTeamId, homeTeamId), false);
+assert.equal(draftQuality({ ...homeIsDire, players: [], picksBans: [] }), 0);
+assert.equal(toGames([{id:900}], new Map([[900, {...homeIsDire, radiantTeamId:null, direTeamId:null}]]), null, heroes)[0].winner, 'home');
+
+const completeGame = {
+	...homeIsDireGame!,
+	players: Array.from({ length: 10 }, (_, index) => ({
+		heroId: 1,
+		heroName: '莉娜',
+		heroImg: '',
+		name: `选手${index}`,
+		home: index < 5,
+		kills: 0,
+		deaths: 0,
+		assists: 0,
+	})),
+	picks: Array.from({ length: 10 }, () => ({ heroId: 1, name: '莉娜', img: '', team: 0 })),
+	bans: Array.from({ length: 14 }, () => ({ heroId: 2, name: '影魔', img: '', team: 1 })),
+};
+assert.equal(isCompleteSeries({ games: [completeGame], total: 1 }), true, '10 选手、10 选、14 禁且有胜负即可跳过重查');
+assert.equal(isCompleteSeries({ games: [completeGame], total: 3 }), false, '已知三局只拿到一局不能当作完整缓存');
+assert.equal(isCompleteSeries({ games: [{ ...completeGame, winner: null }], total: 1 }), false, '胜负未解析时仍应稍后重试');
+
+const savedSeries = {
+	games: [
+		{ ...completeGame, matchId: 900, ordinal: 1, duration: 1000 },
+		{ ...completeGame, matchId: 902, ordinal: 3 },
+	],
+	total: 3,
+};
+const freshSeries = {
+	games: [
+		{ ...completeGame, matchId: 901, ordinal: 2 },
+		{ ...completeGame, matchId: 900, ordinal: 1, duration: 1800 },
+	],
+	total: 3,
+};
+const mergedSeries = mergeSeriesDrafts(savedSeries, freshSeries);
+assert.deepEqual(mergedSeries.games.map((game) => [game.matchId, game.ordinal]), [[900, 1], [901, 2], [902, 3]], '补齐中间一局后仍按系列权威位次排列');
+assert.equal(mergedSeries.games[0]?.duration, 1800, '同一局优先采用这次抓到的更完整明细');
+assert.deepEqual(
+	mergeSeriesDrafts({ games: [savedSeries.games[1]!], total: 3 }, { games: [{ ...completeGame, matchId: 900, ordinal: 1 }], total: 3 })
+		.games.map((game) => [game.matchId, game.ordinal]),
+	[[900, 1], [902, 3]],
+	'旧缓存缺第 2 局时，合并不能把已有的第 3 局前移',
+);
+
+assert.equal(
+	seriesConflicts({ bo: 3, status: 'completed', homeScore: 1, awayScore: 2 }, 4, 1, 3),
+	true,
+	'BO3 的系列返回 4 局时必须判为冲突',
+);
+assert.equal(
+	seriesConflicts({ bo: 3, status: 'completed', homeScore: 1, awayScore: 2 }, 3, 2, 1),
+	true,
+	'小局胜场超出日历比分时必须判为冲突',
+);
+assert.equal(
+	seriesConflicts({ bo: 3, status: 'completed', homeScore: 1, awayScore: 2 }, 2, 1, 1),
+	false,
+	'只同步到两局且比分尚未超出属于部分同步，不应误判为冲突',
+);
+
+const sameTeamName = (left: { name: string; wiki?: string }, right: string): boolean =>
+	teamNamesOverlap(teamNameKeys(left), teamNameKeys({ name: right }));
+assert.equal(sameTeamName({ name: '1w Team', wiki: '1w_Team' }, '1w'), true, '末尾通用 Team 可以核对为同队');
+assert.equal(sameTeamName({ name: 'Level Up Academy' }, 'LVL UP academy'), true, 'Level Up 与 LVL UP 可以核对为同队');
+assert.equal(sameTeamName({ name: 'LEGION (team)', wiki: 'LEGION_(team)' }, 'LEGION'), true, 'Liquipedia 消歧后缀不改变队名');
+assert.equal(sameTeamName({ name: 'LEGION (stack)', wiki: 'LEGION_(stack)' }, 'LEGION (team)'), true, '同一队的 team / stack 消歧页可以合并');
+assert.equal(sameTeamName({ name: 'ZENITH (stack)' }, 'ZENITH'), true);
+assert.equal(sameTeamName({ name: 'Angry Birds' }, 'Angry Birds (stack)'), true);
+assert.equal(sameTeamName({ name: 'Team Yandex (youth)' }, 'Team Yandex'), false, '只有 team / stack 消歧后缀可以去掉');
+assert.equal(sameTeamName({ name: 'LEGION (academy)' }, 'LEGION'), false, '青训等括号后缀代表不同的队');
+assert.equal(sameTeamName({ name: 'GamerLegion' }, 'LEGION'), false, '包含关系不能误认成同队');
+assert.equal(sameTeamName({ name: 'Team Spirit' }, 'Spirit'), false, '不擅自去掉开头的 Team');
+assert.equal(sameTeamName({ name: 'SOLID' }, 'Amaru Flame'), false, '不同队名不能靠时间接近硬配');
 
 console.log('matchSeries 全部断言通过');

@@ -11,6 +11,7 @@ import {
 	fetchLiquipediaMatches,
 } from './liquipediaApi';
 import { routeSlug } from './routeSlug';
+import { teamNameKeys, teamNamesOverlap } from './teamNames.ts';
 import { isPlaceholderLogo } from './teamLogoSource';
 import { localizeTeamLogos } from './teamLogos';
 import type {
@@ -203,10 +204,14 @@ function normTeam(name: string): string {
  * 相隔几小时的小组赛会被误判成重复而被丢掉。
  */
 function isSameMatch(a: EsportsMatch, b: EsportsMatch): boolean {
-	const aTeams = new Set([normTeam(a.home.name), normTeam(a.away.name)]);
-	const bTeams = [normTeam(b.home.name), normTeam(b.away.name)];
-	if (aTeams.size < 2) return false;
-	if (!bTeams.every((name) => name !== '' && aTeams.has(name))) return false;
+	const aHome = teamNameKeys({ name: a.home.name, wiki: a.home.wiki });
+	const aAway = teamNameKeys({ name: a.away.name, wiki: a.away.wiki });
+	const bHome = teamNameKeys({ name: b.home.name, wiki: b.home.wiki });
+	const bAway = teamNameKeys({ name: b.away.name, wiki: b.away.wiki });
+	if (teamNamesOverlap(aHome, aAway)) return false;
+	const aligned = teamNamesOverlap(aHome, bHome) && teamNamesOverlap(aAway, bAway);
+	const reversed = teamNamesOverlap(aHome, bAway) && teamNamesOverlap(aAway, bHome);
+	if (!aligned && !reversed) return false;
 	// 两场比赛在同一时间窗口内且双方队伍都一致，视为同一场。
 	return Math.abs(a.startTime - b.startTime) < 6 * 3600;
 }
@@ -214,7 +219,12 @@ function isSameMatch(a: EsportsMatch, b: EsportsMatch): boolean {
 function dedupeMatches(matches: EsportsMatch[]): EsportsMatch[] {
 	const out: EsportsMatch[] = [];
 	for (const match of matches) {
-		if (out.some((kept) => isSameMatch(kept, match))) continue;
+		const duplicate = out.find((kept) => isSameMatch(kept, match));
+		if (duplicate) {
+			const id = /^od-(?:live-)?(\d+)$/.exec(match.id)?.[1];
+			duplicate.gameIds = [...new Set([...(duplicate.gameIds ?? []), ...(match.gameIds ?? []), ...(id ? [Number(id)] : [])])];
+			continue;
+		}
 		out.push(match);
 	}
 	return out;
@@ -402,12 +412,14 @@ async function assembleBundle(): Promise<TournamentsBundle> {
 		 */
 		if (calendarMatches.length > 0) {
 			const pages = calendarMatches.map(liquipediaPagePath).filter(Boolean);
+			let complete: EsportsMatch[] = [];
 			try {
-				const complete = await fetchLiquipediaEventMatches(pages);
-				calendarMatches = dedupeMatches([...calendarMatches, ...complete]);
+				complete = await fetchLiquipediaEventMatches(pages);
 			} catch {
 				// 上游抖动：照旧用主表那份。
 			}
+			// 主表本身也可能同时给出同一场的两个消歧名，不能只在补全成功时才去重。
+			calendarMatches = dedupeMatches([...calendarMatches, ...complete]);
 
 			/*
 			 * 赛事档位。同样是上面那批页面，但**按赛事根页面取**——阶段子页上没有 Infobox
@@ -440,7 +452,8 @@ async function assembleBundle(): Promise<TournamentsBundle> {
 	// BO 与队标），缺点只是状态是快照，所以用最新赛果刷新一遍再展示。
 	if (calendarMatches.length === 0) {
 		const cached = await readCache();
-		const cachedMatches = cached?.events.flatMap((event) => event.matches ?? []) ?? [];
+		// 旧缓存可能是在去重前写入的，读回来时补做一次；否则离线构建会把同一场重复计数。
+		const cachedMatches = dedupeMatches(cached?.events.flatMap((event) => event.matches ?? []) ?? []);
 		const refreshed = refreshCachedMatches(cachedMatches, proMatches, nowSec);
 		if (cached && refreshed.length > 0) {
 			const events = sortEvents(buildEvents(refreshed));
