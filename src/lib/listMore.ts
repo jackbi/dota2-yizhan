@@ -89,7 +89,7 @@ async function newsPage(page: number, nowSec: number): Promise<MorePage> {
 			headers: { 'User-Agent': BROWSER_USER_AGENT },
 			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
-		if (!response.ok) return null;
+		if (!response.ok) throw new Error('资讯来源暂不可用');
 		return parseNewsFeedPage(await response.text());
 	});
 	if (!items) throw new Error('来源暂不可用');
@@ -107,7 +107,7 @@ export function wmpvpItems(page: number) {
 			headers: { Accept: 'application/json', 'User-Agent': BROWSER_USER_AGENT },
 			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
-		if (!response.ok) return null;
+		if (!response.ok) throw new Error('资讯来源暂不可用');
 		return parseWmpvpList(await response.json());
 	});
 }
@@ -143,7 +143,7 @@ async function ngaRanking() {
 			headers: { 'User-Agent': NGA_USER_AGENT },
 			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
-		if (!response.ok) return null;
+		if (!response.ok) throw new Error('资讯来源暂不可用');
 		try {
 			return parseHotThreads(await response.json());
 		} catch {
@@ -172,7 +172,7 @@ async function hupuPage(page: number, nowSec: number): Promise<MorePage> {
 			headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'text/html,application/xhtml+xml' },
 			signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 		});
-		if (!response.ok) return null;
+		if (!response.ok) throw new Error('资讯来源暂不可用');
 		const parsed = toThreads(await response.text(), Math.floor(Date.now() / 1000));
 		return parsed ? selectBoardThreads(parsed) : null;
 	});
@@ -212,7 +212,7 @@ async function weiboPage(page: number): Promise<MorePage> {
 				headers,
 				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
 			});
-			if (!response.ok) return null;
+			if (!response.ok) throw new Error('资讯来源暂不可用');
 			const json = await response.json();
 			const parsed = parseChaohuaFeed(json);
 			if (parsed.length === 0) return null;

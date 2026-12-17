@@ -122,7 +122,6 @@ async function localizeItemImages(items: WmpvpNews[]): Promise<void> {
 	};
 	for (const item of items) {
 		const local = map.get(item.cover);
-
 		item.content = item.content.replace(/(<img[^>]*\ssrc=")([^"]+)(")/gi, rewrite);
 		const first = item.content.match(/<img[^>]*\ssrc="(\/wmpvp-images\/[^"]+)"/i)?.[1];
 		item.cover = local || first || listItemToNewsCard(item).img || '';
@@ -134,9 +133,20 @@ function beijingDay(ms: number): string {
 	return new Date(ms + 8 * 3600_000).toISOString().slice(0, 10);
 }
 
+async function getJson<T = unknown>(url: string): Promise<T> {
+	const response = await fetch(url, {
+		headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
+		signal: AbortSignal.timeout(15_000),
+	});
+	if (!response.ok) throw new Error(`HTTP ${response.status}`);
+	return response.json() as Promise<T>;
+}
+
 /** 直连列表。返回里夹着 banner 之类的非新闻条目，只留带 `news` 的。 */
 async function fetchDirectList(): Promise<WmpvpNews[]> {
-	return parseWmpvpList(await getJson(LIST_URL));
+	const items = parseWmpvpList(await getJson(LIST_URL));
+	if (!items.length) throw new Error('完美世界列表为空');
+	return items;
 }
 
 /**
@@ -190,7 +200,7 @@ async function fetchArticle(id: string, counters: { network: number }): Promise<
 	if (cached && typeof cached.html === 'string') return cached.html;
 	if (OFFLINE) return '';
 	try {
-		const data = await getJson(DETAIL_URL(id));
+		const data = await getJson<{ result?: { news?: { content?: string } } }>(DETAIL_URL(id));
 		const html = sanitizeArticleHtml(String(data?.result?.news?.content ?? ''));
 		counters.network += 1;
 		if (html) await writeCacheFile(articleCacheFile(id), JSON.stringify({ html }));

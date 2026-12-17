@@ -41,6 +41,8 @@ function init(tabs: HTMLElement, list: HTMLElement, button: HTMLButtonElement, n
 	const states = new Map<string, State>();
 	const active = () => tabs.querySelector<HTMLElement>('[aria-pressed=true]')!.dataset.source!;
 	const cards = (source: string) => [...list.querySelectorAll<HTMLElement>(`[data-source="${source}"]`)];
+	// 首屏刷新后遇到已收录文章仍使用站内详情和本地封面。
+	const mirrors = new Map(cards('wmpvp').map(row => [row.dataset.key, row]));
 	function state(source: string) {
 		if (!states.has(source)) states.set(source, {
 			page: source === 'news' ? 3 : source === 'wmpvp' ? 0 : 1,
@@ -90,15 +92,21 @@ function init(tabs: HTMLElement, list: HTMLElement, button: HTMLButtonElement, n
 				if (!response.ok) throw new Error();
 				const payload: MorePayload = await response.json();
 				if (!payload.ok || payload.page !== page || payload.source !== source) throw new Error();
+				if (source === 'wmpvp' && page === 1) {
+					if (!payload.items?.length) throw new Error();
+					cards(source).forEach(row => row.remove());
+					shown.clear();
+				}
 				let added = 0;
 				for (const item of payload.items ?? []) {
 					if (!/^[\w-]+$/.test(item.key) || shown.has(item.key)) continue;
 					shown.add(item.key);
-					const row = document.createElement('div');
+					const mirror = source === 'wmpvp' ? mirrors.get(item.key) : undefined;
+					const row = mirror ?? document.createElement('div');
 					row.dataset.key = item.key;
 					row.dataset.source = source;
 					row.hidden = source !== active();
-					row.innerHTML = item.html;
+					if (!mirror) row.innerHTML = item.html;
 					if (item.date) row.dataset.date = item.date;
 					const older = item.date && cards(source).find(el => (el.dataset.date ?? '') < item.date!);
 					list.insertBefore(row, older || null);
@@ -140,6 +148,7 @@ function init(tabs: HTMLElement, list: HTMLElement, button: HTMLButtonElement, n
 	}, true);
 	list.querySelectorAll('img').forEach(img => { if (img.complete && !img.naturalWidth) img.remove(); });
 	window.addEventListener('pagehide', remember);
+	tabs.addEventListener('click', remember, true);
 	list.addEventListener('sourcechange', restore);
 	button.addEventListener('click', () => load(active()));
 	if ('IntersectionObserver' in window) {

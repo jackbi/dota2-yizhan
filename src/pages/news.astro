@@ -260,6 +260,7 @@ const DEFAULT_SOURCE = 'news';
 			for (const other of tabs.querySelectorAll('button')) other.setAttribute('aria-pressed', 'false');
 			btn.setAttribute('aria-pressed', 'true');
 			source = id;
+			tabs.scrollLeft = btn.offsetLeft - tabs.offsetLeft - 8;
 			/*
 			 * 把选中的来源写回地址栏（replaceState 不改历史，也不会再触发 hashchange）：
 			 * 刷新、分享出去的链接都落在同一条列表上；默认的「官网新闻」不带锚，地址干净。
