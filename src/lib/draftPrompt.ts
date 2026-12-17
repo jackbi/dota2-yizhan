@@ -323,7 +323,7 @@ export const ADVICE_MAX_TOKENS = 900;
 
 /**
  * 复盘提示词。与出主意那份的关键区别：这里**没有下一手**，所以不要求它在候选里挑，
- * 只要求它把已经算好的对比讲成人话。胜率由代码给定，明令不许自己改——
+ * 只要求它把已经算好的对比讲成人话。优势指数由代码给定，明令不许自己改——
  * 模型最像样的失败就是「我觉得这阵容七三开」，那与本项目「数字必须可核对」的前提冲突。
  */
 export interface VerdictPromptInput {
@@ -340,9 +340,10 @@ export function buildVerdictSystemPrompt(): string {
 		'你是 DOTA2 职业战队的教练。这一局双方的阵容**已经选完**，你要做的是复盘这套对局，不是再给 BP 建议。',
 		'',
 		'你必须遵守：',
-		'1. 只引用用户给出的数字（平均号位胜率、对位偏差、各个能力维度、结构分、时间曲线、对面近期英雄）。',
+		'1. 只引用用户给出的数字（相对优势指数、可信度、样本覆盖、号位胜率、英雄对位、能力维度、结构分、时间曲线、对面近期英雄）。',
 		'   你不知道这些之外的任何统计，也不要去回忆版本强弱，绝对不要编造数字。',
-		'2. 胜率是代码算好的，原样引用（写成"我方 53.2% 对 46.8%"），**不要自己给一个胜率**。',
+		'2. 0–100 的优势指数是代码算出的相对评分，**不是获胜概率**。必须连同可信度、样本覆盖原样引用；',
+		'   禁止改写成胜率、胜算或「七三开」，也不要在数据不足或低可信度时给一边下确定结论。',
 		'3. 覆盖这五个角度，每个角度一到两句：对线期（谁的分路更占优）、团战（先手/控制/范围伤害/清场）、',
 		'   前后期曲线（谁该压节奏、谁该拖）、推进与守高、以及双方的核心矛盾（一边靠什么赢、另一边怎么破）。',
 		'4. 两边都要给出**赢的路径**（谁先手、谁输出、什么时候打）和**最怕什么**，不要只讲一边。',
@@ -355,11 +356,13 @@ export function buildVerdictSystemPrompt(): string {
 	].join('\n');
 }
 
-function renderVerdictLineup(side: { label: string; rows: { position: number; hero: DraftHero | null; rate: number }[] }): string {
+function renderVerdictLineup(side: DraftVerdict['ours']): string {
 	return side.rows
 		.map((row) => {
 			const name = row.hero ? `${row.hero.name}（${row.hero.nameEn}）` : '（空）';
-			return `${row.position} 号位 ${name}：该号位胜率 ${(row.rate * 100).toFixed(1)}%`;
+			const win = row.rate === null ? '胜率样本不足' : `该号位胜率 ${(row.rate * 100).toFixed(1)}%（${row.matches ?? 0} 场）`;
+			const share = row.share === null ? '' : `，本周位置使用率 ${(row.share * 100).toFixed(1)}%`;
+			return `${row.position} 号位 ${name}：${win}${share}`;
 		})
 		.join('\n');
 }
@@ -389,9 +392,9 @@ export function buildVerdictUserPrompt(input: VerdictPromptInput): string {
 		`${theirs}：`,
 		renderVerdictLineup(verdict.theirs),
 		'',
-		// 胜率给的是「我方视角」，先把人称交代清楚，免得它把两边写反。
-		`胜率（代码算的，原样引用）：${ours} ${(verdict.winRate.ours * 100).toFixed(1)}% 对 ${(verdict.winRate.theirs * 100).toFixed(1)}% ${theirs}。`,
-		`它由号位偏差 ${(verdict.edge.position * 100).toFixed(1)} 与对位偏差 ${(verdict.edge.counter * 100).toFixed(1)} 相加得到（百分点）。`,
+		`相对优势指数（0–100，不是获胜概率）：${ours} ${verdict.advantage.ours ?? '不可用'} 对 ${verdict.advantage.theirs ?? '不可用'} ${theirs}；结论「${verdict.advantage.label}」，可信度${verdict.advantage.confidenceLabel}。`,
+		`可信度依据：双方号位有效样本 ${verdict.advantage.positionCoverage.rated}/10（共 ${verdict.advantage.positionCoverage.samples} 场），英雄对位覆盖 ${verdict.advantage.counterCoverage.pairs}/25（共 ${verdict.advantage.counterCoverage.games} 场）。`,
+		`号位项 ${verdict.advantage.factors.position === null ? '不可用' : (verdict.advantage.factors.position * 100).toFixed(2) + ' 个百分点'}；对位项 ${verdict.advantage.factors.counter === null ? '不可用' : (verdict.advantage.factors.counter * 100).toFixed(2) + ' 个百分点'}。`,
 		'',
 		`维度对比（${ours} : ${theirs}）：`,
 		renderVerdictRows(verdict.rows),

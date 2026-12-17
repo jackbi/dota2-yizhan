@@ -150,6 +150,9 @@ interface PoolHero {
 	/** 按号位索引（0 是一号位）的胜率，样本不足处为 null。 */
 	rates: (number | null)[];
 	matches: number[];
+	/** 所有号位的原始出场数，不设胜率门槛。 */
+	usage: number[];
+	totalUsage: number;
 }
 
 /** 打分时要看的对手阵容：对面已经选了谁，就按这些对位来算克制。 */
@@ -191,12 +194,15 @@ function counterSummary(matchups: HeroMatchups | undefined, heroId: number, foeI
 function toPoolHero(hero: DraftHero): PoolHero {
 	const rates: (number | null)[] = [];
 	const matches: number[] = [];
+	const usage = Array.from({ length: 5 }, (_, index) => Math.max(0, hero.positionUsage?.[index] ?? 0));
 	for (let index = 0; index < 5; index += 1) {
 		const cell = hero.positions[index];
 		rates.push(cell && cell[0] > 0 ? cell[1] / cell[0] : null);
 		matches.push(cell?.[0] ?? 0);
+		// 旧夹具与旧缓存没有独立的使用次数表，已有样本就是可用的位置证据。
+		if (!hero.positionUsage) usage[index] = Math.max(0, cell?.[0] ?? 0);
 	}
-	return { hero, rates, matches };
+	return { hero, rates, matches, usage, totalUsage: usage.reduce((sum, count) => sum + count, 0) };
 }
 
 /**
@@ -216,7 +222,37 @@ function rateAt(entry: PoolHero, position: number, ctx: RateContext): number {
  * 超过五个时只分配前五个：调用方本来就该先判断"这一方是不是已经挑满了"，
  * 这里只是不让越界变成崩溃。
  */
-function bestAssignment(entries: readonly PoolHero[], ctx: RateContext): { positions: number[]; total: number } {
+function assignmentScore(
+	entry: PoolHero,
+	position: number,
+	options: { profile?: RosterProfile | null; familiarityWeight?: number } = {},
+): number {
+	const share = entry.totalUsage > 0 ? (entry.usage[position - 1] ?? 0) / entry.totalUsage : 0;
+	const rate = entry.rates[position - 1];
+	let score: number;
+	if (entry.totalUsage > 0) {
+		// 位置使用率是主信号。胜率只在常用位置上做小幅修正，不能把不会打这个位置的人排到主位前面。
+		score = share;
+		if (rate !== null) {
+			const confidence = Math.min(1, (entry.matches[position - 1] ?? 0) / 1000);
+			score += (rate - 0.5) * 0.1 * confidence;
+		}
+	} else {
+		// 没有位置次数时，有可靠胜率的位置优先；完全没有证据的位置排在所有有证据的位置之后。
+		score = rate !== null ? 0.2 + (rate - 0.5) * 0.1 : -1 - position * 0.001;
+	}
+	const weight = options.familiarityWeight ?? ASSIGNMENT_COMFORT_WEIGHT;
+	return score + familiarityBonus(options.profile ?? null, position, entry.hero.id, weight);
+}
+
+/**
+ * 把已有英雄分配到不同号位。位置适配 = 使用率 + 小幅胜率修正 +（可选）名单熟手加成。
+ * 不再用「无样本 = 50% 胜率」参与排列：未知位置的估值永远排在真实样本之后。
+ */
+function bestAssignment(
+	entries: readonly PoolHero[],
+	options: { profile?: RosterProfile | null; familiarityWeight?: number } = {},
+): { positions: number[]; total: number } {
 	const list = entries.slice(0, 5);
 	const used = new Array(5).fill(false);
 	const picked = new Array(list.length).fill(0);
@@ -235,7 +271,7 @@ function bestAssignment(entries: readonly PoolHero[], ctx: RateContext): { posit
 			if (used[position - 1]) continue;
 			used[position - 1] = true;
 			picked[index] = position;
-			walk(index + 1, total + rateAt(list[index], position, ctx));
+			walk(index + 1, total + assignmentScore(list[index], position, options));
 			used[position - 1] = false;
 		}
 	};
@@ -253,7 +289,13 @@ export interface LineupSlot {
 	 * 不含对位加成的号位胜率。复盘要把「号位强」和「对位强」分开说，
 	 * 所以两个口径都得留着；建议面板只用 `rate`。
 	 */
-	baseRate?: number;
+	baseRate?: number | null;
+	/** 是否已有足够胜率样本；`baseRate` 为 null 时不能当作实测五五开。 */
+	reliable?: boolean;
+	/** 这个位置在本周所有该英雄出场里的占比（0–1）；没有位置数据时为 null。 */
+	positionShare?: number | null;
+	/** 该号位留下的有效场次（低于门槛为 null）。 */
+	sampleMatches?: number | null;
 	/** 这一手已经拿到手（true），还是估计以后能补上（false）。 */
 	settled: boolean;
 }
@@ -342,7 +384,7 @@ function estimate(
 	ctx: RateContext,
 ): Estimate {
 	const owned = idsToPool(byId, ownedIds);
-	const assignment = bestAssignment(owned, ctx);
+	const assignment = bestAssignment(owned);
 	const used = new Set(ownedIds);
 	const hasOwner = new Set(assignment.positions);
 	const gaps = fillGaps(pool, hasOwner, used, contested, ctx);
@@ -352,7 +394,17 @@ function estimate(
 		const ownerIndex = assignment.positions.findIndex((assigned) => assigned === position);
 		if (ownerIndex >= 0) {
 			const entry = owned[ownerIndex];
-			slots.push({ position, hero: entry.hero, rate: rateAt(entry, position, ctx), settled: true });
+			if (!entry) continue;
+			slots.push({
+				position,
+				hero: entry.hero,
+				rate: rateAt(entry, position, ctx),
+				baseRate: entry.rates[position - 1],
+				reliable: entry.rates[position - 1] !== null,
+				positionShare: entry.totalUsage > 0 ? (entry.usage[position - 1] ?? 0) / entry.totalUsage : null,
+				sampleMatches: entry.rates[position - 1] !== null ? entry.matches[position - 1] : null,
+				settled: true,
+			});
 			continue;
 		}
 		const gap = gaps.get(position) ?? { position, hero: null, rate: 0 };
@@ -694,42 +746,12 @@ export function assignLineup(
 	 * 名单没说的才让胜率决定。取 0.3 意味着"宁可让号位胜率差几个百分点，也要把熟手放回他的位置"——
 	 * 用打分层的 0.04 时实测仍会把五号位的熟手挤到一号位去（戴泽站一号位）。
 	 */
-	const weight = options.familiarityWeight ?? ASSIGNMENT_COMFORT_WEIGHT;
-	/*
-	 * 每个(英雄, 号位)格子的分：号位胜率 + 熟手加成。
-	 *
-	 * **带上熟手加成**是这一步的关键：只用胜率排的话，一个五号位选手的熟手会被排到一号位去
-	 * （实测出现过戴泽站一号位、裂魂人站五号位），读者一眼就看出"这不像他们"。
-	 * 这里不碰 `estimate` 那套（那会把加成算两遍），自己穷举 5! —— 五个英雄就是 120 种排法，很便宜。
-	 */
-	const cell = (hero: DraftHero, position: number): number => {
-		const sample = hero.positions[position - 1];
-		const base = sample && sample[0] > 0 ? sample[1] / sample[0] : NEUTRAL_WIN_RATE;
-		return base + familiarityBonus(options.profile ?? null, position, hero.id, weight);
-	};
 	const heroes = ids.map((id) => byId.get(id)).filter((hero): hero is DraftHero => Boolean(hero));
-	let bestTotal = -Infinity;
-	let bestPositions = heroes.map((_, index) => index + 1);
-	const used = new Array(5).fill(false);
-	const picked: number[] = [];
-	const walk = (index: number, total: number): void => {
-		if (index === heroes.length) {
-			if (total > bestTotal) {
-				bestTotal = total;
-				bestPositions = [...picked];
-			}
-			return;
-		}
-		for (let position = 1; position <= 5; position += 1) {
-			if (used[position - 1]) continue;
-			used[position - 1] = true;
-			picked[index] = position;
-			walk(index + 1, total + cell(heroes[index], position));
-			used[position - 1] = false;
-		}
-	};
-	walk(0, 0);
-	return heroes.map((hero, index) => ({ heroId: hero.id, position: bestPositions[index] ?? index + 1 }));
+	const assignment = bestAssignment(heroes.map(toPoolHero), {
+		profile: options.profile,
+		familiarityWeight: options.familiarityWeight ?? ASSIGNMENT_COMFORT_WEIGHT,
+	});
+	return heroes.map((hero, index) => ({ heroId: hero.id, position: assignment.positions[index] ?? index + 1 }));
 }
 
 /**
@@ -830,7 +852,7 @@ export function advise(input: AdviseInput): Advice | null {
 
 		if (state.action === 'pick') {
 			const oursAfter = oursFull ? ourBase : estimate(pool, [...ourIds, hero.id], byId, contestedByUs, ourCtx);
-			const assignment = bestAssignment(idsToPool(byId, [...ourIds, hero.id]), ourCtx);
+			const assignment = bestAssignment(idsToPool(byId, [...ourIds, hero.id]));
 			const position = assignment.positions[assignment.positions.length - 1] ?? 1;
 			const rate = entry.rates[position - 1];
 			const matches = entry.matches[position - 1];
@@ -878,8 +900,8 @@ export function advise(input: AdviseInput): Advice | null {
 			const partnerIndex = partnerPosition === null ? -1 : assignment.positions.findIndex((assigned) => assigned === partnerPosition);
 			if (partnerIndex >= 0 && partnerIndex !== assignment.positions.length - 1) {
 				const partner = [...ourIds, hero.id][partnerIndex];
-				const partnerLane = lanePartnerEdge(lanes?.with, hero.id, position, { id: partner, position: partnerPosition });
-				if (partnerLane) {
+				const partnerLane = partner === undefined ? null : lanePartnerEdge(lanes?.with, hero.id, position, { id: partner, position: partnerPosition });
+				if (partner !== undefined && partnerLane) {
 					const partnerName = byId.get(partner)?.name ?? `英雄 #${partner}`;
 					reasons.push(`和我们的 ${partnerName} 同路（${partnerLane.matches.toLocaleString('zh-CN')} 场）：线上净对线 ${formatNet(partnerLane.net)}`);
 				}
@@ -922,7 +944,7 @@ export function advise(input: AdviseInput): Advice | null {
 		const oursAfter = oursFull ? ourBase : estimate(pool, [...ourIds, hero.id], byId, contestedByUs, ourCtx);
 		const threat = theirsAfter.total - theirBase.total;
 		const ownGain = oursAfter.total - ourBase.total;
-		const assignment = bestAssignment(idsToPool(byId, [...theirIds, hero.id]), theirCtx);
+		const assignment = bestAssignment(idsToPool(byId, [...theirIds, hero.id]));
 		const position = assignment.positions[assignment.positions.length - 1] ?? 1;
 		const rate = entry.rates[position - 1];
 		const matches = entry.matches[position - 1];
@@ -1059,10 +1081,18 @@ export function advise(input: AdviseInput): Advice | null {
 export interface LineupReport {
 	/** 五个号位分别落在谁身上；没人的位置 `hero` 是 null、胜率按中性值算。 */
 	slots: LineupSlot[];
-	/** 五个号位胜率之和，**只含号位本身**（不含对位加成）。 */
+	/** 估值用的总和；缺样本位置按中性值占位，不能直接当作五个实测胜率。 */
 	baseTotal: number;
-	/** 五个号位胜率之和，含对位加成。界面上的「平均号位胜率」用它除以 5。 */
+	/** 五个号位估值之和，含对位加成；只供 BP 建议排序，不是校准后的胜率。 */
 	total: number;
+	/** 有足够胜率样本的位置数（0–5）。 */
+	ratedPositions: number;
+	/** 有样本位置的平均胜率；一个都没有时为 null。 */
+	ratedAverage: number | null;
+	/** 相对 50% 的收缩信号（以五个位置为分母），缺样本和少样本都会自然收缩。 */
+	positionSignal: number;
+	/** 进入号位信号的有效样本量。 */
+	positionSamples: number;
 	profile: StructureProfile;
 	/** 结构分：维度满意度减去红线惩罚，可能为负。 */
 	structure: number;
@@ -1070,24 +1100,73 @@ export interface LineupReport {
 	counter: CounterSummary;
 }
 
-export function lineupReport(data: DraftData, heroIds: readonly number[], foeIds: readonly number[]): LineupReport | null {
+export function lineupReport(
+	data: DraftData,
+	heroIds: readonly number[],
+	foeIds: readonly number[],
+	positionOrder?: readonly (number | null)[],
+): LineupReport | null {
 	const byId = new Map(data.heroes.map((hero) => [hero.id, hero]));
 	const owned = idsToPool(byId, heroIds);
 	if (owned.length === 0) return null;
 
 	const ctx: RateContext = { matchups: data.matchups, foeIds };
-	const assignment = bestAssignment(owned, ctx);
+	const ownedById = new Map(owned.map((entry) => [entry.hero.id, entry]));
+	let placed: (PoolHero | undefined)[] | null = null;
+	if (positionOrder?.length === 5) {
+		const candidate: (PoolHero | undefined)[] = new Array(5).fill(undefined);
+		const seen = new Set<number>();
+		let valid = true;
+		for (const [index, heroId] of positionOrder.entries()) {
+			if (heroId === null) continue;
+			const entry = ownedById.get(heroId);
+			if (!entry || seen.has(heroId)) {
+				valid = false;
+				break;
+			}
+			seen.add(heroId);
+			candidate[index] = entry;
+		}
+		if (valid && seen.size === owned.length) placed = candidate;
+	}
+	if (!placed) {
+		const assignment = bestAssignment(owned);
+		placed = new Array(5).fill(undefined);
+		assignment.positions.forEach((position, index) => {
+			placed![position - 1] = owned[index];
+		});
+	}
 	const slots: LineupSlot[] = [];
 	let baseTotal = 0;
 	let total = 0;
+	let ratedPositions = 0;
+	let ratedSum = 0;
+	let positionSignal = 0;
+	let positionSamples = 0;
 	for (let position = 1; position <= 5; position += 1) {
-		const index = assignment.positions.findIndex((assigned) => assigned === position);
-		const entry = index >= 0 ? owned[index] : undefined;
+		const entry = placed[position - 1];
 		const rate = entry ? rateAt(entry, position, ctx) : NEUTRAL_WIN_RATE;
-		const base = entry ? entry.rates[position - 1] ?? NEUTRAL_WIN_RATE : NEUTRAL_WIN_RATE;
-		baseTotal += base;
+		const cell = entry?.hero.positions[position - 1] ?? null;
+		const base = cell && cell[0] > 0 ? cell[1] / cell[0] : null;
+		baseTotal += base ?? NEUTRAL_WIN_RATE;
 		total += rate;
-		slots.push({ position, hero: entry?.hero ?? null, rate, baseRate: base, settled: Boolean(entry) });
+		if (cell && cell[0] > 0) {
+			ratedPositions += 1;
+			ratedSum += base ?? NEUTRAL_WIN_RATE;
+			positionSamples += cell[0];
+			// 用先验收缩小样本的偶然波动；分母固定为 5，缺失位置不冒充 50% 的实测数据。
+			positionSignal += (cell[1] - cell[0] / 2) / (cell[0] + 200) / 5;
+		}
+		slots.push({
+			position,
+			hero: entry?.hero ?? null,
+			rate,
+			baseRate: base,
+			reliable: base !== null,
+			positionShare: entry && entry.totalUsage > 0 ? (entry.usage[position - 1] ?? 0) / entry.totalUsage : null,
+			sampleMatches: cell?.[0] ?? null,
+			settled: Boolean(entry),
+		});
 	}
 
 	// 时间曲线的基准取全池中位：两边都选完了，「还能补到谁」已经不是问题。
@@ -1095,7 +1174,18 @@ export function lineupReport(data: DraftData, heroIds: readonly number[], foeIds
 	const heroes = owned.map((entry) => entry.hero);
 	const profile = structureProfile(heroes, timeline);
 	const structure = structureScore(profile, foeIds.some((id) => byId.get(id)?.summon ?? false));
-	return { slots, baseTotal, total, profile, structure: structure.score, counter: lineupCounter(data.matchups, heroIds, foeIds) };
+	return {
+		slots,
+		baseTotal,
+		total,
+		ratedPositions,
+		ratedAverage: ratedPositions > 0 ? ratedSum / ratedPositions : null,
+		positionSignal,
+		positionSamples,
+		profile,
+		structure: structure.score,
+		counter: lineupCounter(data.matchups, heroIds, foeIds),
+	};
 }
 
 /** 一套阵容对另一套阵容的对位偏差：每个英雄对对面五个人的平均值，再按人数相加。 */
@@ -1123,7 +1213,7 @@ export function lineupCounter(matchups: HeroMatchups | undefined, heroIds: reado
  * （打分看「补上了多少」，复盘看「两边谁多」）。
  */
 export function compositionDimensions(profile: StructureProfile, enemySummon: boolean): { key: string; label: string; value: number; target: number }[] {
-	const rows = COMPOSITION_TARGETS.map((dim) => ({
+	const rows: { key: string; label: string; value: number; target: number }[] = COMPOSITION_TARGETS.map((dim) => ({
 		key: dim.key,
 		label: dim.label,
 		value: profile.values[dim.key] ?? 0,

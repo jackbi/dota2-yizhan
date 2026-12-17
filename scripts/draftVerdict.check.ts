@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import type { DraftData, DraftHero } from '../src/lib/draftData.ts';
 import type { LaneData } from '../src/lib/draftLanes.ts';
+import { assignLineup } from '../src/lib/draftScore.ts';
 import { buildVerdict } from '../src/lib/draftVerdict.ts';
 
 /**
- * 「双方阵容锁定后的对比」自检。
+ * 双方阵容锁定后的对比自检。
  *
- * 这一段最危险的不是算错，而是**把猜测说成结论**：胜率是个具体的小数，多一项启发式折进去
- * 看起来只是"更全面"，其实是在给一个没有换算系数的东西编概率。所以这里钉住的是口径本身：
- * 胜率只能由号位偏差与对位偏差加出来、两边互补、镜像阵容必须五五开，以及
- * 「结构不进胜率」这句话必须留给用户看。
- *
- * 跑：`pnpm check`（或 `node --experimental-strip-types scripts/draftVerdict.check.ts`）。
+ * 这里的核心不是让指数「看起来准」，而是钉住数据口径：它是本站的相对指数，不是概率；
+ * 缺失样本不冒充 50%；只有一边有样本时不计算号位差；结构、分路和熟手不偷偷计入指数。
+ * 同时验证视角互换后镜像、同英雄不能上场两次，以及固定的收缩与覆盖算法。
  */
 let cases = 0;
 const ok = (label: string): void => {
@@ -19,17 +17,23 @@ const ok = (label: string): void => {
 	console.log(`  ✓ ${label}`);
 };
 
-function hero(id: number, name: string, rate: number | null, roles: number[] = []): DraftHero {
+function hero(
+	id: number,
+	name: string,
+	rates: (number | null)[],
+	options: { matches?: number; usage?: number[]; roles?: number[] } = {},
+): DraftHero {
+	const matches = options.matches ?? 1000;
 	return {
 		id,
 		name,
 		nameEn: `Hero${id}`,
 		attr: 'UNI',
 		img: '',
-		// 每个英雄只给一个号位样本：`positions` 的索引就是号位。
-		positions: Array.from({ length: 5 }, (_, index) => (index === (id - 1) % 5 && rate !== null ? [1000, Math.round(rate * 1000)] : null)) as DraftHero['positions'],
+		positions: rates.map((rate) => (rate === null ? null : [matches, Math.round(rate * matches)])) as DraftHero['positions'],
+		positionUsage: options.usage,
 		pro: [0, 0, 0],
-		roles: Array.from({ length: 9 }, (_, index) => roles[index] ?? 0),
+		roles: Array.from({ length: 9 }, (_, index) => options.roles?.[index] ?? 0),
 		summon: false,
 		aoe: false,
 		teamfight: false,
@@ -38,28 +42,39 @@ function hero(id: number, name: string, rate: number | null, roles: number[] = [
 	};
 }
 
+function onePosition(id: number, rate: number | null, matches = 1000, usage?: number[]): DraftHero {
+	const slot = (id - 1) % 5;
+	return hero(
+		id,
+		`英雄${id}`,
+		Array.from({ length: 5 }, (_, index) => (index === slot ? rate : null)),
+		{ matches, usage },
+	);
+}
+
+const heroes = [
+	onePosition(1, 0.54),
+	onePosition(2, 0.52),
+	onePosition(3, 0.53),
+	onePosition(4, 0.5),
+	onePosition(5, 0.51),
+	onePosition(6, 0.48),
+	onePosition(7, 0.47),
+	onePosition(8, 0.49),
+	onePosition(9, 0.5),
+	onePosition(10, 0.46),
+];
+
 const data: DraftData = {
 	updatedAt: '2026-09-18T00:00:00.000Z',
 	bracketLabel: '超凡入圣及以上',
 	windowDays: 7,
-	// 口径文案用的是这个标签（例如「上一个完整统计周」），页面上不许写成「近 7 天」。
 	windowLabel: '上一个完整统计周',
 	patch: { version: '7.41f', date: '2026-09-15', straddles: false },
 	minPositionMatches: 200,
 	matchupMinGames: 200,
 	laneMinGames: 50,
-	heroes: [
-		hero(1, '甲', 0.54),
-		hero(2, '乙', 0.52),
-		hero(3, '丙', 0.53),
-		hero(4, '丁', 0.5),
-		hero(5, '戊', 0.51),
-		hero(6, '己', 0.48),
-		hero(7, '庚', 0.47),
-		hero(8, '辛', 0.49),
-		hero(9, '壬', 0.5),
-		hero(10, '癸', 0.46),
-	],
+	heroes,
 	proSample: { picks: 0, bans: 0 },
 	matchups: {},
 	matchupPairs: 0,
@@ -71,197 +86,190 @@ const strong = [1, 2, 3, 4, 5];
 const weak = [6, 7, 8, 9, 10];
 const base = { data, ourSide: 'radiant' as const, selfTeam: '我方队', foeTeam: '对面队' };
 
-// 阵容没锁就没有「双方的阵容」可比。
+// 人数不足、单边重复或双方撞同一个英雄都不构成合法对局。
 {
-	assert.equal(buildVerdict({ ...base, ourIds: [1, 2, 3, 4], theirIds: weak }), null, '我方只有 4 个人时不比');
-	assert.equal(buildVerdict({ ...base, ourIds: strong, theirIds: [6, 7] }), null, '对面只有 2 个人时不比');
-	ok('阵容没锁完时直接返回 null');
+	assert.equal(buildVerdict({ ...base, ourIds: [1, 2, 3, 4], theirIds: weak }), null);
+	assert.equal(buildVerdict({ ...base, ourIds: strong, theirIds: [6, 7] }), null);
+	assert.equal(buildVerdict({ ...base, ourIds: [1, 1, 2, 3, 4], theirIds: weak }), null);
+	assert.equal(buildVerdict({ ...base, ourIds: strong, theirIds: [1, 6, 7, 8, 9] }), null);
+	ok('阵容缺人或出现重复英雄时拒绝比较');
 }
 
-// 胜率的来源必须说得清：两项相加、两边互补。
+// 相对指数、覆盖范围和可信度使用同一套契约，不再暴露「胜率」字段。
 {
 	const verdict = buildVerdict({ ...base, ourIds: strong, theirIds: weak });
-	assert.ok(verdict, '需要一份对比结果');
+	assert.ok(verdict);
 	const v = verdict!;
-	assert.equal(v.rows.length, 16, `维度行数不对（${v.rows.length}）：2 项胜率来源 + 11 个能力维度 + 3 项结构`);
-	assert.ok(Math.abs(v.winRate.ours + v.winRate.theirs - 1) < 1e-9, '两边胜率必须互补');
-	assert.ok(v.winRate.ours > 0.5, '号位胜率明显更高的一边应该赢面更大');
-	assert.ok(
-		Math.abs(v.winRate.ours - (0.5 + v.edge.total)) < 1e-9,
-		'胜率必须就是 0.5 + 两项偏差之和（没有被别的项偷偷改过）',
-	);
-	assert.ok(
-		Math.abs(v.edge.total - (v.edge.position + v.edge.counter)) < 1e-9,
-		'总偏差必须由号位偏差与对位偏差组成',
-	);
-	// 号位偏差的符号：我方五个号位胜率都更高，这一项必须是正的。
-	assert.ok(v.edge.position > 0, '号位偏差方向反了');
-	assert.equal(v.edge.counter, 0, '这局没有任何对位数据，对位偏差必须是 0');
-	assert.ok(
-		v.notes.some((note) => note.includes('不进胜率')),
-		'必须明确告诉用户：能力维度与结构是启发式，不参与胜率',
-	);
-	assert.ok(
-		v.rows.filter((row) => row.percent).length === 2,
-		'只有「平均号位胜率」「对位偏差」两行是百分比口径',
-	);
-	// 统计窗口按真实口径写（`windowLabel`），不是「近 N 天」：见 docs/data-sources.md 的禁令。
-	assert.ok(
-		v.notes.some((note) => note.includes('统计窗口是上一个完整统计周')),
-		'口径说明要写清统计窗口，且用 windowLabel 的说法',
-	);
-	assert.ok(!v.notes.some((note) => /近 \d+ 天/.test(note)), '口径说明里不许出现「近 N 天」');
-	ok('胜率 = 0.5 + 号位偏差 + 对位偏差，两边互补，口径写在提示里');
+	assert.equal(v.advantage.ours, 53, '号位优势应得到 53 的相对指数');
+	assert.equal(v.advantage.theirs, 47, '两边指数互补为 100');
+	assert.equal(v.advantage.leader, 'ours');
+	assert.equal(v.advantage.label, '我方队小幅占优');
+	assert.equal(v.advantage.confidence, 'medium', '只有号位数据且没有对位数据时可信度最多为中');
+	assert.equal(v.advantage.positionCoverage.rated, 10);
+	assert.equal(v.advantage.counterCoverage.pairs, 0);
+	assert.ok(Math.abs((v.advantage.factors.position ?? 0) - 1 / 30) < 1e-12);
+	assert.equal(v.advantage.factors.counter, null);
+	assert.ok(!('winRate' in v) && !('edge' in v), '不能把相对指数继续命名为胜率');
+	assert.ok(v.notes.some((note) => note.includes('不是获胜概率')));
+	assert.ok(v.notes.some((note) => note.includes('统计窗口是上一个完整统计周')));
+	assert.ok(!v.notes.some((note) => /近 \d+ 天/.test(note)));
+	ok('相对指数 53 : 47，口径、覆盖与可信度一起输出');
 }
 
-// 镜像阵容必须五五开：这是"没有偷偷加料"的最好证据。
+// 缺失样本不按实测 50% 处理：双方都无样本时不制造一个看似确定的 50 : 50。
 {
-	const same = buildVerdict({ ...base, ourIds: strong, theirIds: strong });
-	assert.ok(same, '镜像阵容也要能比');
-	assert.equal(same!.winRate.ours, 0.5, '两边阵容一样时不该有偏向');
-	assert.equal(same!.edge.position, 0);
-	assert.ok(
-		same!.rows.every((row) => row.better === 'even'),
-		'镜像阵容的每一行都该是持平',
-	);
-	ok('镜像阵容五五开，每一行都判持平');
+	const noSamples = heroes.map((entry) => ({ ...entry, positions: [null, null, null, null, null] }));
+	const v = buildVerdict({ ...base, data: { ...data, heroes: noSamples }, ourIds: strong, theirIds: weak })!;
+	assert.equal(v.advantage.ours, null);
+	assert.equal(v.advantage.theirs, null);
+	assert.equal(v.advantage.leader, 'even');
+	assert.equal(v.advantage.label, '证据不足');
+	assert.equal(v.advantage.confidence, 'insufficient');
+	assert.equal(v.advantage.factors.position, null);
+	assert.ok(v.ours.rows.every((row) => row.rate === null), '无样本位置不能显示为 50%');
+	ok('无样本不冒充 50%，指数与可信度明确降级');
 }
 
-// 对位：取一边的平均、另一边镜像，绝不做两边求和。
-//
-// 这一条是被实测抓出来的：一开始两边各求一次和，跑出来是「对位偏差 -47.8 个百分点」，
-// 胜率被顶到 15% : 85%。原因是留存的对位只包含偏差 ≥4% 的那一千对，
-// 五个人的极端值加起来根本不是胜率该有的量级，而且两边算的是同一份记录（两个方向）。
+// 只有一边有号位样本时不能拿这一边与「另一边 0 信号」比较。
 {
-	// 英雄 1 打英雄 6 是 60%，其余对偶没有留存（真实数据也是这样稀疏）。
+	const mixedHeroes = heroes.map((entry, index) => (index >= 5 ? { ...entry, positions: [null, null, null, null, null] } : entry));
+	const v = buildVerdict({ ...base, data: { ...data, heroes: mixedHeroes }, ourIds: strong, theirIds: weak })!;
+	assert.equal(v.advantage.factors.position, null, '单边有样本时号位项不可计算');
+	assert.equal(v.advantage.ours, null);
+	assert.equal(v.advantage.confidence, 'low');
+	assert.ok(v.notes.some((note) => note.includes('至少一方')));
+	ok('单边号位样本不参与差值比较');
+}
+
+// 统计画像完全镜像、英雄 id 不同：指数为 50 : 50，每个结构维度持平。
+{
+	const clones = strong.map((id, index) => ({
+		...heroes[index]!,
+		id: id + 10,
+		name: `镜像${id}`,
+		nameEn: `Mirror${id}`,
+	}));
+	const mirrorData: DraftData = { ...data, heroes: [...heroes, ...clones] };
+	const mirrorIds = clones.map((entry) => entry.id);
+	const v = buildVerdict({ ...base, data: mirrorData, ourIds: strong, theirIds: mirrorIds })!;
+	assert.equal(v.advantage.ours, 50);
+	assert.equal(v.advantage.theirs, 50);
+	assert.equal(v.advantage.leader, 'even');
+	assert.equal(v.advantage.factors.position, 0);
+	assert.ok(v.rows.every((row) => row.better === 'even'));
+	ok('镜像画像为 50 : 50，所有横向维度持平');
+}
+
+// 对位使用 25 格固定分母，并按场次收缩；不是把唯一有样本的一格放大成整队优势。
+{
 	const matchupData: DraftData = { ...data, matchups: { '1-6': [2000, 0.6] }, matchupPairs: 1 };
-	const v = buildVerdict({ ...base, data: matchupData, ourIds: strong, theirIds: weak });
-	assert.ok(v, '有对位数据时也要能算');
-	// +10 个百分点摊到五个号位是 +2，再乘 COUNTER_WEIGHT 是 +3。
-	assert.ok(Math.abs(v!.ours.counter - 0.02) < 1e-9, `对位要取平均（+2.0%），实际 ${(v!.ours.counter * 100).toFixed(1)}%`);
-	assert.equal(v!.theirs.counter, -v!.ours.counter, '两个方向必须是同一份记录的镜像');
-	assert.ok(Math.abs(v!.edge.counter - 0.03) < 1e-9, `对位偏差要乘 COUNTER_WEIGHT，实际 ${(v!.edge.counter * 100).toFixed(1)}%`);
-	assert.ok(Math.abs(v!.edge.total - (v!.edge.position + v!.edge.counter)) < 1e-9, '总偏差只能由这两项组成');
-	assert.ok(Math.abs(v!.winRate.ours - (0.5 + v!.edge.total)) < 1e-9, '胜率仍然只是 0.5 + 两项偏差');
-	assert.equal(v!.rows.find((row) => row.key === 'counter')?.better, 'ours', '对位占优的一边要标出来');
-	assert.ok(v!.winRate.ours > 0.5 && v!.winRate.ours < 0.75, `对位优势不该把胜率顶到极端值，实际 ${(v!.winRate.ours * 100).toFixed(1)}%`);
-	ok('对位取平均、另一边镜像，量级与号位偏差可比');
+	const v = buildVerdict({ ...base, data: matchupData, ourIds: strong, theirIds: weak })!;
+	const expected = (0.6 - 0.5) * (2000 / 2200) / 25 * 1.5;
+	assert.ok(Math.abs((v.advantage.factors.counter ?? 0) - expected) < 1e-12);
+	assert.equal(v.advantage.counterCoverage.pairs, 1);
+	assert.equal(v.advantage.counterCoverage.games, 2000);
+	assert.ok(Math.abs(v.ours.counter - 0.1) < 1e-12, '原始对位均值保留给证据明细');
+	assert.equal(v.theirs.counter, -v.ours.counter, '两边对位按同一组数据镜像');
+	assert.ok((v.advantage.factors.position ?? 0) > (v.advantage.factors.counter ?? 0), '单格对位不能压过整队号位信号');
+	assert.ok(v.advantage.ours! > 50 && v.advantage.ours! < 60);
+	ok('单格对位按 25 格分母与场次收缩，不放大极端值');
 }
 
-// 对位表稀疏时，同一场对局从两边算出来的胜率必须互补。
-//
-// 这不是理论问题：真实数据里 5v5 的 25 对常常只留 22–24 对，而我方算的是「每个我方英雄对它
-// 对面五人的平均」、对面算的是按他们的人分组——同一批缺失在两种分组下分母不同，
-// 于是两边的平均不是精确的相反数（实测能差 3 个百分点）。所以两边都有数据时取中间值。
+// 反转双方视角：号位、对位和最终指数全部精确镜像。
 {
-	// 我方 1 号位对 6 / 7 都有记录，2 号位只和 8 有记录；对面那侧的分组完全不同。
-	const sparse: DraftData = { ...data, matchups: { '1-6': [2000, 0.6], '1-7': [2000, 0.8], '2-8': [2000, 0.5] }, matchupPairs: 3 };
-	const forward = buildVerdict({ ...base, data: sparse, ourIds: strong, theirIds: weak });
-	const backward = buildVerdict({ ...base, data: sparse, ourIds: weak, theirIds: strong, ourSide: 'dire' });
-	assert.ok(forward && backward, '两边都要能算');
-	const sum = forward!.winRate.ours + backward!.winRate.ours;
-	assert.ok(Math.abs(sum - 1) < 1e-9, `同一场对局从两边算必须互补，实际加起来是 ${(sum * 100).toFixed(2)}%`);
-	assert.equal(forward!.theirs.counter, -forward!.ours.counter, '两列仍然要镜像展示');
-	ok('对位表稀疏时胜率与视角无关');
+	const matchupData: DraftData = { ...data, matchups: { '1-6': [800, 0.6], '2-7': [1200, 0.4] }, matchupPairs: 2 };
+	const forward = buildVerdict({ ...base, data: matchupData, ourIds: strong, theirIds: weak })!;
+	const backward = buildVerdict({ ...base, data: matchupData, ourIds: weak, theirIds: strong, ourSide: 'dire' })!;
+	assert.equal(forward.advantage.ours! + backward.advantage.ours!, 100);
+	assert.equal(forward.advantage.factors.position, -backward.advantage.factors.position!);
+	assert.equal(forward.advantage.factors.counter, -backward.advantage.factors.counter!);
+	assert.equal(forward.advantage.leader === 'ours' ? 'theirs' : forward.advantage.leader === 'theirs' ? 'ours' : 'even', backward.advantage.leader);
+	ok('视角互换后指数与因子精确镜像');
 }
 
-// 分路对位：单独一行、独立口径、**不进胜率**。
-//
-// 线上净胜是「线上阶段的胜 − 负」，与整局对位不是一回事。写进同一行会让人以为胜率里含了它，
-// 所以这里钉三件事：一行单独出现、两边各自独立取样、胜率一分不变。
+// 报告里的位置胜率只展示该位置本身，不混入对位加成。
 {
-	/*
-	 * 专用夹具：每个人都补齐五个号位的样本、主号位明显更高。
-	 * 通用夹具里每人只有一个号位有样本，五个人的总分与排列无关——号位分配会是任意的，
-	 * 而线上对位的键里带着号位，断言就会跟着乱序飘。
-	 */
-	const laners: DraftHero[] = Array.from({ length: 10 }, (_, index) => {
-		const main = (index % 5) + 1;
-		return {
-			...hero(101 + index, `L${101 + index}`, null),
-			positions: Array.from({ length: 5 }, (_, slot) => [1000, slot === main - 1 ? 600 : 500]) as DraftHero['positions'],
-		};
-	});
-	const laneData: DraftData = { ...data, heroes: laners, matchups: {}, matchupPairs: 0 };
+	const matchupData: DraftData = { ...data, matchups: { '1-6': [3000, 0.7] }, matchupPairs: 1 };
+	const v = buildVerdict({ ...base, data: matchupData, ourIds: strong, theirIds: weak })!;
+	const row = v.ours.rows.find((item) => item.position === 1)!;
+	assert.equal(row.rate, 0.54, '显示的是号位原始样本胜率，不是叠加对位后的估值');
+	assert.equal(row.matches, 1000);
+	ok('号位样本展示不受对位加成污染');
+}
+
+// 低样本覆盖按要求降低可信度，不生成只有一位小数的伪概率。
+{
+	const thin = heroes.map((entry, index) => ({
+		...entry,
+		positions: entry.positions.map((cell) => ((index === 0 || index === 5) && cell ? [250, Math.round(250 * (cell[1] / cell[0]))] : null)) as DraftHero['positions'],
+	}));
+	const v = buildVerdict({ ...base, data: { ...data, heroes: thin }, ourIds: strong, theirIds: weak })!;
+	assert.ok(v.advantage.ours !== null);
+	assert.ok(Number.isInteger(v.advantage.ours), '指数是整数相对评分，不伪装成精确概率');
+	assert.ok(['low', 'medium', 'insufficient'].includes(v.advantage.confidence));
+	assert.equal(v.advantage.positionCoverage.rated, 2);
+	ok('低覆盖场次降低可信度，不伪装成精确胜算');
+}
+
+// 结构、分路、熟手都不进入优势指数。
+{
+	const rosterData: DraftData = {
+		...data,
+		heroes: heroes.map((entry, index) => ({
+			...entry,
+			roles: index < 5 ? [3, 0, 3, 3, 0, 3, 0, 3, 3] : [0, 0, 0, 0, 0, 0, 0, 0, 0],
+			summon: index === 0,
+			aoe: index !== 1,
+			teamfight: index < 4,
+			attack: 'melee',
+		})),
+	};
 	const lanes: LaneData = {
-		// 键是 `英雄id|号位|另一个英雄id`，值是 [场次, 净对线千分比]
-		vs: {
-			'101|1|106': [1200, 240],
-			'102|2|107': [800, -160],
-			// 108 这一格只有反方向：我方 103 打三号位时线上对 108，要靠反方向取反号拿到 −10%
-			'108|3|103': [600, 100],
-		},
-		with: { '101|1|105': [900, 130] },
+		vs: { '1|1|6': [1200, 260] },
+		with: { '1|1|5': [900, 130] },
 	};
-	const v = buildVerdict({ ...base, data: laneData, ourIds: [101, 102, 103, 104, 105], theirIds: [106, 107, 108, 109, 110], lanes })!;
-	const laneRow = v.rows.find((row) => row.key === 'lane');
-	assert.ok(laneRow, '有线上数据时要出一行「分路对位」');
-	assert.equal(laneRow!.percent, true, '分路对位是百分比口径');
-	assert.deepEqual(
-		v.laneEdges.map((edge) => `${edge.side}:${edge.position}:${edge.hero.id}`),
-		['ours:1:101', 'ours:2:102', 'ours:3:103', 'theirs:1:106', 'theirs:2:107', 'theirs:3:108'],
-		'每条线上对位都要带上是哪一边、几号位、谁；反方向那一格也算数',
-	);
-	assert.deepEqual(
-		v.laneEdges[0].opponents.map((entry) => entry.hero.id),
-		[106],
-		'线上真的遇到过的对手要列出来，名字靠它填',
-	);
-	assert.ok(
-		Math.abs(laneRow!.ours - (0.24 - 0.16 - 0.1) / 3) < 1e-9,
-		`我方视角是三个人的平均 (+24 −16 −10)/3 = −0.7%，实际 ${(laneRow!.ours * 100).toFixed(1)}%`,
-	);
-	// 对面那一列是各自独立测的：106 靠反方向拿 −24%、107 靠反方向拿 +16%、108 正方向 +10%。
-	assert.ok(Math.abs(laneRow!.theirs - (-0.24 + 0.16 + 0.1) / 3) < 1e-9, `对面那一列要用他们自己的三个数，实际 ${(laneRow!.theirs * 100).toFixed(1)}%`);
-	// 这份夹具是对称的（每边各三格、正好互为反面），所以两列数值上互为相反数；
-	// 真实数据里两边采样的格子不一样，就不会刚好对称——口径说明里写清了这一点。
-	assert.equal(v.lanePartners.length, 1, '同路搭档只取常规分路：一号位 ↔ 五号位、三号位 ↔ 四号位；这里只有一号位与五号位有数据');
-	assert.deepEqual(
-		v.lanePartners.map((pair) => `${pair.side}:${pair.position}-${pair.hero.id}/${pair.partner.id}`),
-		['ours:1-101/105'],
-		'同路搭档要对上号位，而不是随便配对',
-	);
-	assert.ok(
-		Math.abs(v.winRate.ours - (0.5 + v.edge.position + v.edge.counter)) < 1e-9,
-		'分路对位一行再好看也不能进胜率',
-	);
-	assert.ok(
-		v.notes.some((note) => note.includes('线上阶段') && note.includes('不进胜率')),
-		'提示词与界面上要写清：分路对位是线上口径、不进胜率',
-	);
-
-	// 一格都没有时不该出现这一行：写两个 0 会被读成「线上打平」。
-	const none = buildVerdict({ ...base, ourIds: strong, theirIds: weak, lanes: { vs: {}, with: {} } })!;
-	assert.equal(none.rows.some((row) => row.key === 'lane'), false, '没有线上数据时不出这一行');
-	assert.equal(none.laneEdges.length, 0, '也没有对位边');
-	const absent = buildVerdict({ ...base, ourIds: strong, theirIds: weak })!;
-	assert.equal(absent.rows.some((row) => row.key === 'lane'), false, '不传 lanes 时与传空表一致');
-	ok('分路对位：独立一行、独立取样、不进胜率');
+	const plain = buildVerdict({ ...base, data: rosterData, ourIds: strong, theirIds: weak })!;
+	const rich = buildVerdict({
+		...base,
+		data: rosterData,
+		ourIds: strong,
+		theirIds: weak,
+		lanes,
+		foeForm: {
+			name: '对面队',
+			windowDays: 30,
+			matches: 10,
+			decided: 8,
+			wins: 5,
+			heroes: [{ heroId: 6, picks: 6, decided: 5, wins: 4, bansAgainst: 3, bansBy: 1, averagePickOrder: 10 }],
+		},
+	})!;
+	assert.equal(rich.advantage.ours, plain.advantage.ours);
+	assert.deepEqual(rich.advantage.factors, plain.advantage.factors);
+	assert.ok(rich.rows.find((row) => row.key === 'lane'), '分路对位仍应单独展示');
+	assert.ok(rich.rows.some((row) => row.key === 'structure'), '结构仍应横向展示');
+	assert.equal(rich.foePicks[0]?.hero.id, 6, '对面熟手单独列出');
+	assert.ok(rich.notes.some((note) => note.includes('没有可信的换算系数')));
+	assert.ok(rich.notes.some((note) => note.includes('不进优势指数')));
+	ok('结构、分路对位和熟手只做证据展示，不改变指数');
 }
 
-// 对面拿到熟手只列出来，不折算进胜率——没有换算系数就不该编一个。
+// 默认位置分配优先使用本周真实位置使用率，而不是用无样本的 50% 或旧胜率硬排。
 {
-	const foeForm = {
-		name: '对面队',
-		windowDays: 30,
-		matches: 10,
-		decided: 8,
-		wins: 5,
-		heroes: [
-			{ heroId: 6, picks: 6, decided: 5, wins: 4, bansAgainst: 3 },
-			{ heroId: 7, picks: 1, decided: 1, wins: 1, bansAgainst: 0 },
-		],
-	};
-	const withFoe = buildVerdict({ ...base, ourIds: strong, theirIds: weak, foeForm });
-	const withoutFoe = buildVerdict({ ...base, ourIds: strong, theirIds: weak });
-	assert.equal(withFoe!.winRate.ours, withoutFoe!.winRate.ours, '熟手不参与胜率计算');
-	assert.deepEqual(withFoe!.foePicks.map((pick) => pick.hero.id), [6], '只列窗口里拿过 2 场以上的（1 场的不算熟手）');
-	assert.equal(withFoe!.foePicks[0]!.rate, 0.8, '要带上胜率');
-	assert.ok(
-		withFoe!.notes.some((note) => note.includes('没有可信的换算系数')),
-		'要说明为什么熟手不进胜率',
+	const lineup = [
+		hero(101, '一号', [0.52, 0.5, 0.5, 0.5, 0.5], { usage: [900, 40, 30, 20, 10] }),
+		hero(102, '二号', [0.5, 0.53, 0.5, 0.5, 0.5], { usage: [20, 900, 50, 20, 10] }),
+		hero(103, '三号', [0.5, 0.5, 0.51, 0.5, 0.5], { usage: [10, 20, 910, 40, 20] }),
+		hero(104, '四号', [0.5, 0.5, 0.5, 0.52, 0.5], { usage: [10, 10, 30, 920, 30] }),
+		hero(105, '五号', [0.5, 0.5, 0.5, 0.5, 0.53], { usage: [10, 10, 20, 20, 940] }),
+	];
+	const assigned = assignLineup({ ...data, heroes: lineup }, [103, 105, 101, 104, 102]);
+	assert.deepEqual(
+		assigned.sort((a, b) => a.position - b.position).map((item) => item.heroId),
+		[101, 102, 103, 104, 105],
+		'五个人应按真实主位置落到 1–5 号位',
 	);
-	ok('对面熟手只列出来不折算，且样本不足的不算熟手');
+	ok('位置分配优先采用本周位置使用率');
 }
 
 console.log(`draftVerdict 全部断言通过（${cases} 组）`);

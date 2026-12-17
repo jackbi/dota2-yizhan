@@ -82,7 +82,8 @@ export function summarizeTeamForm(
 	matches: readonly RawFormMatch[],
 	windowDays: number,
 ): FoeForm {
-	const byHero = new Map<number, FoeHero>();
+	type CountedHero = Omit<FoeHero, 'averagePickOrder'> & { orderSum: number; orderCount: number };
+	const byHero = new Map<number, CountedHero>();
 	let counted = 0;
 	let decided = 0;
 	let wins = 0;

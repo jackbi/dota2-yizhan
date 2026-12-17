@@ -127,7 +127,7 @@ assert.match(script, /let why = localMoveReason\(top, turn\.action\)/, '模型�
 // 失败（网络、限流、参数被拒、解析不过）一律返回 null，由调用方退回数据决策。
 assert.match(script, /async function askModelForOpponentMove[\s\S]*?if \(!reply\.ok\) return null;/, '模型调用失败要返回 null，由调用方退回数据决策');
 assert.match(script, /isConfigured\(ai\) \? 'AI' : '本地'/, '没配模型时台头必须写"本地"，不能还写 AI');
-assert.match(script, /isConfigured\(ai\) \? '让 AI 解释这几手' : '配置模型后可以解释'/, '"让 AI 解释"那个按钮在没配模型时要改成说得通的入口文案');
+assert.match(script, /isConfigured\(ai\) \? '生成文字解读' : '配置模型后可解读'/, '文字解读按钮在没配模型时要说明配置后才能用');
 assert.match(
 	script,
 	/isConfigured\(ai\) \? '让 AI 走这一手' : '让对面走这一手'/,
@@ -159,11 +159,7 @@ assert.match(script, /if \(sameAiConfig\(next, ai\)\) return;/, '重读配置后
  * 模型的分析。所以两处 await 之后都要先对一眼世代号。
  */
 	assert.match(script, /let aiGeneration = 0;/, '要有配置世代号');
-	assert.equal(
-		(script.match(/if \(generation !== aiGeneration\) return;/g) ?? []).length,
-		3,
-	'复盘、建议与整局预测三条 await 之后都要丢弃过期回复',
-	);
+	assert.equal((script.match(/generation !== aiGeneration/g) ?? []).length, 3, '复盘、建议与整局预测三条 await 之后都要丢弃过期回复');
 // 地址可填之后，填错一个地址就是一次挂起的请求：自动出招会停在那儿，盘面推不动。
 assert.match(aiChat, /signal: AbortSignal\.timeout\(/, '模型请求必须带超时，超时后走原有的失败回落');
 // 三条调用路径走同一个入口：退让顺序、超时、按服务商拼的请求头都只写一遍。
@@ -228,6 +224,22 @@ assert.match(page, /data-action='ban'\]\[data-state='filled'\]::after[\s\S]{0,80
 assert.ok(!script.includes('draft-bans-'), 'BP 板不该再有独立的禁用区');
 assert.ok(!script.includes('draft-picks-'), 'BP 板不该再有独立的挑选区');
 assert.match(script, /cell\.dataset\.action = entry\.action/, '每一行都要带上是禁用还是挑选');
+
+/**
+ * 阵容对比是主入口：直接按 1–5 号位排人，并把手动换位、自动排位和证据摊开。
+ * 页面不能再只靠点击顺序假装号位，也不能把相对指数写成胜率。
+ */
+assert.ok(page.includes('id="draft-verdict-ai"'), '文字解读要有独立的按需按钮');
+assert.ok(page.includes('id="draft-direct-auto-radiant"') && page.includes('id="draft-direct-auto-dire"'), '两边都要能按使用率自动排位');
+assert.match(script, /function moveDirectHero\(/, '下拉换位要交换或移动英雄，不能只改显示顺序');
+assert.match(script, /位置使用率/, '每个号位要展示位置使用率，解释自动排位依据');
+assert.match(script, /可信度 \$\{esc\(v\.advantage\.confidenceLabel\)\}/, '复盘要展示可信度');
+assert.match(script, /不是获胜概率/, '界面必须写明相对指数不是胜率');
+assert.ok(!/v\.winRate|v\.edge\./.test(script), '客户端不能继续引用已移除的胜率契约');
+assert.ok(!page.includes('>AI 预测<'), '主入口不再用「AI 预测」当标签');
+// 复盘函数里曾经用 `const ai` 装文字解读片段，遮蔽了外层的模型配置。同一个函数前面
+// 还要用 `isConfigured(ai)`，于是整张分析卡在执行时触发 TDZ ReferenceError。
+assert.ok(!/\bconst ai\s*=/.test(script), '不要用 ai 作局部变量名，否则会遮蔽外层模型配置并触发 TDZ');
 
 /**
  * 英雄池照客户端的排法：四个属性各占一列并排，每列里是竖版头像墙 45×80。

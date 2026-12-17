@@ -6,8 +6,7 @@ import { inlineJson } from '../lib/inlineJson';
 import { loadDraftTeams } from '../lib/draftTeams';
 
 /**
- * 阵容分析：三件事放在一页上——**预测**（这两队大概会怎么禁选）、**对抗**（你和 AI 轮流走 BP）、
- * **复盘**（两边阵容都定下来之后比一比）。
+ * 阵容分析：同一页保留三个入口——**阵容对比**（直接排双方 1–5 号位）、**整局 BP 推演**与**BP 对练**。
  *
  * 页面本身是静态的，英雄数据与号位胜率在构建期写进来（见 `lib/draftData.ts`），
  * 两支队伍来自门户名录（见 `lib/draftTeams.ts`），
@@ -44,16 +43,17 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 
 <Layout
 	title="阵容分析 · DOTA2 驿站"
-	description="队长模式的 BP 陪练台：手动录入双方 ban/pick，按号位胜率给出建议；不配模型也能用，配上自己的 key 可以让模型解释每一手。"
+	description="按号位使用率与样本胜率排双方阵容，查看对位、结构、线上证据与可信度；也支持队长模式 BP 推演和逐手对练。"
 >
 	<section class="draft-page mx-auto max-w-[1800px] px-4 py-8 sm:px-6 lg:px-8">
 		<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<h1 class="text-2xl font-bold">BP 陪练台</h1>
+				<h1 class="text-2xl font-bold">阵容分析</h1>
+				<p class="mt-1 text-sm text-muted">先看双方站什么位置，再看位置样本、对位和阵容结构。</p>
 			</div>
 			<details class="text-sm text-muted">
-				<summary class="cursor-pointer py-2">队长模式规则与样本</summary>
-				<p class="mb-3">每队 7 禁 5 选，后选方最后禁选。号位胜率取 {data.bracketLabel}、{data.windowLabel}。</p>
+				<summary class="cursor-pointer py-2">数据口径与队长模式规则</summary>
+				<p class="mb-3">号位胜率取 {data.bracketLabel}、{data.windowLabel}；阵容对比是相对指数，不是获胜概率。BP 规则为每队 7 禁 5 选，后选方最后禁选。</p>
 			<div class="flex flex-wrap items-center gap-2 text-xs">
 				<span class:list={['rounded-full border px-3 py-1', data.hasPositionData ? 'border-line text-muted' : 'border-dota/50 text-dota-light']}>
 					{data.hasPositionData ? `号位样本覆盖 ${data.heroes.length} 个英雄` : '号位样本缺失，建议只看职业热度'}
@@ -115,15 +115,11 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 			</div>
 		</div>
 
-		<!--
-			三个功能是**并列的三块界面**，不是三个独立页面：队伍与先选权在上面共用，
-			切来切去不会丢已经录进去的 BP。默认停在「AI 预测」，因为它是这一页最省事的用法。
-			页签排在队伍卡片**前面**：手机上两张名单卡就有两三屏高，把切换藏到后面等于让人先滚一遍。
-		-->
+		<!-- 三个入口共用上面的队伍选择；默认直接进阵容对比，首次打开不用先学 24 手 BP。 -->
 		<div class="mb-5 flex flex-wrap items-center gap-2" role="tablist" aria-label="功能">
-			<button type="button" role="tab" id="draft-tab-predict" data-tab="predict" class="filter-chip" aria-pressed="true">AI 预测</button>
-			<button type="button" role="tab" id="draft-tab-versus" data-tab="versus" class="filter-chip" aria-pressed="false">和 AI 的对手 BP</button>
-			<button type="button" role="tab" id="draft-tab-lineup" data-tab="lineup" class="filter-chip" aria-pressed="false">阵容分析</button>
+			<button type="button" role="tab" id="draft-tab-lineup" data-tab="lineup" class="filter-chip" aria-pressed="true">阵容对比</button>
+			<button type="button" role="tab" id="draft-tab-predict" data-tab="predict" class="filter-chip" aria-pressed="false">整局 BP 推演</button>
+			<button type="button" role="tab" id="draft-tab-versus" data-tab="versus" class="filter-chip" aria-pressed="false">BP 对练</button>
 		</div>
 
 		<!--
@@ -132,8 +128,8 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 		-->
 		<div id="draft-teams-preview" class="mb-5 grid grid-cols-1 gap-3 lg:grid-cols-2"></div>
 
-		<!-- AI 预测：给这两支队推一份完整的禁选 -->
-		<section id="draft-predict-panel" data-panel="predict" class="mb-5 rounded-2xl border border-line bg-surface/60 p-4" aria-label="AI 预测">
+		<!-- 整局 BP 推演：先本地算，模型只负责可选解释 -->
+		<section id="draft-predict-panel" data-panel="predict" class="mb-5 rounded-2xl border border-line bg-surface/60 p-4" aria-label="整局 BP 推演">
 			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 				<button id="draft-predict-run" type="button" class="filter-chip">预测整局 BP</button>
 				<span id="draft-predict-status" class="text-xs text-faint" role="status" aria-live="polite"></span>
@@ -207,6 +203,7 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 		<div data-panel="lineup" class="mb-5">
 			<div class="flex flex-wrap items-center gap-3">
 				<button id="draft-verdict" type="button" class="filter-chip" disabled>分析双方阵容</button>
+				<button id="draft-verdict-ai" type="button" class="filter-chip" style="display: none">生成文字解读（可选）</button>
 				<span id="draft-verdict-status" class="text-xs text-faint" role="status" aria-live="polite"></span>
 			</div>
 			<div id="draft-verdict-box" class="mt-4" style="display: none"></div>
@@ -282,28 +279,30 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 				</section>
 			</div>
 
-			<!--
-				阵容分析：不走 24 手 BP，两边各挑五个英雄再比。
-				「填天辉 / 填夜魇」决定下一次点英雄池往哪边放；格子点了就把人移出去。
-			-->
 			<div id="draft-direct-panel" data-panel="lineup" class="rounded-2xl border border-line bg-surface/60 p-4">
-				<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
-					<span>点英雄池里的英雄，填到</span>
+				<div class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+					<span>点英雄池，优先加入</span>
 					<button type="button" id="draft-direct-radiant" class="filter-chip" aria-pressed="true">天辉</button>
 					<button type="button" id="draft-direct-dire" class="filter-chip" aria-pressed="false">夜魇</button>
 					<span id="draft-direct-hint" class="text-faint" role="status" aria-live="polite"></span>
 				</div>
-				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-					<div>
-						<p id="draft-direct-label-radiant" class="mb-2 text-xs font-semibold text-[#62a86f]">天辉阵容</p>
-						<div id="draft-direct-slots-radiant" class="grid grid-cols-5 gap-2"></div>
-					</div>
-					<div>
-						<p id="draft-direct-label-dire" class="mb-2 text-xs font-semibold text-dota-light">夜魇阵容</p>
-						<div id="draft-direct-slots-dire" class="grid grid-cols-5 gap-2"></div>
-					</div>
+				<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+					<section class="direct-side">
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<p id="draft-direct-label-radiant" class="text-xs font-semibold text-[#7fc08b]">天辉 · 1–5 号位</p>
+							<button type="button" id="draft-direct-auto-radiant" class="filter-chip">按使用率自动排位</button>
+						</div>
+						<div id="draft-direct-slots-radiant" class="direct-list"></div>
+					</section>
+					<section class="direct-side">
+						<div class="mb-2 flex items-center justify-between gap-2">
+							<p id="draft-direct-label-dire" class="text-xs font-semibold text-dota-light">夜魇 · 1–5 号位</p>
+							<button type="button" id="draft-direct-auto-dire" class="filter-chip">按使用率自动排位</button>
+						</div>
+						<div id="draft-direct-slots-dire" class="direct-list"></div>
+					</section>
 				</div>
-				<p class="mt-3 text-xs text-faint">点格子可以移除那个英雄；点英雄池里已经选中的英雄也能移除。两边各满五个，上面的「分析双方阵容」就会亮。</p>
+				<p class="mt-3 text-xs leading-relaxed text-faint">每行显示的「位置使用率」来自本周该英雄在该号位的原始出场，达标后才有样本胜率。下拉可手动换位；自动排位会优先把英雄放回常用位置。两边各满五人后即可分析。</p>
 			</div>
 
 			<!-- BP 板 -->
@@ -329,16 +328,16 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 		</div>
 
 		<!--
-			AI 配置：**表单在 `/settings`**，这里只显示状态并给入口。
+			文字解读配置：**表单在 `/settings`**，这里只显示状态并给入口。
 			搬走是因为配置是低频动作、录 BP 是高频动作；两边的存储也就此分开（`d2s-ai-v1`），
 			改配置不会再顺手把 BP 进度整块覆盖掉。
 		-->
-		<section id="draft-ai-config" class="mt-5 rounded-2xl border border-line bg-surface/60 p-4" aria-label="AI 解释">
-			<h2 class="font-display text-lg">AI 解释（可选）</h2>
+		<section id="draft-ai-config" class="mt-5 rounded-2xl border border-line bg-surface/60 p-4" aria-label="文字解读">
+			<h2 class="font-display text-lg">文字解读（可选）</h2>
 			<p class="mt-2 text-xs leading-relaxed text-muted">
 				填的是自己的 key，请求从这台浏览器直接发出去，本站不经手也不保存；key 存在本机 localStorage 里，公共电脑上别存。
-				<strong class="text-cream">不配也能用</strong>：上面的建议、对面的出招与复盘数字全部由本站数据算出，
-				配上只是多一段更自然的文字解释。配置入口在
+				<strong class="text-cream">不配也能用</strong>：位置分配、相对指数、样本覆盖、可信度和对位证据全部由本站数据本地算出；
+				配好之后也需要主动点击按钮，才会请求模型补一段文字。配置入口在
 				<a href="/settings/" class="text-dota-light transition hover:text-cream">AI 设置</a>。
 			</p>
 			<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
@@ -354,11 +353,11 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 			对位（谁好打谁）来自 STRATZ 的高分局统计，只按场次筛（≥ {data.matchupMinGames} 场，接近五五开的也留着），
 			共 {data.matchupPairs.toLocaleString('zh-CN')} 对；它不区分分路，是个粗口径的克制信号。
 			分路对位（线上谁打谁、和谁走一路）是另一份数据：同样来自 STRATZ 的高分局统计，按号位记录线上胜负，
-			只留记了结果 ≥ {data.laneMinGames} 场的格子，单独加载；它只做横向对比，不进上面的胜率。
+			只留记了结果 ≥ {data.laneMinGames} 场的格子，单独加载；它只做横向对比，不进上面的优势指数。
 			队伍名单来自 Liquipedia，每个人的招牌英雄按版本统计（本版本样本不够时回退到近 90 天，口径会写在卡片上）；
 			名单里跨了版本时不写版本号，免得把两套窗口的数字说成同一个版本。
-			「AI 预测」交给模型时，英雄与数字也都是上面这几份数据里挑出来的，模型不额外联网。
-			建议是按号位胜率做的启发式估计，不是胜率预测，也不代表任何队伍的真实战术。
+			整局 BP 推演和文字解读都只使用上面这些本地数据，模型不额外联网。
+			相对指数与 BP 建议都是启发式，不是获胜概率，也不代表任何队伍的真实战术。
 		</p>
 
 		<noscript>
@@ -693,54 +692,187 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 		font-size: 0.55rem;
 		color: var(--color-gold);
 	}
-	/*
-		直接选阵容的格子：空位是虚线框加号位数字，填上之后和英雄池的头像一样是竖版图。
-		尺寸跟英雄池格子对齐（45×80 那一档），一眼能看出"这是个能放英雄的格子"。
-	*/
-	.direct-slot {
-		position: relative;
-		display: block;
-		width: 100%;
-		aspect-ratio: 45 / 80;
-		overflow: hidden;
+	.direct-side {
+		min-width: 0;
+		border: 1px solid var(--color-line);
+		border-radius: 0.85rem;
+		background: var(--color-surface-2);
+		padding: 0.75rem;
+	}
+	.direct-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.direct-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 3.25rem;
 		border: 1px dashed var(--color-line);
+		border-radius: 0.6rem;
+		background: var(--color-surface);
+		padding: 0.35rem 0.45rem;
+	}
+	.direct-row.is-filled {
+		border-style: solid;
+		border-color: color-mix(in srgb, var(--color-gold-deep) 70%, var(--color-line));
+	}
+	.direct-position {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		width: 1.65rem;
+		height: 1.65rem;
+		border: 1px solid var(--color-line);
 		border-radius: 0.4rem;
 		background: var(--color-surface-2);
-		cursor: pointer;
+		font-family: var(--font-display);
+		font-size: 0.72rem;
+		color: var(--color-muted);
 	}
-	.direct-slot.is-filled {
-		border-style: solid;
-		border-color: var(--color-gold-deep);
-	}
-	.direct-slot img {
-		width: 100%;
-		height: 100%;
+	.direct-row img {
+		flex: 0 0 auto;
+		width: 2.2rem;
+		height: 2.6rem;
+		border-radius: 0.3rem;
 		object-fit: cover;
 		object-position: top;
 	}
-	.direct-slot-number {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		height: 100%;
-		font-size: 0.75rem;
+	.direct-copy {
+		flex: 1 1 9rem;
+		min-width: 0;
+	}
+	.direct-empty {
+		flex: 1 1 auto;
+		font-size: 0.72rem;
 		color: var(--color-faint);
 	}
-	.direct-slot-name {
-		position: absolute;
-		inset-inline: 0;
-		bottom: 0;
-		padding: 0.1rem 0.15rem;
-		font-size: 0.55rem;
-		line-height: 1.2;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--color-cream);
-		background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0));
+	.direct-position-select,
+	.direct-remove {
+		min-height: 2rem;
+		border: 1px solid var(--color-line);
+		border-radius: 0.45rem;
+		background: var(--color-surface-2);
+		padding: 0.25rem 0.45rem;
+		font-size: 0.68rem;
+		color: var(--color-muted);
 	}
-	.direct-slot:hover {
+	.direct-position-select:focus-visible,
+	.direct-remove:focus-visible,
+	.filter-chip:focus-visible {
+		outline: 2px solid var(--color-gold);
+		outline-offset: 2px;
+	}
+	.direct-remove:hover,
+	.direct-position-select:hover {
 		border-color: var(--color-gold-deep);
+		color: var(--color-cream);
+	}
+	.verdict-card {
+		border: 1px solid var(--color-line);
+		border-radius: 1rem;
+		background: var(--color-surface-2);
+		padding: 1rem;
+	}
+	.verdict-score {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.7rem;
+		margin-top: 0.25rem;
+	}
+	.verdict-score > div {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.4rem;
+		font-size: 0.75rem;
+		color: var(--color-muted);
+	}
+	.verdict-score strong {
+		font-family: var(--font-display);
+		font-size: 2rem;
+		line-height: 1;
+		color: var(--color-cream);
+	}
+	.verdict-score > div:first-child strong {
+		color: var(--color-gold);
+	}
+	.verdict-score > div:last-child strong {
+		color: var(--color-dota-light);
+	}
+	.verdict-score-sep {
+		font-size: 0.65rem;
+		letter-spacing: 0.08em;
+		color: var(--color-faint);
+	}
+	.verdict-null-score {
+		margin-top: 0.35rem;
+		font-family: var(--font-display);
+		font-size: 1.5rem;
+		color: var(--color-muted);
+	}
+	.verdict-evidence {
+		min-width: 0;
+		border: 1px solid var(--color-line);
+		border-radius: 0.75rem;
+		background: var(--color-surface);
+		padding: 0.7rem;
+	}
+	.verdict-slot {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		min-width: 0;
+	}
+	.verdict-slot img {
+		flex: 0 0 auto;
+		width: 1.65rem;
+		height: 1.95rem;
+		border-radius: 0.25rem;
+		object-fit: cover;
+		object-position: top;
+	}
+	.verdict-pos {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex: 0 0 auto;
+		width: 1.3rem;
+		height: 1.3rem;
+		border-radius: 0.3rem;
+		background: var(--color-surface-2);
+		font-size: 0.62rem;
+		color: var(--color-muted);
+	}
+	.verdict-row {
+		display: grid;
+		grid-template-columns: minmax(6rem, 1fr) auto;
+		gap: 0.2rem 0.55rem;
+		align-items: baseline;
+		border-bottom: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+		padding: 0.4rem 0;
+		font-size: 0.7rem;
+	}
+	.verdict-row > span:nth-child(3) {
+		grid-column: 1;
+	}
+	.verdict-row > span:nth-child(4) {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+		align-self: center;
+	}
+	@media (min-width: 640px) {
+		.verdict-row {
+			grid-template-columns: minmax(7rem, 1fr) 8rem auto auto;
+		}
+		.verdict-row > span:nth-child(3),
+		.verdict-row > span:nth-child(4) {
+			grid-column: auto;
+			grid-row: auto;
+		}
 	}
 
 	/*

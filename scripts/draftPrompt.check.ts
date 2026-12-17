@@ -296,28 +296,41 @@ assert.equal(many.picks.length, ADVICE_TARGET_COUNT, `最多保留 ${ADVICE_TARG
 
 /**
  * 阵容复盘的提示词与解析。这里不判断"分析得好不好"，只钉住两件会静默出错的事：
- * 模型有没有被允许自己给胜率（不行——那会与本站算好的数字打架），以及回复解析的容错边界。
+ * 模型有没有被允许把相对指数改写成胜率（不行——那会与本站的口径打架），以及回复解析的容错边界。
  */
 {
+	const verdictData: DraftData = {
+		...data,
+		heroes: [
+			...data.heroes,
+			hero(6, '斧王', [0.48, null, null, null, null]),
+			hero(7, '撼地神牛', [null, 0.47, null, null, null]),
+			hero(8, '莉娜', [null, null, 0.49, null, null]),
+			hero(9, '巫医', [null, null, null, 0.5, null]),
+			hero(10, '巫妖', [null, null, null, null, 0.46]),
+		],
+	};
 	const verdict = buildVerdict({
-		data,
-		// 两边都用同一套英雄：这份自检只关心提示词怎么拼，不关心阵容本身强不强。
+		data: verdictData,
 		ourIds: [1, 2, 3, 4, 5],
-		theirIds: [1, 2, 3, 4, 5],
+		theirIds: [6, 7, 8, 9, 10],
 		ourSide: 'radiant',
 		selfTeam: 'Team XG',
 		foeTeam: 'Team Spirit',
 	});
 	assert.ok(verdict, '需要一份可用的复盘的输入');
-	const [system, user] = buildVerdictMessages({ verdict: verdict!, data, selfTeam: 'Team XG', foeTeam: 'Team Spirit' });
-	assert.match(system.content, /不要自己给一个胜率/, '必须明确禁止模型自己造胜率');
+	const [system, user] = buildVerdictMessages({ verdict: verdict!, data: verdictData, selfTeam: 'Team XG', foeTeam: 'Team Spirit' });
+	assert.match(system.content, /不是获胜概率/, '必须说明相对指数不是获胜概率');
+	assert.match(system.content, /禁止改写成胜率/, '必须禁止模型把指数改写成胜率');
+	assert.match(system.content, /可信度/, '必须要求连同可信度和样本覆盖一起引用');
 	assert.match(system.content, /对线/, '要求覆盖的角度里要有对线期');
 	assert.match(system.content, /JSON/, '要求 JSON 输出');
 	assert.match(user.content, /Team XG/, '要带上我方阵容与队名');
 	assert.match(user.content, /Team Spirit/, '要带上对面阵容与队名');
-	assert.match(user.content, /胜率（代码算的，原样引用）/, '胜率要标明是代码算的');
-	assert.match(user.content, /50\.0%/, '镜像阵容的胜率是 50/50，必须写进提示词');
-	assert.match(user.content, /平均号位胜率/, '要把维度对比给模型');
+	assert.match(user.content, /相对优势指数（0–100，不是获胜概率）/, '必须把相对指数口径写清');
+	assert.match(user.content, /可信度依据/, '要给出覆盖范围和样本量');
+	assert.match(user.content, /维度对比/, '要把维度对比给模型');
+	assert.ok(user.content.includes(`${verdict!.advantage.ours}`), '要写入代码算出的指数');
 	assert.ok(!/undefined|NaN/.test(user.content), '提示词里出现了 undefined/NaN');
 
 	/*
@@ -325,18 +338,7 @@ assert.equal(many.picks.length, ADVICE_TARGET_COUNT, `最多保留 ${ADVICE_TARG
 	 * 模型看不到的字段它不会瞎编，但把「对位偏差」和「线上净对线」写在同一行里，它一定会当成一件事。
 	 */
 	const withLanes = buildVerdict({
-		// 这份自检的数据只有五个英雄，这里临时补五个当对手：线上对位要两边都有人才谈得上。
-		data: {
-			...data,
-			heroes: [
-				...data.heroes,
-				hero(6, '斧王', [0.5, null, null, null, null]),
-				hero(7, '撼地神牛', [null, 0.5, null, null, null]),
-				hero(8, '莉娜', [null, null, 0.5, null, null]),
-				hero(9, '巫医', [null, null, null, 0.5, null]),
-				hero(10, '巫妖', [null, null, null, null, 0.5]),
-			],
-		},
+		data: verdictData,
 		ourIds: [1, 2, 3, 4, 5],
 		theirIds: [6, 7, 8, 9, 10],
 		ourSide: 'radiant',
@@ -346,7 +348,7 @@ assert.equal(many.picks.length, ADVICE_TARGET_COUNT, `最多保留 ${ADVICE_TARG
 		lanes: { vs: { '1|1|6': [800, 200] }, with: { '1|1|5': [600, 120] } },
 	});
 	assert.ok(withLanes, '带线上数据时也要能拼提示词');
-	const [, userWithLanes] = buildVerdictMessages({ verdict: withLanes!, data, selfTeam: 'Team XG', foeTeam: 'Team Spirit' });
+	const [, userWithLanes] = buildVerdictMessages({ verdict: withLanes!, data: verdictData, selfTeam: 'Team XG', foeTeam: 'Team Spirit' });
 	assert.match(userWithLanes.content, /分路对位（线上阶段/, '线上对位要单独成块给模型');
 	assert.match(userWithLanes.content, /平均净对线 \+20\.0%/, '线上净对线要带数字与场次');
 	assert.match(userWithLanes.content, /同路搭档/, '同路搭档也要给模型');
@@ -361,7 +363,7 @@ assert.equal(many.picks.length, ADVICE_TARGET_COUNT, `最多保留 ${ADVICE_TARG
 	assert.equal(parseVerdictReply('{"summary":"x","points":["只有正文"]}')?.points[0]?.text, '只有正文');
 	assert.equal(parseVerdictReply('{"summary":"","points":[]}'), null, '全空当没结果');
 	assert.equal(parseVerdictReply('抱歉，我想不出来'), null, '不是 JSON 就丢掉');
-	console.log('  ✓ 复盘提示词禁止模型自造胜率，解析容错边界清晰');
+	console.log('  ✓ 复盘提示词使用相对指数与可信度，解析容错边界清晰');
 }
 
 console.log('draftPrompt 全部断言通过');

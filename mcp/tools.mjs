@@ -28,10 +28,10 @@ const ROLE_NAMES = ['核心', '辅助', '爆发', '控制', '打野', '耐久', 
 const ATTR_NAMES = { STR: '力量', AGI: '敏捷', INT: '智力', UNI: '全才' };
 
 /**
- * 只做横向对比、不进胜率的那些行。
+ * 只做横向对比、不进优势指数的那些行。
  *
- * 用于「胜率与结构打架」时的提醒：胜率只看号位偏差加对位偏差，一个四近战、没有团战点、
- * 还塞了三个纯核的阵容照样可能算出高胜率——单独看那个数字会得出完全错的结论。
+ * 用于「数据项与结构打架」时的提醒：相对指数只看号位样本与对位，一个四近战、没有团战点、
+ * 还塞了三个纯核的阵容照样可能被数据项看好——单独看指数会得出片面结论。
  */
 const STRUCTURE_KEYS = new Set([
 	'control', 'burst', 'initiate', 'push', 'front', 'support',
@@ -197,7 +197,7 @@ async function getMatchup({ hero: heroQuery, vs, limit = 8 }) {
  * 只有两边各五个英雄——**没有先选方这个入参**。
  *
  * 曾经在 schema 里收过一个 `firstPicker`，但它既没传给 `buildVerdict`（`VerdictInput` 里也没有
- * 这个字段），也不影响任何输出：阵容锁定之后，胜率只由号位偏差与对位偏差相加得出，先选优势
+ * 这个字段），也不影响任何输出：阵容锁定之后，相对指数只由号位样本与对位信号算出，先选优势
  * 不存在于这套算法里（它只在 BP 过程中的"最后一手归谁"上有意义）。留着它会让调用方以为
  * 传 `dire` 就算进了先选优势——那是把不存在的口径写进契约。
  */
@@ -235,21 +235,20 @@ async function analyzeLineup({ radiant, dire }) {
 	});
 
 	/*
-	 * 胜率与结构打架时说清楚。
+	 * 数据项与结构项打架时说清楚。
 	 *
-	 * 胜率 = 50% + 号位偏差 + 对位偏差，**不含**团战点、清场、近战数、纯核数这些结构项。
-	 * 实测过一套阵容：四个近战、团战点 0、清场 0、三个纯核，胜率照样算出 76.5%。
-	 * 只把那个数字递给模型，它就会理直气壮地说这套阵容很强。
+	 * 优势指数只含号位胜率与英雄对位，不含团战点、清场、近战数、纯核数这些结构项。
+	 * 如果数据项看好的一边结构明显不达标，必须把矛盾一并说明。
 	 */
-	const rateEdge = verdict.winRate.ours - 0.5;
-	const favored = rateEdge >= 0 ? '天辉' : '夜魇';
+	const dataEdge = verdict.advantage.factors.combined ?? 0;
+	const favored = verdict.advantage.leader === 'ours' ? '天辉' : '夜魇';
 	const structureRow = verdict.rows.find((row) => row.key === 'structure');
 	const gaps = [];
-	if (Math.abs(rateEdge) > 0.05 && structureRow) {
+	if (verdict.advantage.leader !== 'even' && structureRow) {
 		for (const row of verdict.rows) {
 			if (!STRUCTURE_KEYS.has(row.key)) continue;
-			// 只看「被胜率看好的那一边反而更差」的项，方向一致就不用提醒。
-			const [favoredValue, otherValue] = rateEdge >= 0 ? [row.ours, row.theirs] : [row.theirs, row.ours];
+			// 只看「被数据项看好的一边反而更差」的项，方向一致就不用提醒。
+			const [favoredValue, otherValue] = dataEdge >= 0 ? [row.ours, row.theirs] : [row.theirs, row.ours];
 			const gap = shortfall(row, favoredValue);
 			if (gap <= 0) continue;
 			gaps.push({ row, favoredValue, otherValue, gap });
@@ -259,21 +258,22 @@ async function analyzeLineup({ radiant, dire }) {
 	const structureWarning =
 		gaps.length > 0
 			? [
-					`注意：${favored}的胜率占优，但同一份数据里它的结构项明显不达标：`,
+					`注意：${favored}的数据项略占优，但同一份数据里它的结构项明显不达标：`,
 					gaps
 						.slice(0, 6)
 						.map((item) => `${item.row.label} ${item.favoredValue} : ${item.otherValue}（参考 ${item.row.target}）`)
 						.join('、'),
 					`。结构分 ${structureRow.ours.toFixed(2)} : ${structureRow.theirs.toFixed(2)}（参考 ${structureRow.target}）。`,
-					'胜率只由号位偏差与对位偏差相加，不包含上面这些结构项，所以两者可以完全相反。',
-					'回答时要把这组矛盾一起讲出来，不要只念胜率。',
+					'优势指数只看号位胜率与英雄对位，不包含上面这些结构项，所以两者可以方向相反。',
+					'回答时要把这组矛盾一起讲出来，不要只念指数。',
 			].join('')
 			: '';
 
 	return [
-		`天辉胜率 ${pct(verdict.winRate.ours)} ｜ 夜魇 ${pct(verdict.winRate.theirs)}`,
-		`胜率 = 50% + 号位偏差 ${(verdict.edge.position * 100).toFixed(1)}% + 对位偏差 ${(verdict.edge.counter * 100).toFixed(1)}%`,
-		'（这两项都是实测胜率；下面的结构分与时间曲线只做横向对比，没有算进胜率。）',
+		`相对优势指数（0–100，不是获胜概率）：天辉 ${verdict.advantage.ours ?? '不可用'} ｜ 夜魇 ${verdict.advantage.theirs ?? '不可用'}`,
+		`结论：${verdict.advantage.label}；可信度：${verdict.advantage.confidenceLabel}（号位有效样本 ${verdict.advantage.positionCoverage.rated}/10，对位覆盖 ${verdict.advantage.counterCoverage.pairs}/25）。`,
+		`号位项 ${verdict.advantage.factors.position === null ? '不可用' : (verdict.advantage.factors.position * 100).toFixed(2) + ' 个百分点'}；对位项 ${verdict.advantage.factors.counter === null ? '不可用' : (verdict.advantage.factors.counter * 100).toFixed(2) + ' 个百分点'}。`,
+		'（优势指数只含号位胜率与英雄对位；下面的结构分与时间曲线只做横向对比，没有算进去。低于样本门槛的位置不按五五开计分。）',
 		...(structureWarning ? ['', structureWarning] : []),
 		'',
 		`天辉：${ourRows.map((row) => row.hero.name).join('、')}`,
@@ -479,7 +479,7 @@ export const TOOLS = [
 	},
 	{
 		name: 'analyze_lineup',
-		description: `双方各五个英雄的阵容分析：胜率、16 行维度对比（号位胜率、对位、控制/爆发/先手/上高/前排/辅助、近战数、纯核数、时间曲线…）、线上谁打谁。\n胜率只由实测的号位偏差与对位偏差相加；结构分与时间曲线只做横向对比、不含在胜率里。回答时必须把这条口径讲清楚，不要把它说成「模型预测的胜率」。${HONESTY}`,
+		description: `双方各五个英雄的阵容分析：0–100 相对优势指数、可信度与样本覆盖、多维结构对比（控制/爆发/先手/上高/前排/辅助、近战数、纯核数、时间曲线…）、线上谁打谁。\n优势指数只含号位胜率与英雄对位，是相对评分，不是获胜概率；结构分与时间曲线只做横向对比、不含在指数里。必须同时引用可信度和覆盖情况，低覆盖时不要下确定结论。${HONESTY}`,
 		inputSchema: {
 			type: 'object',
 			properties: {

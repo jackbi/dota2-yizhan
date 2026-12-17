@@ -2,7 +2,7 @@
  * 相对导入带 `.ts` 后缀：这些模块要能被 `scripts/*.check.ts` 用
  * `node --experimental-strip-types` 直接加载，Node 不做后缀补全。
  */
-import type { DraftData } from '../lib/draftData.ts';
+import type { DraftData, DraftHero } from '../lib/draftData.ts';
 import { ATTRIBUTE_ICON } from '../lib/heroApi';
 import {
 	ADVICE_TARGET_COUNT,
@@ -21,7 +21,7 @@ import { AI_STORE_KEY, aiStateLabel, isConfigured, loadAiConfig, sameAiConfig, s
 import { chatErrorMessage, requestChat } from '../lib/aiChat.ts';
 import { adviceNarrative, opponentMoveReason } from '../lib/draftNarrative.ts';
 import type { Advice, AdviceCandidate } from '../lib/draftScore.ts';
-import { advise } from '../lib/draftScore.ts';
+import { advise, assignLineup } from '../lib/draftScore.ts';
 import type { DraftVerdict } from '../lib/draftVerdict.ts';
 import { buildVerdict } from '../lib/draftVerdict.ts';
 import type { DraftSide } from '../lib/draftOrder.ts';
@@ -141,6 +141,9 @@ interface Stored {
 	/** 跳过 24 手 BP，两边各挑五个人。 */
 	directRadiant?: number[];
 	directDire?: number[];
+	/** 新版的 1–5 号位槽；保留旧的两组 id 以便无损迁移。 */
+	directRadiantSlots?: (number | null)[];
+	directDireSlots?: (number | null)[];
 	/**
 	 * 老版本把 key 与模型名存在这里，现在搬去了 `d2s-ai-v1`（见 lib/aiConfig.ts 的迁移）。
 	 * 声明留着只是为了让 `loadAiConfig` 读得到，这个文件自己不再写这两项。
@@ -183,7 +186,7 @@ if (data) {
 	let firstPick: TeamSide = isSide(stored.firstPick) ? stored.firstPick : 'radiant';
 	/** 你打哪一边；预测那条路不用它，复盘那条路用它决定「我方」是谁。 */
 	let mySide: TeamSide = isSide(stored.mySide) ? stored.mySide : 'radiant';
-	let mode: Mode = isMode(stored.mode) ? stored.mode : 'predict';
+	let mode: Mode = isMode(stored.mode) ? stored.mode : 'lineup';
 	let radiantTeamId = typeof stored.radiantTeam === 'string' ? stored.radiantTeam : '';
 	let direTeamId = typeof stored.direTeam === 'string' ? stored.direTeam : '';
 	/** 模型配置。只存在这台浏览器；形状与读写见 lib/aiConfig.ts。 */
@@ -246,11 +249,12 @@ if (data) {
 	let verdict: DraftVerdict | null = null;
 	/** 模型写的那段文字（数字仍然来自 `verdict`）。 */
 	let verdictAi: { summary: string; points: { dimension: string; text: string }[] } | null = null;
+	let verdictAiBusy = false;
 	/** 这份对比对应的盘面指纹：撤销、改录之后不能留着对不上的结论。 */
 	let verdictKey = '';
-	/** 「阵容分析」那条路上两边各选五个英雄。 */
-	let directRadiant: number[] = readLineup(stored.directRadiant, stored, 'radiant');
-	let directDire: number[] = readLineup(stored.directDire, stored, 'dire');
+	/** 「阵容分析」那条路上两边各五个号位；null 表示空位。 */
+	let directRadiant: (number | null)[] = readLineup(stored.directRadiantSlots, stored.directRadiant, stored, 'radiant');
+	let directDire: (number | null)[] = readLineup(stored.directDireSlots, stored.directDire, stored, 'dire');
 	/** 现在往哪一边填。 */
 	let directSide: TeamSide = 'radiant';
 	/** 最后一次预测结果；换队、改先选、换版本都会作废。 */
@@ -281,6 +285,7 @@ if (data) {
 	const lineupBox = element<HTMLDivElement>('draft-lineup');
 	const foeStatusEl = element<HTMLParagraphElement>('draft-foe-status');
 	const verdictBtn = element<HTMLButtonElement>('draft-verdict');
+	const verdictModelBtn = element<HTMLButtonElement>('draft-verdict-ai');
 	const verdictStatus = element<HTMLSpanElement>('draft-verdict-status');
 	const verdictBox = element<HTMLDivElement>('draft-verdict-box');
 	const directPanel = element<HTMLDivElement>('draft-direct-panel');
@@ -311,12 +316,25 @@ if (data) {
 		run();
 	}
 
-	/** 读一条阵容。老版本把「我方/对方」存成 `directOurs`，按当时的 `ourSide` 折到天辉/夜魇。 */
-	function readLineup(primary: unknown, source: Stored, side: TeamSide): number[] {
+	/** 读一条阵容。新版按号位保存；旧版只存了 id 列表，因此迁移时按位置使用率自动排入 1–5 号位。 */
+	function readLineup(
+		slots: unknown,
+		primary: unknown,
+		source: Stored,
+		side: TeamSide,
+	): (number | null)[] {
+		if (Array.isArray(slots) && slots.length === 5) {
+			return slots.map((id) => (typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null));
+		}
 		const legacy = side === 'radiant' ? source.directOurs : source.directTheirs;
 		const legacySide = source.ourSide === 'dire' ? 'dire' : 'radiant';
-		const list = Array.isArray(primary) && primary.length > 0 ? primary : legacySide === side && Array.isArray(legacy) ? legacy : [];
-		return list.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0).slice(0, 5);
+		const raw = Array.isArray(primary) && primary.length > 0 ? primary : legacySide === side && Array.isArray(legacy) ? legacy : [];
+		const ids = raw
+			.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+			.slice(0, 5);
+		const out: (number | null)[] = new Array(5).fill(null);
+		for (const item of assignLineup(draft, ids)) out[item.position - 1] = item.heroId;
+		return out;
 	}
 
 	function run(): void {
@@ -342,8 +360,8 @@ if (data) {
 						radiantTeam: radiantTeamId,
 						direTeam: direTeamId,
 						aiSide: aiSidePref,
-						directRadiant,
-						directDire,
+						directRadiantSlots: directRadiant,
+						directDireSlots: directDire,
 					}),
 				);
 			} catch {
@@ -787,10 +805,12 @@ if (data) {
 
 		// ------------------------------------------------------------ 阵容分析（跳过 BP）
 
-		const directLineup = (side: TeamSide): number[] => (side === 'radiant' ? directRadiant : directDire);
-		const setDirectLineup = (side: TeamSide, ids: number[]): void => {
-			if (side === 'radiant') directRadiant = ids;
-			else directDire = ids;
+		const directSlots = (side: TeamSide): (number | null)[] => (side === 'radiant' ? directRadiant : directDire);
+		const directIds = (side: TeamSide): number[] =>
+			directSlots(side).filter((id): id is number => typeof id === 'number');
+		const setDirectLineup = (side: TeamSide, slots: (number | null)[]): void => {
+			if (side === 'radiant') directRadiant = slots;
+			else directDire = slots;
 		};
 
 		/** 这个英雄现在在直接阵容的哪一边；不在任何一边返回 null。 */
@@ -800,36 +820,91 @@ if (data) {
 			return null;
 		}
 
+		function invalidateDirectVerdict(): void {
+			verdict = null;
+			verdictAi = null;
+			verdictKey = '';
+			if (verdictStatus) verdictStatus.textContent = '';
+			// 阵容或号位已经变了：旧结论必须立刻从页面消失，不能等用户再点一次分析。
+			renderVerdict();
+		}
+
 		/**
-		 * 点英雄池：已经在阵容里的移掉，否则填进当前这边。
+		 * 点英雄池：已经在阵容里的移掉，否则放进当前这边第一个空号位。
 		 * 这边满了自动切到另一边，省得每填完五个还要去点一下。
 		 */
 		function toggleDirectHero(heroId: number): void {
 			const owner = directOwner(heroId);
 			if (owner) {
-				setDirectLineup(owner, directLineup(owner).filter((id) => id !== heroId));
+				setDirectLineup(owner, directSlots(owner).map((id) => (id === heroId ? null : id)));
 				setHint(`已从${sideLabel(owner)}阵容移除 ${heroById.get(heroId)?.name ?? ''}`);
 			} else {
 				let target: TeamSide = directSide;
-				if (directLineup(target).length >= 5) target = otherSide(target);
-				if (directLineup(target).length >= 5) {
+				if (directIds(target).length >= 5) target = otherSide(target);
+				if (directIds(target).length >= 5) {
 					setHint('两边都满了，先点掉一个再选');
 					return;
 				}
+				const slots = [...directSlots(target)];
+				const empty = slots.findIndex((id) => id === null);
+				if (empty < 0) return;
+				slots[empty] = heroId;
 				directSide = target;
-				setDirectLineup(target, [...directLineup(target), heroId]);
-				setHint(`已加入${sideLabel(target)}阵容：${heroById.get(heroId)?.name ?? ''}`);
+				setDirectLineup(target, slots);
+				setHint(`已把 ${heroById.get(heroId)?.name ?? ''} 放进${sideLabel(target)} ${empty + 1} 号位`);
 			}
-			// 阵容变了，上一次的复盘作废——留着会跟现在的阵容对不上。
-			verdict = null;
-			verdictAi = null;
-			verdictKey = '';
-			if (verdictStatus) verdictStatus.textContent = '';
+			invalidateDirectVerdict();
 			save();
 			renderAll();
 		}
 
-		/** 阵容分析的两排格子、当前填哪边、还有几个空位。 */
+		function autoAssignDirect(side: TeamSide): void {
+			const ids = directIds(side);
+			if (ids.length === 0) {
+				setHint(`${sideLabel(side)}还没有英雄`);
+				return;
+			}
+			const next: (number | null)[] = new Array(5).fill(null);
+			for (const item of assignLineup(draft, ids)) next[item.position - 1] = item.heroId;
+			setDirectLineup(side, next);
+			invalidateDirectVerdict();
+			setHint(`已按本周位置使用率重排${sideLabel(side)}阵容`);
+			save();
+			renderAll();
+		}
+
+		/** 手动换位：目标号位为空就移动，有人则两人互换。 */
+		function moveDirectHero(side: TeamSide, heroId: number, targetPosition: number): void {
+			const slots = [...directSlots(side)];
+			const from = slots.indexOf(heroId);
+			const to = targetPosition - 1;
+			if (from < 0 || to < 0 || to >= 5 || from === to) return;
+			const displaced = slots[to];
+			slots[to] = heroId;
+			slots[from] = displaced;
+			setDirectLineup(side, slots);
+			invalidateDirectVerdict();
+			const hero = heroById.get(heroId)?.name ?? '英雄';
+			const other = typeof displaced === 'number' ? heroById.get(displaced)?.name : '';
+			setHint(other ? `已互换 ${hero} 与 ${other} 的号位` : `已把 ${hero} 调到 ${targetPosition} 号位`);
+			save();
+			renderAll();
+		}
+
+		function directPositionMeta(hero: DraftHero, position: number): string {
+			const usage = hero.positionUsage;
+			const total = usage?.reduce((sum, count) => sum + count, 0) ?? 0;
+			const atPosition = usage?.[position - 1] ?? 0;
+			const cell = hero.positions[position - 1];
+			const bits: string[] = [];
+			if (total > 0) bits.push(`位置使用率 ${Math.round((atPosition / total) * 100)}%`);
+			if (cell) bits.push(`胜率 ${((cell[1] / cell[0]) * 100).toFixed(1)}%（${cell[0].toLocaleString('zh-CN')} 场）`);
+			else if (atPosition > 0) bits.push(`胜率样本不足（${atPosition.toLocaleString('zh-CN')} 场）`);
+			else bits.push('该位置本周无样本');
+			return bits.join(' · ');
+		}
+
+		/** 两边各五条号位行：分数、位置使用率与手动换位都在同一处。 */
 		function syncDirect(): void {
 			if (!directPanel) return;
 
@@ -838,24 +913,41 @@ if (data) {
 				if (!box) continue;
 				box.innerHTML = '';
 				for (let index = 0; index < 5; index += 1) {
-					const heroId = directLineup(side)[index];
+					const heroId = directSlots(side)[index];
 					const hero = typeof heroId === 'number' ? heroById.get(heroId) : undefined;
-					const cell = document.createElement('button');
-					cell.type = 'button';
-					cell.className = `direct-slot${hero ? ' is-filled' : ''}`;
-					cell.dataset.heroId = hero ? String(hero.id) : '';
-					cell.title = hero ? `点一下把 ${hero.name} 从这边移除` : '空位：点英雄池里的英雄填进来';
-					cell.innerHTML = hero
-						? `<img src="${esc(hero.img)}" alt="${esc(hero.name)}" loading="lazy" referrerpolicy="no-referrer" /><span class="direct-slot-name">${esc(hero.name)}</span>`
-						: `<span class="direct-slot-number">${index + 1}</span>`;
-					box.append(cell);
+					const row = document.createElement('div');
+					row.className = `direct-row${hero ? ' is-filled' : ''}`;
+					row.dataset.heroId = hero ? String(hero.id) : '';
+					row.dataset.side = side;
+					if (!hero) {
+						row.innerHTML = `
+							<span class="direct-position">${index + 1}</span>
+							<span class="direct-empty">${index + 1} 号位 · 点英雄池添加</span>`;
+					} else {
+						const options = [1, 2, 3, 4, 5]
+							.map((position) => `<option value="${position}"${position === index + 1 ? ' selected' : ''}>${position} 号位</option>`)
+							.join('');
+						row.innerHTML = `
+							<span class="direct-position">${index + 1}</span>
+							<img src="${esc(hero.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" />
+							<span class="direct-copy">
+								<span class="block truncate text-sm text-cream">${esc(hero.name)}</span>
+								<span class="block text-[11px] text-faint">${directPositionMeta(hero, index + 1)}</span>
+							</span>
+							<label class="direct-move">
+								<span class="sr-only">调整 ${esc(hero.name)} 的号位</span>
+								<select class="direct-position-select" data-hero-id="${hero.id}" aria-label="调整 ${esc(hero.name)} 的号位">${options}</select>
+							</label>
+							<button type="button" class="direct-remove" data-hero-id="${hero.id}" aria-label="从阵容移除 ${esc(hero.name)}">移除</button>`;
+					}
+					box.append(row);
 				}
 			}
 
 			if (directRadiantBtn) directRadiantBtn.setAttribute('aria-pressed', String(directSide === 'radiant'));
 			if (directDireBtn) directDireBtn.setAttribute('aria-pressed', String(directSide === 'dire'));
 			if (directHint) {
-				directHint.textContent = `接下来点英雄池会填到${sideLabel(directSide)}（${directLineup(directSide).length}/5）`;
+				directHint.textContent = `点英雄池会填到${sideLabel(directSide)}的空号位（${directIds(directSide).length}/5）`;
 			}
 		}
 
@@ -896,7 +988,7 @@ if (data) {
 		}
 
 		/** 当前拿来复盘的那一边的阵容：BP 模式看 24 手，阵容分析模式看填进去的五个。 */
-		const lineupOf = (side: TeamSide): number[] => (mode === 'lineup' ? directLineup(side) : pickedIds(side));
+		const lineupOf = (side: TeamSide): number[] => (mode === 'lineup' ? directIds(side) : pickedIds(side));
 
 		/** 盘面指纹：任何一手变化都会让它变。 */
 		const recordedKey = (): string => recorded.map((heroId) => heroId ?? '-').join(',');
@@ -906,10 +998,13 @@ if (data) {
 			mode === 'lineup' ? `d:${directRadiant.join(',')}|${directDire.join(',')}` : recordedKey();
 
 		function currentVerdict(): DraftVerdict | null {
+			const direct = mode === 'lineup';
 			return buildVerdict({
 				data: draft,
 				ourIds: lineupOf(mySide),
 				theirIds: lineupOf(otherSide(mySide)),
+				ourOrder: direct ? directSlots(mySide) : undefined,
+				theirOrder: direct ? directSlots(otherSide(mySide)) : undefined,
 				ourSide: mySide,
 				selfTeam: teamNameOf(mySide),
 				foeTeam: teamNameOf(otherSide(mySide)),
@@ -953,86 +1048,159 @@ if (data) {
 			if (!verdict) {
 				verdictBox.innerHTML = '';
 				verdictBox.style.display = 'none';
+				if (verdictModelBtn) verdictModelBtn.style.display = 'none';
 				return;
 			}
 			const v = verdict;
 			verdictBox.style.display = '';
+			if (verdictModelBtn) {
+				verdictModelBtn.style.display = isConfigured(ai) ? '' : 'none';
+				verdictModelBtn.disabled = verdictAiBusy;
+				verdictModelBtn.textContent = verdictAiBusy ? '生成中…' : verdictAi ? '重新生成文字解读' : '生成文字解读（可选）';
+			}
 
 			const rows = v.rows
 				.map((row) => {
 					const mark = row.better === 'even' ? '持平' : row.better === 'ours' ? `${v.ours.label} 占优` : `${v.theirs.label} 占优`;
 					const markClass = row.better === 'even' ? 'text-faint' : row.better === 'ours' ? 'text-gold' : 'text-dota-light';
 					const value = (n: number): string => (row.percent ? pctText(n) : n.toFixed(row.key === 'structure' ? 2 : 0));
-					return `<div class="flex items-center gap-2 border-b border-line/40 py-1.5 text-xs">
-						<span class="w-24 shrink-0 text-muted">${esc(row.label)}</span>
-						<span class="w-32 shrink-0 text-cream">${value(row.ours)} : ${value(row.theirs)}</span>
+					return `<div class="verdict-row">
+						<span class="text-muted">${esc(row.label)}</span>
+						<span class="text-cream">${value(row.ours)} : ${value(row.theirs)}</span>
 						<span class="text-faint">参考 ${value(row.target)}</span>
-						<span class="${markClass} ml-auto">${esc(mark)}</span>
+						<span class="${markClass} text-right">${esc(mark)}</span>
 					</div>`;
 				})
 				.join('');
+
+			const positionEvidence = (side: DraftVerdict['ours']): string =>
+				side.rows
+					.map((row) => {
+						const hero = row.hero;
+						const rate =
+							row.rate === null
+								? '胜率样本不足'
+								: `胜率 ${pctText(row.rate)}${row.matches ? ` · ${row.matches.toLocaleString('zh-CN')} 场` : ''}`;
+						const share = row.share === null ? '' : ` · 位置使用率 ${(row.share * 100).toFixed(0)}%`;
+						return `<div class="verdict-slot">
+							<span class="verdict-pos">${row.position}</span>
+							${hero ? `<img src="${esc(hero.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}
+							<span class="min-w-0 flex-1">
+								<span class="block truncate text-xs text-cream">${esc(hero?.name ?? '空位')}</span>
+								<span class="block text-[11px] text-faint">${rate}${share}</span>
+							</span>
+						</div>`;
+					})
+					.join('');
+
+			const scoreBlock =
+				v.advantage.ours === null
+					? `<p class="verdict-null-score">暂无可比指数</p>`
+					: `<div class="verdict-score" data-leader="${v.advantage.leader}">
+							<div><span>${esc(v.ours.label)}</span><strong>${v.advantage.ours}</strong></div>
+							<span class="verdict-score-sep">相对指数</span>
+							<div><strong>${v.advantage.theirs}</strong><span>${esc(v.theirs.label)}</span></div>
+						</div>`;
+			const confidenceClass =
+				v.advantage.confidence === 'high'
+					? 'border-[#62a86f]/50 text-[#8fc99a]'
+					: v.advantage.confidence === 'medium'
+						? 'border-gold-deep text-gold'
+						: v.advantage.confidence === 'low'
+							? 'border-dota/50 text-dota-light'
+							: 'border-line text-faint';
+			const factorText = (value: number | null): string =>
+				value === null ? '未计入' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}`;
+
 			const picks =
 				v.foePicks.length > 0
-					? `<p class="mt-2 text-xs text-muted">${esc(v.theirs.label)} 这套里的近期熟手：${v.foePicks
+					? `<p class="mt-3 text-xs leading-relaxed text-muted">近期熟手只列证不加权 · ${esc(v.theirs.label)}：${v.foePicks
 							.map((pick) => `${esc(pick.hero.name)}（${pick.picks} 场${pick.rate === null ? '' : ` ${pctText(pick.rate)}`}）`)
 							.join('、')}</p>`
 					: '';
-			/*
-			 * 分路对位单独一段：它不进胜率，混在上面那行「参考 0」的对比里会被当成胜率的组成部分。
-			 * 每一格都带场次，让人自己判断这条线有多可信。
-			 */
 			const laneCells =
 				v.laneEdges.length > 0
-					? `<p class="mt-2 text-xs text-muted">分路对位（线上）：${v.laneEdges
-							.map(
-								(edge) =>
-									`${edge.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${edge.position} 号位 ${esc(edge.hero.name)} ${formatNet(edge.net)}（${edge.matches.toLocaleString('zh-CN')} 场${
-										edge.opponents.length > 0 ? `，对过 ${esc(edge.opponents[0].hero.name)} 等 ${edge.opponents.length} 个` : ''
-									}）`,
-							)
-							.join('；')}</p>`
+					? `<section class="mt-4 border-t border-line/60 pt-3">
+							<h3 class="text-xs font-semibold text-cream">线上对位 <span class="font-normal text-faint">· 独立展示，不计入指数</span></h3>
+							<div class="mt-2 grid grid-cols-1 gap-1.5 md:grid-cols-2">
+								${v.laneEdges
+									.map(
+										(edge) =>
+											`<p class="text-xs leading-relaxed text-muted"><span class="text-cream">${edge.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${edge.position} 号位 ${esc(edge.hero.name)}</span> ${formatNet(edge.net)}（${edge.matches.toLocaleString('zh-CN')} 场${
+												edge.opponents.length > 0 ? `，对过 ${esc(edge.opponents[0].hero.name)} 等 ${edge.opponents.length} 个` : ''
+											}）</p>`,
+									)
+									.join('')}
+							</div>
+						</section>`
 					: '';
 			const lanePartners =
 				v.lanePartners.length > 0
-					? `<p class="mt-1 text-xs text-faint">同路搭档（常规分路）：${v.lanePartners
+					? `<p class="mt-2 text-xs leading-relaxed text-faint">同路搭档：${v.lanePartners
 							.map(
 								(pair) =>
 									`${pair.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${esc(pair.hero.name)} 与 ${esc(pair.partner.name)} ${formatNet(pair.net)}（${pair.matches.toLocaleString('zh-CN')} 场）`,
 							)
 							.join('；')}</p>`
 					: '';
-			const ai = verdictAi
-				? `<div class="mt-3 space-y-1.5">${verdictAi.summary ? `<p class="text-sm text-cream">${esc(verdictAi.summary)}</p>` : ''}${verdictAi.points
+			const aiSection = verdictAi
+				? `<section class="mt-4 border-t border-line/60 pt-3">
+						<p class="text-xs font-semibold text-gold">文字解读 <span class="font-normal text-faint">· 模型只解释上面的本地结果</span></p>
+						<div class="mt-2 space-y-1.5">${verdictAi.summary ? `<p class="text-sm text-cream">${esc(verdictAi.summary)}</p>` : ''}${verdictAi.points
 						.map((point) => `<p class="text-xs leading-relaxed text-muted">${point.dimension ? `<span class="text-gold">${esc(point.dimension)}</span> ` : ''}${esc(point.text)}</p>`)
-						.join('')}</div>`
+						.join('')}</div></section>`
 				: '';
 
 			verdictBox.innerHTML = `
-				<div class="rounded-xl border border-line bg-surface-2/60 p-3">
-					<div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-						<span class="text-cream">${esc(v.ours.label)} <span class="font-display text-lg text-gold">${pctText(v.winRate.ours)}</span></span>
-						<span class="text-cream"><span class="font-display text-lg text-dota-light">${pctText(v.winRate.theirs)}</span> ${esc(v.theirs.label)}</span>
+				<div class="verdict-card">
+					<div class="flex flex-wrap items-start justify-between gap-4">
+						<div>
+							<p class="text-[11px] uppercase tracking-[0.16em] text-faint">阵容对比</p>
+							${scoreBlock}
+							<p class="mt-2 text-sm text-cream">${esc(v.advantage.label)}</p>
+						</div>
+						<div class="flex flex-wrap items-center gap-2 text-xs">
+							<span class="rounded-full border px-3 py-1 ${confidenceClass}">可信度 ${esc(v.advantage.confidenceLabel)}</span>
+							<span class="rounded-full border border-line px-3 py-1 text-muted">号位样本 ${v.advantage.positionCoverage.rated}/10 · ${v.advantage.positionCoverage.samples.toLocaleString('zh-CN')} 场</span>
+							<span class="rounded-full border border-line px-3 py-1 text-muted">对位覆盖 ${v.advantage.counterCoverage.pairs}/25 · ${v.advantage.counterCoverage.games.toLocaleString('zh-CN')} 场</span>
+						</div>
 					</div>
-					<div class="mt-2 flex h-2 overflow-hidden rounded-full bg-surface">
-						<span class="bg-dota" style="width: ${(v.winRate.ours * 100).toFixed(1)}%"></span>
-						<span class="flex-1 bg-gold"></span>
+					<p class="mt-3 text-xs leading-relaxed text-muted">
+						0–100 是本站的相对评分，不是获胜概率。指数构成（百分点）：号位 ${factorText(v.advantage.factors.position)} · 对位 ${factorText(v.advantage.factors.counter)} · 合成 ${factorText(v.advantage.factors.combined)}。
+					</p>
+					<p class="mt-1 text-xs text-faint">缺失样本不按 50% 充数；覆盖越低，上面的可信度越保守。</p>
+
+					<div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+						<section class="verdict-evidence">
+							<h3 class="text-xs font-semibold text-[#7fc08b]">${esc(v.ours.label)} · 号位证据</h3>
+							<div class="mt-2 space-y-1.5">${positionEvidence(v.ours)}</div>
+						</section>
+						<section class="verdict-evidence">
+							<h3 class="text-xs font-semibold text-dota-light">${esc(v.theirs.label)} · 号位证据</h3>
+							<div class="mt-2 space-y-1.5">${positionEvidence(v.theirs)}</div>
+						</section>
 					</div>
-					<p class="mt-2 text-xs text-faint">胜率 = 号位偏差 ${(v.edge.position * 100).toFixed(1)} + 对位偏差 ${(v.edge.counter * 100).toFixed(1)}（百分点；号位偏差按五个号位合计）</p>
-					<div class="mt-3">${rows}</div>
+
+					<section class="mt-4 border-t border-line/60 pt-3">
+						<h3 class="text-xs font-semibold text-cream">阵容维度 <span class="font-normal text-faint">· 横向对比，不进指数</span></h3>
+						<div class="mt-2">${rows}</div>
+					</section>
 					${picks}
 					${laneCells}
 					${lanePartners}
-					<p class="mt-2 text-xs leading-relaxed text-faint">${v.notes.map((note) => esc(note)).join(' ')}</p>
-					${ai}
+					<details class="mt-3 text-xs text-faint">
+						<summary class="cursor-pointer py-1.5 text-muted">口径与限制</summary>
+						<ul class="mt-1 space-y-1 pl-4 leading-relaxed">${v.notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>
+					</details>
+					${aiSection}
 				</div>`;
 		}
 
 		/**
-		 * 点「分析双方阵容」：先把本地算好的对比摆出来，再（有 key 时）让模型写文字。
-		 *
-		 * 顺序是有意的——数字不依赖模型，模型挂了、没 key、额度用完，这一面板照样能用。
+		 * 本地分析不请求模型：点击后立刻把证据、指数和可信度摆出来。
+		 * 模型文字是单独的按需动作，不配 key 也不影响这一份结果。
 		 */
-		async function analyzeVerdict(): Promise<void> {
+		function analyzeVerdict(): void {
 			const built = currentVerdict();
 			if (!built) {
 				if (verdictStatus) verdictStatus.textContent = '双方各五个号位都选完才能对比';
@@ -1043,18 +1211,19 @@ if (data) {
 			verdictKey = lineupKey();
 			renderVerdict();
 			verdictBox?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			if (verdictStatus) verdictStatus.textContent = isConfigured(ai) ? '本地分析已完成；需要文字解读可再点右侧按钮' : '本地分析已完成';
+		}
 
-			if (!isConfigured(ai)) {
-				if (verdictStatus) verdictStatus.textContent = '数字已经算好；配好模型才会有文字分析（在下面的「AI 解释」里去设置）';
-				return;
-			}
-
-			if (verdictStatus) verdictStatus.textContent = '模型分析中…';
-			if (verdictBtn) verdictBtn.disabled = true;
+		async function explainVerdictWithModel(): Promise<void> {
+			if (!verdict || !isConfigured(ai) || verdictAiBusy) return;
+			if (verdictStatus) verdictStatus.textContent = '生成文字解读中…';
+			verdictAiBusy = true;
+			renderVerdict();
 			const generation = aiGeneration;
+			const targetKey = lineupKey();
 			try {
 				const messages = buildVerdictMessages({
-					verdict: built,
+					verdict,
 					data: draft,
 					selfTeam: teamNameOf(mySide),
 					foeTeam: teamNameOf(otherSide(mySide)),
@@ -1062,25 +1231,26 @@ if (data) {
 				});
 				const reply = await requestChat(ai, messages, { maxTokens: VERDICT_MAX_TOKENS });
 				// 配置在这 30 秒里被别的标签页改了：这份回复是按旧配置问的，不能再写回面板。
-				if (generation !== aiGeneration) return;
+				if (generation !== aiGeneration || targetKey !== lineupKey()) return;
 				if (!reply.ok) {
 					if (verdictStatus) {
 						verdictStatus.textContent = reply.status
-							? `模型没返回结果（HTTP ${reply.status}），上面是本地算的数字`
-							: '调用模型失败（网络、跨域或超时），上面是本地算的数字';
+							? `模型没返回结果（HTTP ${reply.status}），上面的本地分析不受影响`
+							: '调用模型失败（网络、跨域或超时），上面的本地分析不受影响';
 					}
 					return;
 				}
 				const parsed = parseVerdictReply(reply.content);
 				if (!parsed) {
-					if (verdictStatus) verdictStatus.textContent = '模型的回复解析不了，只保留本地算的数字';
+					if (verdictStatus) verdictStatus.textContent = '模型的回复解析不了，只保留本地分析';
 					return;
 				}
 				verdictAi = parsed;
-				if (verdictStatus) verdictStatus.textContent = '';
+				if (verdictStatus) verdictStatus.textContent = '文字解读已生成';
 			} catch {
-				if (verdictStatus) verdictStatus.textContent = '调用模型失败（网络或代理），上面是本地算的数字';
+				if (verdictStatus) verdictStatus.textContent = '调用模型失败（网络或代理），上面的本地分析不受影响';
 			} finally {
+				verdictAiBusy = false;
 				syncVerdictButton();
 				renderVerdict();
 			}
@@ -1163,7 +1333,7 @@ if (data) {
 			 */
 			if (adviceAi) {
 				adviceAi.style.display = '';
-				adviceAi.textContent = isConfigured(ai) ? '让 AI 解释这几手' : '配置模型后可以解释';
+				adviceAi.textContent = isConfigured(ai) ? '生成文字解读' : '配置模型后可解读';
 			}
 			if (adviceSummary) {
 				adviceSummary.textContent = aiResult?.summary ? `${advice.summary} AI：${aiResult.summary}` : advice.summary;
@@ -1184,7 +1354,11 @@ if (data) {
 					.map((slot) => {
 						const name = slot.hero?.name ?? '还没人';
 						const tag = slot.settled ? '已到手' : '预计能补到';
-						return `<div class="lineup-slot" data-settled="${slot.settled}">${slot.position} 号位 · ${esc(name)}<br /><span class="text-faint">${tag} · ${(slot.rate * 100).toFixed(1)}%</span></div>`;
+						const sample =
+							slot.reliable && typeof slot.baseRate === 'number'
+								? `号位 ${(slot.baseRate * 100).toFixed(1)}%`
+								: '号位样本不足';
+						return `<div class="lineup-slot" data-settled="${slot.settled}">${slot.position} 号位 · ${esc(name)}<br /><span class="text-faint">${tag} · ${sample}</span></div>`;
 					})
 					.join('');
 			}
@@ -1283,7 +1457,7 @@ if (data) {
 			renderPrediction();
 
 			if (!isConfigured(ai)) {
-				if (predictStatus) predictStatus.textContent = '按站内数据推的；配好模型可以让它把这套禁选讲一遍（在下面的「AI 解释」里设置）';
+				if (predictStatus) predictStatus.textContent = '按站内数据推的；配好模型可以让它把这套禁选讲一遍（在下面的「文字解读」里设置）';
 				return;
 			}
 
@@ -1910,7 +2084,10 @@ if (data) {
 			});
 
 			verdictBtn?.addEventListener('click', () => {
-				void analyzeVerdict();
+				analyzeVerdict();
+			});
+			verdictModelBtn?.addEventListener('click', () => {
+				void explainVerdictWithModel();
 			});
 
 			predictRun?.addEventListener('click', () => {
@@ -1925,12 +2102,27 @@ if (data) {
 				directSide = 'dire';
 				syncDirect();
 			});
-			// 格子是每次重建的，所以用委托：点已填的格子把那个英雄移出去。
+			element<HTMLButtonElement>('draft-direct-auto-radiant')?.addEventListener('click', () => autoAssignDirect('radiant'));
+			element<HTMLButtonElement>('draft-direct-auto-dire')?.addEventListener('click', () => autoAssignDirect('dire'));
+			// 号位行每次重建，所以操作都用委托；移除与换位都只改对应阵营。
 			directPanel?.addEventListener('click', (event) => {
-				const cell = (event.target as HTMLElement | null)?.closest<HTMLElement>('.direct-slot');
-				const heroId = Number(cell?.dataset.heroId);
-				if (!cell || !Number.isSafeInteger(heroId) || heroId <= 0) return;
+				const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('.direct-remove');
+				if (!button) return;
+				const side = button.closest<HTMLElement>('.direct-row')?.dataset.side === 'dire' ? 'dire' : 'radiant';
+				const heroId = Number(button.dataset.heroId);
+				if (!Number.isSafeInteger(heroId) || heroId <= 0) return;
+				if (directOwner(heroId) !== side) return;
 				toggleDirectHero(heroId);
+			});
+			directPanel?.addEventListener('change', (event) => {
+				const select = (event.target as HTMLElement | null)?.closest<HTMLSelectElement>('.direct-position-select');
+				if (!select) return;
+				const side = select.closest<HTMLElement>('.direct-row')?.dataset.side === 'dire' ? 'dire' : 'radiant';
+				const heroId = Number(select.dataset.heroId);
+				const target = Number(select.value);
+				if (Number.isSafeInteger(heroId) && heroId > 0 && target >= 1 && target <= 5) {
+					moveDirectHero(side, heroId, target);
+				}
 			});
 
 			aiSideInput?.addEventListener('change', () => {
@@ -2042,7 +2234,7 @@ if (data) {
 		 */
 		async function explainWithModel(): Promise<void> {
 			if (!isConfigured(ai)) {
-				setStatus('没配置模型；建议由本站数据算出，配置之后才会多一段解释（入口在下面「AI 解释」的设置里）');
+				setStatus('没配置模型；建议由本站数据算出，配置之后才会多一段解释（入口在下面「文字解读」的设置里）');
 				// 原来这里把焦点挪到 key 输入框。输入框搬去 /settings 之后，留在本页能做的是
 				// 把配置那一行推到眼前：直接跳页会让人以为刚录的 BP 丢了。
 				aiConfigBox?.scrollIntoView({ block: 'center', behavior: 'smooth' });

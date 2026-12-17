@@ -52,6 +52,11 @@ export interface DraftHero {
 	 * 样本不足 `MIN_POSITION_MATCHES` 的位置为 null（例如某个英雄这周没打过三号位）。
 	 */
 	positions: ([number, number] | null)[];
+	/**
+	 * 每个号位的原始出场数（不设胜率门槛），用于判断英雄实际在哪些位置出场。
+	 * 胜率仍只采信 `positions` 中达到 `minPositionMatches` 的格子。
+	 */
+	positionUsage?: number[];
 	/** 职业样本：[出场, 取胜, 被禁]，拿不到时为 [0, 0, 0]。 */
 	pro: [number, number, number];
 	/**
@@ -162,9 +167,11 @@ export function loadDraftData(): Promise<DraftData> {
 		const heroes: DraftHero[] = base.map((hero) => {
 			const entry = meta?.heroes.get(hero.id);
 			const positions: ([number, number] | null)[] = [null, null, null, null, null];
+			const positionUsage = [0, 0, 0, 0, 0];
 			for (const stat of entry?.positions ?? []) {
 				const index = stat.position - 1;
 				if (index < 0 || index > 4) continue;
+				positionUsage[index] = Math.max(positionUsage[index] ?? 0, stat.matches);
 				if (stat.matches < MIN_POSITION_MATCHES) continue;
 				// 同一个号位出现多行时取样本大的那行，避免把两段数据加起来当成一次统计。
 				const current = positions[index];
@@ -179,6 +186,7 @@ export function loadDraftData(): Promise<DraftData> {
 				attr: hero.attr,
 				img: hero.img,
 				positions,
+				positionUsage,
 				pro: pro ? [pro.picks, pro.wins, pro.bans] : [0, 0, 0],
 				roles: profile?.roles.length === ROLE_COUNT ? profile.roles : new Array(ROLE_COUNT).fill(0),
 				attack: profile?.attack ?? 'melee',

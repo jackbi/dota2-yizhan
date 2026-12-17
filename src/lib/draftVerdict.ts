@@ -6,6 +6,7 @@ import type { FoeForm } from './draftFoe.ts';
 import { foeHeroOf, foeWinRate } from './draftFoe.ts';
 import type { LineupReport } from './draftScore.ts';
 import { COUNTER_WEIGHT, compositionDimensions, lineupReport } from './draftScore.ts';
+import { matchupRate } from './draftMatchup.ts';
 
 /**
  * 双方阵容都选完之后的那次对比。
@@ -14,33 +15,29 @@ import { COUNTER_WEIGHT, compositionDimensions, lineupReport } from './draftScor
  * 「现在拿还是以后补」；这里两边都定了，没有"以后"，只回答「哪边更强、强在哪」。
  * 两者共用同一套号位分配、结构画像与对位口径（都来自 `draftScore`），不会各算一套标准。
  *
- * ## 胜率是怎么来的（这一条必须写清楚，否则就是在编）
+ * ## 优势指数是怎么来的
  *
- * `0.5 + 号位偏差 + 对位偏差`：
- * - **号位偏差**：两边各自五个号位的胜率之和相减。一个号位高 1 个百分点就是 1 个百分点，
- *   五个号位加在一起就是这套阵容的领先幅度；
- * - **对位偏差**：每个英雄对对面五个人平均下来的对位胜率差，乘 `COUNTER_WEIGHT`，
- *   量与号位胜率同尺度（见 `draftScore` 的说明）。
+ * 它是**相对评分（0–100）**，不是校准过的获胜概率。当前没有历史回测能支持把评分换算成
+ * 「赢多少场」。号位项只收达到样本门槛的位置，按先验做收缩；缺失样本不冒充实测 50%。
+ * 对位项按 5×5 个方向的实际覆盖率收缩，并用与 BP 建议相同的 `COUNTER_WEIGHT` 对齐量级。
  *
- * 这两项都是**实测的比赛胜率**。**阵容结构、时间曲线、团战点不进这个数**——它们是从官方
- * 角色等级和人工名单算出来的启发式，没有可用的换算系数，硬折算进去只是把猜测包装成小数。
- * 所以它们只在对比表里横向列出来，并且界面上会写清「不进胜率」。
- *
- * 即便如此，这个数也只是**相对强弱读数**，不是校准过的概率：把胜率偏差直接相加没有做回归，
- * 上限也压在 15%–85%（真实 BP 里几乎没有一边倒到 95% 的情况）。界面上照这个口径说话。
+ * 阵容结构、时间曲线、团战点仍只做横向对比：它们来自官方角色等级和人工名单，没有可用的
+ * 胜率换算系数。界面与提示词必须同时展示可信度、覆盖范围，不能把 43 : 57 写成胜算。
  */
 
-/** 胜率上下限。真实比赛里一支阵容领先到 90% 以上的情况极少，写出来只会显得假。 */
-const WIN_RATE_FLOOR = 0.15;
-const WIN_RATE_CEIL = 0.85;
+/** 相对评分的上下限；限制外推，不赋予它概率含义。 */
+const SCORE_FLOOR = 15;
+const SCORE_CEIL = 85;
 
 export interface VerdictSide {
 	label: string;
 	heroes: DraftHero[];
 	/** 按号位排好的人与该号位**本身**的胜率（不含对位加成，对位单独一行）。 */
-	rows: { position: number; hero: DraftHero | null; rate: number }[];
-	/** 五个号位胜率的平均值（不含对位加成），0-1。 */
-	average: number;
+	rows: { position: number; hero: DraftHero | null; rate: number | null; share: number | null; matches: number | null }[];
+	/** 有样本位置的平均胜率；没有可靠样本时为 null。 */
+	average: number | null;
+	ratedPositions: number;
+	positionSamples: number;
 	/** 结构分：维度满意度减红线惩罚。只用于横向对比。 */
 	structure: number;
 	/**
@@ -112,11 +109,19 @@ export interface DraftVerdict {
 	ours: VerdictSide;
 	theirs: VerdictSide;
 	rows: VerdictRow[];
-	/** 两边胜率，和是 1。 */
-	winRate: { ours: number; theirs: number };
-	/** 这个胜率由哪几项加出来（都是百分点）。 */
-	edge: { position: number; counter: number; total: number };
-	/** 对面拿到了几个近期熟手——只列出来，不折算进胜率。 */
+	/** 0–100 的相对优势指数；数据不足时为 null。不是获胜概率。 */
+	advantage: {
+		ours: number | null;
+		theirs: number | null;
+		leader: 'ours' | 'theirs' | 'even';
+		label: string;
+		confidence: 'high' | 'medium' | 'low' | 'insufficient';
+		confidenceLabel: string;
+		positionCoverage: { rated: number; total: 10; samples: number };
+		counterCoverage: { pairs: number; possible: 25; games: number };
+		factors: { position: number | null; counter: number | null; combined: number | null };
+	};
+	/** 对面拿到了几个近期熟手——只列出来、不折算进优势指数。 */
 	foePicks: VerdictFoePick[];
 	/** 分路对位：我方与对面各号位在线上实际遇到的对位。没有可用数据时是空数组。 */
 	laneEdges: VerdictLaneEdge[];
@@ -130,13 +135,16 @@ export interface VerdictInput {
 	data: DraftData;
 	ourIds: readonly number[];
 	theirIds: readonly number[];
+	/** 手动排好的 1–5 号位；省略或无效时按位置使用率自动分配。 */
+	ourOrder?: readonly (number | null)[];
+	theirOrder?: readonly (number | null)[];
 	ourSide: DraftSide;
 	selfTeam: string;
 	foeTeam: string;
 	foeForm?: FoeForm | null;
 	/**
 	 * 线上对位（谁在线上打谁、和谁走一路）。**可选**：拿不到就不出「分路对位」这一行，
-	 * 也不影响胜率——它本来就只做横向对比，不进 `0.5 + 号位偏差 + 对位偏差`。
+	 * 也不影响优势指数——它本来就只做横向对比，不进号位项与对位项。
 	 */
 	lanes?: LaneData | null;
 }
@@ -144,15 +152,59 @@ export interface VerdictInput {
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
 function sideFrom(report: LineupReport, label: string): VerdictSide {
-	const size = Math.max(1, report.slots.filter((slot) => slot.hero).length);
 	return {
 		label,
 		heroes: report.slots.map((slot) => slot.hero).filter((hero): hero is DraftHero => Boolean(hero)),
-		rows: report.slots.map((slot) => ({ position: slot.position, hero: slot.hero, rate: slot.baseRate ?? slot.rate })),
-		average: report.baseTotal / 5,
+		rows: report.slots.map((slot) => ({
+			position: slot.position,
+			hero: slot.hero,
+			// `slot.rate` 含对位加成；复盘这一行只展示该位置本身的样本胜率。
+			rate: slot.reliable ? (slot.baseRate ?? slot.rate) : null,
+			share: slot.positionShare ?? null,
+			matches: slot.sampleMatches ?? null,
+		})),
+		average: report.ratedAverage,
+		ratedPositions: report.ratedPositions,
+		positionSamples: report.positionSamples,
 		structure: report.structure,
-		counter: report.counter.delta / size,
+		counter: 0,
 		counterPairs: report.counter.pairs,
+	};
+}
+
+/**
+ * 以「我方英雄 × 对方英雄」的 25 格为固定分母。
+ * 缺格不当作五五开，也不把仅有的少数格放大成整队优势；每格用场次向先验收缩。
+ */
+function counterSignal(
+	matchups: VerdictInput['data']['matchups'],
+	ours: readonly number[],
+	theirs: readonly number[],
+	minGames: number,
+): { edge: number; rawMean: number; pairs: number; games: number; rows: { heroId: number; rate: number; games: number }[] } {
+	const rows: { heroId: number; rate: number; games: number }[] = [];
+	let shrunk = 0;
+	let raw = 0;
+	let pairs = 0;
+	let games = 0;
+	for (const heroId of ours) {
+		for (const foeId of theirs) {
+			const cell = matchupRate(matchups, heroId, foeId);
+			if (!cell || cell.games <= 0) continue;
+			const delta = cell.rate - 0.5;
+			pairs += 1;
+			games += cell.games;
+			raw += delta;
+			shrunk += delta * (cell.games / (cell.games + Math.max(1, minGames)));
+			rows.push({ heroId, rate: cell.rate, games: cell.games });
+		}
+	}
+	return {
+		edge: (shrunk / 25) * COUNTER_WEIGHT,
+		rawMean: pairs > 0 ? raw / pairs : 0,
+		pairs,
+		games,
+		rows,
 	};
 }
 
@@ -184,8 +236,9 @@ function makeRow(input: {
  */
 export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 	if (input.ourIds.length < 5 || input.theirIds.length < 5) return null;
-	const oursReport = lineupReport(input.data, input.ourIds, input.theirIds);
-	const theirsReport = lineupReport(input.data, input.theirIds, input.ourIds);
+	if (new Set([...input.ourIds, ...input.theirIds]).size < 10) return null;
+	const oursReport = lineupReport(input.data, input.ourIds, input.theirIds, input.ourOrder);
+	const theirsReport = lineupReport(input.data, input.theirIds, input.ourIds, input.theirOrder);
 	if (!oursReport || !theirsReport) return null;
 
 	const byId = new Map(input.data.heroes.map((hero) => [hero.id, hero]));
@@ -197,23 +250,62 @@ export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 	const oursDims = compositionDimensions(oursReport.profile, summonOverall);
 	const theirsDims = compositionDimensions(theirsReport.profile, summonOverall);
 
-	/**
-	 * 对位只算**一边**：同一对英雄的两个方向是同一份记录的反面（见 `draftMatchup`），
-	 * 两边各算一次等于把同一件事数了两遍，还会放大成 ±40 个百分点那种不像胜率的数。
-	 * 我方有记录就用我方；我方一对都没有时才取对面的反面。
-	 *
-	 * 但两边的「平均」不是精确的相反数：对位表本身有缺失（5v5 最多 25 对，实测常见 22–24 对），
-	 * 而我方算的是「每个我方英雄对他对面五个人的平均」，对面算的是按他们的人分组——
-	 * 同一批缺失的对位，在两种分组下的分母不一样。直接取一边会让同一场对局
-	 * 从两边算出来的胜率加起来不是 100（实测能差 3 个百分点）。
-	 * 所以两边都有数据时取中间值：结论与视角无关，也与界面上「镜像展示」的说法一致。
-	 */
-	const oursView = ours.counterPairs > 0 ? ours.counter : null;
-	const theirsView = theirs.counterPairs > 0 ? -theirs.counter : null;
-	const matchupAverage = oursView !== null && theirsView !== null ? (oursView + theirsView) / 2 : (oursView ?? theirsView ?? 0);
-	ours.counter = matchupAverage;
-	// 镜像展示：同一份记录换一边看就是反号。写成两个"独立"的数会让人以为有两份证据。
-	theirs.counter = -matchupAverage;
+	const matchup = counterSignal(input.data.matchups, input.ourIds, input.theirIds, input.data.matchupMinGames);
+	ours.counter = matchup.rawMean;
+	theirs.counter = -matchup.rawMean;
+	ours.counterPairs = matchup.pairs;
+	theirs.counterPairs = matchup.pairs;
+	const ratedTotal = oursReport.ratedPositions + theirsReport.ratedPositions;
+	// 只有一边有样本时不能拿 0 当另一边的实测基线；号位项必须双方都有有效位置才计算。
+	const positionAvailable = oursReport.ratedPositions > 0 && theirsReport.ratedPositions > 0;
+	const counterAvailable = matchup.pairs > 0;
+	const positionEdge = positionAvailable ? oursReport.positionSignal - theirsReport.positionSignal : null;
+	const counterEdge = counterAvailable ? matchup.edge : null;
+
+	// 两项都使用与 50% 的偏移量：按 75 / 25 归一并重新缩放成 0–100 的相对指数。
+	let weighted = 0;
+	let weight = 0;
+	if (positionEdge !== null) {
+		weighted += positionEdge * 0.75;
+		weight += 0.75;
+	}
+	if (counterEdge !== null) {
+		weighted += counterEdge * 0.25;
+		weight += 0.25;
+	}
+	const combined = weight > 0 ? weighted / weight : null;
+	const rawScore = combined === null ? null : 50 + combined * 100;
+	const score = rawScore === null ? null : Math.round(clamp(rawScore, SCORE_FLOOR, SCORE_CEIL));
+	const leader: 'ours' | 'theirs' | 'even' =
+		score === null || score === 50 ? 'even' : score > 50 ? 'ours' : 'theirs';
+	const strength = score === null ? 0 : Math.abs(score - 50);
+	const tendency = strength < 2 ? '数据接近均势' : strength < 5 ? '小幅占优' : '占优';
+	const favored = leader === 'ours' ? ours.label : leader === 'theirs' ? theirs.label : '';
+	const label = score === null ? '证据不足' : strength < 2 ? '数据接近均势' : `${favored}${tendency}`;
+
+	const slotQuality = (report: LineupReport): number =>
+		report.slots.reduce((sum, slot) => {
+			const matches = slot.sampleMatches ?? 0;
+			return sum + (slot.reliable && matches > 0 ? Math.min(1, matches / (matches + 400)) : 0);
+		}, 0);
+	const positionQuality = (slotQuality(oursReport) + slotQuality(theirsReport)) / 10;
+	const counterQuality = (matchup.pairs / 25) * (matchup.pairs > 0 ? Math.min(1, matchup.games / (matchup.pairs * 600)) : 0);
+	const evidence = 0.75 * positionQuality + 0.25 * counterQuality;
+	let confidence: DraftVerdict['advantage']['confidence'] =
+		evidence >= 0.62 ? 'high' : evidence >= 0.32 ? 'medium' : evidence > 0 ? 'low' : 'insufficient';
+	if (confidence === 'high' && (!positionAvailable || !counterAvailable)) confidence = 'medium';
+	const confidenceLabel = { high: '高', medium: '中', low: '低', insufficient: '不足' }[confidence];
+	const advantage: DraftVerdict['advantage'] = {
+		ours: score,
+		theirs: score === null ? null : 100 - score,
+		leader,
+		label,
+		confidence,
+		confidenceLabel,
+		positionCoverage: { rated: ratedTotal, total: 10, samples: ours.positionSamples + theirs.positionSamples },
+		counterCoverage: { pairs: matchup.pairs, possible: 25, games: matchup.games },
+		factors: { position: positionEdge, counter: counterEdge, combined },
+	};
 
 	/*
 	 * 分路对位：取「这个人打这个号位时**线上真的遇到过**的人」与对面阵容的交集，**不按号位同位配对**
@@ -264,8 +356,6 @@ export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 	}
 
 	const rows: VerdictRow[] = [
-		makeRow({ key: 'average', label: '平均号位胜率', ours: ours.average, theirs: theirs.average, target: 0.5, percent: true }),
-		makeRow({ key: 'counter', label: '对位偏差', ours: matchupAverage, theirs: -matchupAverage, target: 0, percent: true }),
 		// 一边都没数据时不出这一行：写两个 0 会让人以为线上是打平的。
 		...(laneOurs !== null || laneTheirs !== null
 			? [
@@ -308,11 +398,6 @@ export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 		makeRow({ key: 'structure', label: '结构分', ours: ours.structure, theirs: theirs.structure, target: 0.5 }),
 	];
 
-	const positionEdge = oursReport.baseTotal - theirsReport.baseTotal;
-	const counterEdge = matchupAverage * COUNTER_WEIGHT;
-	const total = positionEdge + counterEdge;
-	const winOurs = clamp(0.5 + total, WIN_RATE_FLOOR, WIN_RATE_CEIL);
-
 	const foePicks: VerdictFoePick[] = [];
 	if (input.foeForm) {
 		for (const heroId of input.theirIds) {
@@ -324,18 +409,19 @@ export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 	}
 
 	const notes: string[] = [
-		`胜率由「号位偏差 ${(positionEdge * 100).toFixed(1)} + 对位偏差 ${(counterEdge * 100).toFixed(1)}」相加得到（百分点），没有做回归，所以它是相对强弱的读数，不是校准过的概率。`,
-		'结构分、能力维度、时间曲线来自官方角色等级与人工名单，是启发式，只做横向对比，不进胜率。',
-		`对位只收了样本 ≥${input.data.matchupMinGames} 场的那些对偶（共 ${input.data.matchupPairs} 对，见 \`draftMatchup\`），接近五五开的也在里面——正因为不按偏差筛，平均值才不偏向极端；两个方向是同一份记录的正反面，故按镜像展示。`,
-		'对位偏差按五个号位摊开：一个英雄的克制关系不完全等于整队的胜率优势，摊开之后它与号位胜率的量级可比。',
+		'优势指数是本站的相对评分，不是获胜概率；目前没有历史回测把它校准成胜算。',
+		'号位项只统计达到门槛的位置并收缩偶然波动；对位项以双方 25 组对阵为分母，缺格和少样本都会降低信号，而非当作五五开。',
+		'结构分、能力维度、时间曲线来自官方角色等级与人工名单，是启发式，只做横向对比，不进优势指数。',
+		`对位表收录样本 ≥${input.data.matchupMinGames} 场的对偶（共 ${input.data.matchupPairs} 对，见 \`draftMatchup\`）；同一组对阵从两边看只有一个方向，故两边镜像展示。`,
 		`号位胜率口径：${input.data.bracketLabel}，统计窗口是${input.data.windowLabel}，少于 ${input.data.minPositionMatches} 场的号位不算数${input.data.patch.version ? `；版本 ${input.data.patch.version}` : ''}。`,
 	];
 	if (input.data.patch.straddles) notes.push(`${input.data.windowLabel}的样本跨了一次版本更新，胜率是新旧版本混算的。`);
-	if (ours.counterPairs === 0 && theirs.counterPairs === 0) notes.push('这局没有任何可用对位数据，对位偏差按 0 处理。');
+	if (!positionAvailable) notes.push('至少一方没有达到门槛的号位胜率样本，优势指数不比较号位项。');
+	if (!counterAvailable) notes.push('这局没有任何可用对位数据，优势指数不含对位项。');
 	if (laneEdges.length > 0) {
 		notes.push(
 			`分路对位是线上阶段的净胜（线上胜 − 线上负，平局只在分母里），取「这个人打这个号位时线上真的遇到过的对手」，` +
-				`所以它天然按真实分路走（不是同位对位）；它与「对位偏差」不是一回事、也不进胜率；两边的列是各自独立测出来的，采样不同，所以不是严格的反号。`,
+				`所以它天然按真实分路走（不是同位对位）；它按线上净胜单独展示，不进优势指数；两边的列采样不同，所以不是严格的反号。`,
 		);
 		if (lanePartners.length > 0) {
 			notes.push('同路搭档按常规分路取（一号位 ↔ 五号位、三号位 ↔ 四号位），中路没有固定搭档，只作参考。');
@@ -344,15 +430,14 @@ export function buildVerdict(input: VerdictInput): DraftVerdict | null {
 		notes.push('这局的号位组合没有可用的线上对位数据（线上样本门槛见 `draftLanes`），分路对位这一项按缺失处理。');
 	}
 	if (foePicks.length > 0) {
-		notes.push('对面拿到了近期熟手（见下），但**没有可信的换算系数**，所以只列出来、不折算进胜率。');
+		notes.push('对面拿到了近期熟手（见下），但**没有可信的换算系数**，所以只列出来、不折算进优势指数。');
 	}
 	return {
 		ourSide: input.ourSide,
 		ours,
 		theirs,
 		rows,
-		winRate: { ours: winOurs, theirs: 1 - winOurs },
-		edge: { position: positionEdge, counter: counterEdge, total },
+		advantage,
 		foePicks,
 		laneEdges,
 		lanePartners,
