@@ -1,0 +1,120 @@
+---
+import { fetchTrends, type HeroMeta } from '../lib/stratzApi';
+import { fetchPatchUpdates } from '../lib/patchesApi';
+import { formatIso } from '../lib/format';
+import { inlineJson } from '../lib/inlineJson';
+interface Props { meta: HeroMeta }
+const { meta } = Astro.props;
+const groups = await fetchTrends(meta);
+const patches = await fetchPatchUpdates().catch(() => []);
+const versions = patches.filter(p => {
+	const date = Date.parse(p.date);
+	return date >= meta.week.startMs && date < meta.week.endMs;
+});
+---
+<section id="trends" hidden>
+	<p class="mb-4 text-sm text-muted">
+		{formatIso(new Date(meta.week.startMs).toISOString())} – {formatIso(new Date(meta.week.endMs).toISOString())} 北京时间
+		{versions.map(p => <a class="ml-2 text-gold" href={`/patches/${p.id}/`}>周内更新 {p.version}</a>)}
+	</p>
+	<div class="flex flex-wrap items-center gap-3 text-sm">
+		<select aria-label="段位" class="rounded border border-line bg-surface p-2">
+			{groups.map(g => <option>{g.label}</option>)}
+		</select>
+		<select aria-label="位置" class="rounded border border-line bg-surface p-2">
+			{['全部位置','一号位','二号位','三号位','四号位','五号位'].map(label => <option>{label}</option>)}
+		</select>
+		<select aria-label="最少场次" class="rounded border border-line bg-surface p-2">
+			<option value="2000">至少 2,000 场</option><option value="200">至少 200 场</option><option value="0">不限场次</option>
+		</select>
+		<small class="text-faint"></small>
+	</div>
+	<p class="my-3 text-xs leading-5 text-muted">周变化为胜率较前一周的百分点差。出场占比按所选段位和位置的全部出场计算，禁用占比按该段位的禁用总数计算。选位置时不计禁用。缺失值显示为 —。</p>
+	<div class="overflow-x-auto">
+		<table class="w-full min-w-[625px] text-right text-sm tabular-nums">
+			<thead><tr class="text-muted">
+				<th class="sticky left-0 bg-ink text-left">英雄</th>
+				{[['win','胜率'],['change','周变化'],['count','出场'],['pick','出场占比'],['ban','禁用占比']].map(([key,name]) =>
+					<th><button class="py-3" data-metric={key}>{name}<span></span></button></th>)}
+			</tr></thead>
+			<tbody></tbody>
+		</table>
+	</div>
+	<p data-no-rows hidden class="py-6 text-muted">没有符合条件的英雄，请放宽筛选条件。</p>
+	<script type="application/json" set:html={inlineJson(groups.map(g => ({ ...g, updatedAt: formatIso(g.updatedAt) })))}></script>
+</section>
+<script>
+	import { trends, type Metric, type TrendRow } from '../lib/heroTrend';
+	const panel = document.getElementById('trends')!;
+	const groups: {rows: TrendRow[]; updatedAt: string}[] = JSON.parse(panel.querySelector('script')!.textContent!);
+	const [rank, position, minimum] = panel.querySelectorAll('select');
+	const buttons = panel.querySelectorAll<HTMLButtonElement>('button[data-metric]');
+	const body = panel.querySelector('tbody')!;
+	let sort: Metric = 'win';
+	let descending = true;
+	function draw() {
+		const group = groups[rank.selectedIndex];
+		panel.querySelector('small')!.textContent = 'STRATZ · 采集于 ' + group.updatedAt;
+		const visible = new Map([...document.querySelectorAll<HTMLAnchorElement>('#hero-grid a[data-name]')]
+			.filter(a => a.style.display !== 'none').map(a => [Number(a.dataset.id), a]));
+		const rows = trends(group.rows, position.selectedIndex)
+			.filter(r => visible.has(r.id) && r.count >= Number(minimum.value))
+			.sort((a,b) => {
+				const x = a[sort], y = b[sort];
+				if (x == null || y == null) return Number(x == null) - Number(y == null);
+				return descending ? y - x : x - y;
+			});
+		buttons.forEach(button => {
+			const selected = button.dataset.metric === sort;
+			button.querySelector('span')!.textContent = selected ? descending ? ' ↓' : ' ↑' : '';
+			button.parentElement!.setAttribute('aria-sort', selected ? descending ? 'descending' : 'ascending' : 'none');
+		});
+		body.replaceChildren();
+		panel.querySelector('[data-no-rows]')!.hidden = rows.length > 0;
+		for (const row of rows) {
+			const card = visible.get(row.id)!;
+			const tr = body.insertRow();
+			tr.className = 'border-t border-line hover:bg-surface';
+			const cell = tr.insertCell();
+			cell.className = 'sticky left-0 bg-ink py-2 text-left';
+			const a = document.createElement('a');
+			a.href = card.href;
+			a.className = 'flex items-center gap-2 hover:text-dota-light';
+			const img = card.querySelector('img')!.cloneNode() as HTMLImageElement;
+			img.removeAttribute('style');
+			img.className = 'h-7 w-12 rounded-sm object-cover';
+			img.alt = '';
+			a.append(img, card.querySelector('h3')!.textContent!);
+			cell.append(a);
+			for (const button of buttons) {
+				const k = button.dataset.metric as Metric;
+				const n = row[k];
+				const td = tr.insertCell();
+				td.textContent = n == null ? '—' : k === 'count' ? n.toLocaleString('zh-CN') :
+					k === 'change' ? (n > 0 ? '+' : '') + n.toFixed(1) : n.toFixed(1) + '%';
+				if (k === 'change' && n) td.className = n > 0 ? 'text-emerald-400' : 'text-red-400';
+			}
+		}
+	}
+	buttons.forEach(button => button.onclick = () => {
+		const next = button.dataset.metric as Metric;
+		descending = next === sort ? !descending : true;
+		sort = next;
+		draw();
+	});
+	panel.addEventListener('change', draw);
+	document.getElementById('hero-grid')!.addEventListener('filtered', () => { if (!panel.hidden) draw(); });
+	const grid = document.getElementById('hero-catalog')!;
+	function switchView() {
+		panel.hidden = location.hash !== '#trends';
+		grid.hidden = !panel.hidden;
+		document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === (panel.hidden ? 'grid' : 'trends'))));
+		if (!panel.hidden) draw();
+	}
+	document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => b.onclick = () => {
+		history.replaceState(history.state, '', location.pathname + (b.dataset.view === 'trends' ? '#trends' : ''));
+		switchView();
+	});
+	window.addEventListener('hashchange', switchView);
+	switchView();
+</script>

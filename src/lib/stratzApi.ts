@@ -449,6 +449,7 @@ export interface HeroMetaEntry {
 }
 
 export interface HeroMeta {
+	week: StatWeek;
 	updatedAt: string;
 	bracketLabel: string;
 	windowDays: number;
@@ -520,7 +521,7 @@ const BAN_COVERAGE_MIN_HEROES = 50;
 
 const POSITION_RE = /^POSITION_([1-5])$/;
 
-function buildHeroMeta(statRows: RawPositionStat[], banRows: RawBanStat[], week: StatWeek): HeroMeta | null {
+function buildHeroMeta(statRows: RawPositionStat[], banRows: RawBanStat[], week: StatWeek, sampledAt: number, bracketLabel: string): HeroMeta | null {
 	const heroes = new Map<number, HeroMetaEntry>();
 	for (const row of statRows) {
 		if (typeof row.heroId !== 'number') continue;
@@ -577,8 +578,9 @@ function buildHeroMeta(statRows: RawPositionStat[], banRows: RawBanStat[], week:
 	for (const entry of heroes.values()) entry.positions.sort((a, b) => a.position - b.position);
 
 	return {
-		updatedAt: new Date().toISOString(),
-		bracketLabel: HERO_META_BRACKET_LABEL,
+		week,
+		updatedAt: new Date(sampledAt).toISOString(),
+		bracketLabel,
 		windowDays: HERO_META_WINDOW_DAYS,
 		heroes,
 	};
@@ -637,7 +639,8 @@ export function fetchHeroMeta(): Promise<HeroMeta | null> {
 				return rows && rows.length > 0 ? rows : null;
 			})) ?? [];
 
-		const meta = buildHeroMeta(statRows, banRows, week);
+		const sample = await readCache<RawPositionStat[]>(`hero-stats:${windowKey}`);
+		const meta = buildHeroMeta(statRows, banRows, week, sample?.at ?? Date.now(), HERO_META_BRACKET_LABEL);
 		if (meta) {
 			await reportSource(
 				'stratz-hero',
@@ -649,6 +652,49 @@ export function fetchHeroMeta(): Promise<HeroMeta | null> {
 		return meta;
 	})();
 	return heroMetaPromise;
+}
+
+// 只有英雄图鉴需要额外分段和环比。沿用默认榜单的缓存键，避免影响 BP 和详情页。
+const brackets = [
+	[HERO_META_BRACKET, HERO_META_BRACKET_LABEL],
+	['LEGEND_ANCIENT', '传奇 / 万古流芳'],
+	['CRUSADER_ARCHON', '中军 / 统帅'],
+	['HERALD_GUARDIAN', '先锋 / 卫士'],
+] as const;
+
+export async function fetchTrends(meta: HeroMeta) {
+	const result = [];
+	const last = previousStatWeek(meta.week.startMs);
+	for (const [bracket, label] of brackets) {
+		const suffix = bracket === HERO_META_BRACKET ? '' : '-' + bracket;
+		const stats = async (week: StatWeek) => {
+			const key = `hero-stats${suffix}:${week.startMs}`;
+			const rows = await cached<RawPositionStat[]>(key, HERO_META_TTL_SECONDS, async () => {
+				const data = await query<{ heroStats: { stats: RawPositionStat[] } }>(HERO_STATS_DOCUMENT,
+					{ bracket: [bracket], week: weekAnchorSeconds(week) });
+				return data?.heroStats?.stats?.length ? data.heroStats.stats : null;
+			});
+			if (!rows) return null;
+			const bans = week === last ? [] : await cached<RawBanStat[]>(`hero-bans${suffix}:${week.startMs}`, HERO_META_TTL_SECONDS, async () => {
+				const data = await query<{ heroStats: { banDay: RawBanStat[] } }>(HERO_BANS_DOCUMENT,
+					{ bracket: [bracket], day: Math.floor(Date.now() / 1000) });
+				return data?.heroStats?.banDay?.length ? data.heroStats.banDay : null;
+			});
+			return buildHeroMeta(rows, bans ?? [], week, (await readCache(key))?.at ?? Date.now(), label);
+		};
+		const current = suffix ? await stats(meta.week) : meta;
+		if (!current) continue;
+		const previous = await stats(last);
+		const totals = (entry?: HeroMetaEntry) => [entry, ...Array.from({ length: 5 }, (_, i) =>
+			entry?.positions.find(p => p.position === i + 1))].map(p => p ? [p.matches, p.wins] : null);
+		result.push({
+			label, updatedAt: current.updatedAt,
+			rows: [...current.heroes].map(([id, entry]) => ({
+				id, now: totals(entry), prior: totals(previous?.heroes.get(id)), bans: entry.bans,
+			})),
+		});
+	}
+	return result;
 }
 
 // ---------------------------------------------------------------- 英雄对位（克制）

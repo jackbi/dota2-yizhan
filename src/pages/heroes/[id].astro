@@ -106,7 +106,7 @@ const POSITION_HINT: Record<number, string> = { 1: '优势路核心', 2: '中路
 				<section class="mb-6 rounded-2xl border border-line bg-surface p-5" aria-label={`${HERO_META_WINDOW_LABEL}数据`}>
 					<div class="flex flex-wrap items-baseline justify-between gap-2">
 						<h2 class="font-display text-lg">{HERO_META_WINDOW_LABEL}数据</h2>
-						<p class="text-xs text-faint">{meta.bracketLabel} · 更新于 {formatIso(meta.updatedAt)} · 数据来自 STRATZ</p>
+						<p class="text-xs text-faint">{meta.bracketLabel} · {formatIso(new Date(meta.week.startMs).toISOString())} – {formatIso(new Date(meta.week.endMs).toISOString())} · 采集于 {formatIso(meta.updatedAt)} · 数据来自 STRATZ</p>
 					</div>
 					<dl class="mt-4 grid grid-cols-3 gap-3">
 						<div class="rounded-xl border border-line bg-surface-2 px-4 py-3">
