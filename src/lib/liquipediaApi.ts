@@ -601,6 +601,11 @@ interface TeamPortalCacheEntry {
 	regions: TeamPortalRegion[];
 }
 
+export async function teamPortalTimestamp() {
+	const entry = await readTeamPortalCache();
+	return entry ? { at: new Date(entry.at).toISOString(), stale: Date.now() - entry.at >= TEAM_PORTAL_TTL_SECONDS * 1000 } : null;
+}
+
 async function readTeamPortalCache(): Promise<TeamPortalCacheEntry | null> {
 	const hit = await readCacheJson<TeamPortalCacheEntry>(TEAM_PORTAL_CACHE_FILE, (value) => {
 		const entry = value as TeamPortalCacheEntry;

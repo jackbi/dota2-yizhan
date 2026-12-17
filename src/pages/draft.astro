@@ -49,14 +49,11 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 	<section class="draft-page mx-auto max-w-[1800px] px-4 py-8 sm:px-6 lg:px-8">
 		<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<p class="text-xs font-semibold uppercase tracking-[0.2em] text-dota-light">阵容分析</p>
-				<h1 class="mt-2 font-display text-3xl sm:text-4xl">BP 陪练台</h1>
-				<p class="mt-3 max-w-3xl text-sm leading-relaxed text-muted">
-					选两支队伍，先看这两队的 BP 大概会怎么走；也可以自己坐在一边，和 AI 一手一手对着禁选；
-					两边阵容定下来之后还能让数据层把这套对局比一遍。顺序按 7.40 起的队长模式：24 手、每队 7 禁 5 选，
-					后选方握着最后一手禁用和最后一手挑选。号位胜率取 {data.bracketLabel}、{data.windowLabel}的统计。
-				</p>
+				<h1 class="text-2xl font-bold">BP 陪练台</h1>
 			</div>
+			<details class="text-sm text-muted">
+				<summary class="cursor-pointer py-2">队长模式规则与样本</summary>
+				<p class="mb-3">每队 7 禁 5 选，后选方最后禁选。号位胜率取 {data.bracketLabel}、{data.windowLabel}。</p>
 			<div class="flex flex-wrap items-center gap-2 text-xs">
 				<span class:list={['rounded-full border px-3 py-1', data.hasPositionData ? 'border-line text-muted' : 'border-dota/50 text-dota-light']}>
 					{data.hasPositionData ? `号位样本覆盖 ${data.heroes.length} 个英雄` : '号位样本缺失，建议只看职业热度'}
@@ -74,6 +71,7 @@ const groups = grouped.filter((group) => group.teams.length > 0);
 					</span>
 				) : null}
 			</div>
+			</details>
 		</div>
 
 		<!-- 控制条 -->

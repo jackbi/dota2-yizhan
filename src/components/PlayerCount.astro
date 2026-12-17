@@ -66,7 +66,7 @@ const deltaTone: 'up' | 'down' | 'flat' = change === null ? 'flat' : Math.abs(ch
 
 const HEADLINES = [
 	{
-		label: '当前在线',
+		label: snapshot.stale ? '上次在线人数' : '当前在线',
 		value: formatCount(snapshot.players),
 		sub: snapshot.players.toLocaleString('en-US'),
 		note: snapshot.stale ? `最后记录于 ${formatIso(snapshot.at)}` : `更新于 ${formatIso(snapshot.at)}`,
@@ -114,9 +114,7 @@ const SIDE_STATS: SideStat[] = [
 
 <section class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
 	<SectionHeader
-		eyebrow="实时"
-		title="刀塔有多热"
-		subtitle="数字来自 Valve 官方接口，每轮构建刷新；折线是本站自己记的，鼠标移上去能看具体数值。"
+		title="在线人数"
 	/>
 
 	<div class="rounded-2xl border border-line bg-surface p-5 sm:p-6">

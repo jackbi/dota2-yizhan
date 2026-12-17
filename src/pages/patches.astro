@@ -21,14 +21,10 @@ const oldest = updates[updates.length - 1];
 	<Fragment slot="head">
 		<meta name="referrer" content="no-referrer" />
 	</Fragment>
-	<section class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+	<section class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
 		<div class="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
 			<div class="min-w-0">
-				<p class="text-xs font-semibold uppercase tracking-[0.2em] text-dota-light">版本情报</p>
-				<h1 class="mt-2 font-display text-3xl sm:text-4xl">版本与更新记录</h1>
-				<p class="mt-3 max-w-2xl text-muted">
-					官方更新日志的完整存档：每个版本的改动都按全局、物品、中立、英雄分好类，不用再翻外网。
-				</p>
+			<h1 class="text-2xl font-bold">版本与更新记录</h1>
 			</div>
 			{
 				updates.length > 0 ? (
