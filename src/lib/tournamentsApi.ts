@@ -452,7 +452,7 @@ async function assembleBundle(): Promise<TournamentsBundle> {
 			applyEventTiers(events, tierMapOf(cached.events));
 			return {
 				events,
-				live: dedupeMatches([...(cached.live ?? []), ...opendotaLive]),
+				live: dedupeMatches([...refreshed.filter((match) => match.status === 'live'), ...opendotaLive]),
 				updatedAt: cached.updatedAt,
 				degraded: true,
 				sources: [
@@ -476,6 +476,8 @@ async function assembleBundle(): Promise<TournamentsBundle> {
 		};
 	}
 
+	// 赛事子页也会带回没有完赛标记的历史对阵。与缓存复用同一过期规则。
+	calendarMatches = refreshCachedMatches(calendarMatches, [], nowSec);
 	const events = sortEvents(buildEvents(calendarMatches));
 	applyEventTiers(events, eventTiers);
 
