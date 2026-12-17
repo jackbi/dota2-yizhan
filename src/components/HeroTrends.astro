@@ -29,7 +29,7 @@ const versions = patches.filter(p => {
 		</select>
 		<small class="text-faint"></small>
 	</div>
-	<p class="my-3 text-xs leading-5 text-muted">周变化为胜率较前一周的百分点差。出场占比按所选段位和位置的全部出场计算，禁用占比按该段位的禁用总数计算。选位置时不计禁用。缺失值显示为 —。</p>
+	<p class="my-3 text-xs leading-5 text-muted">周变化为胜率较前一周的百分点差，两周均需达到场次门槛。出场占比按所选段位和位置的全部出场计算，禁用占比按该段位的禁用总数计算。选位置时不计禁用。缺失值显示为 —。</p>
 	<div class="overflow-x-auto">
 		<table class="w-full min-w-[625px] text-right text-sm tabular-nums">
 			<thead><tr class="text-muted">
@@ -57,7 +57,7 @@ const versions = patches.filter(p => {
 		panel.querySelector('small')!.textContent = 'STRATZ · 采集于 ' + group.updatedAt;
 		const visible = new Map([...document.querySelectorAll<HTMLAnchorElement>('#hero-grid a[data-name]')]
 			.filter(a => a.style.display !== 'none').map(a => [Number(a.dataset.id), a]));
-		const rows = trends(group.rows, position.selectedIndex)
+		const rows = trends(group.rows, position.selectedIndex, Number(minimum.value))
 			.filter(r => visible.has(r.id) && r.count >= Number(minimum.value))
 			.sort((a,b) => {
 				const x = a[sort], y = b[sort];

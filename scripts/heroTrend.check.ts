@@ -14,6 +14,7 @@ assert.equal(mk.win?.toFixed(1), '54.9');
 assert.equal(Math.round(mk.pick! + bex.pick!), 100);
 const pos = trends(rows,1);
 assert.equal(pos[1].change, -10);
+assert.equal(trends(rows,1,200)[1].change, null);
 assert.equal(pos[1].ban, null);
 assert.equal(trends(rows,2)[0].win, null);
 console.log('英雄趋势测试通过');
