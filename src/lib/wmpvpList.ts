@@ -91,12 +91,9 @@ export function toWmpvpCard(item: WmpvpNews): NewsCardItem {
 	};
 }
 
-/**
- * 列表条目 → 卡片。**运行时的这一份不带配图**：封面原图挂在 `cdn.wmpvp.com`，
- * 那台图床只认 `Referer: news.wmpvp.com`（不带也是 403），而配图是构建期抓回站内的
- * （见 `wmpvpApi.ts` 的图片频道）。运行时没法把图搬回来，热链必然是张裂图——
- * 那就干脆不摆图，比留一个破图框体面。
- */
-export function listItemToNewsCard(item: WmpvpNews): NewsCardItem {
-	return toWmpvpCard({ ...item, cover: '' });
+/** 只让站内缩略图接口接收来源页码和新闻编号。 */
+export function listItemToNewsCard(item: WmpvpNews, page = 1): NewsCardItem {
+	const cover = item.cover.startsWith('https://cdn.wmpvp.com/') && /^\d+$/.test(item.id)
+		? `/api/news/cover?page=${page}&id=${item.id}` : '';
+	return { ...toWmpvpCard({ ...item, cover }), href: ARTICLE_URL(item.id) };
 }

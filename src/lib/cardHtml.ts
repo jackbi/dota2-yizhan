@@ -20,7 +20,7 @@ function cardTag(href: string | undefined, className: string, inner: string): st
 	if (!href) return `<article class="${className}">${inner}</article>`;
 	const external = href.startsWith('http');
 	const attrs = external ? ' target="_blank" rel="noopener noreferrer"' : '';
-	return `<a href="${escapeHtml(href)}"${attrs} class="${className}">${inner}</a>`;
+	return `<a href="${escapeHtml(href)}"${attrs} class="${className}">${inner}${external ? '<span class="shrink-0 text-xs text-dota-light">原文 ↗</span>' : ''}</a>`;
 }
 
 const ARROW =
@@ -38,8 +38,8 @@ export function renderNewsCard(item: NewsCardItem): string {
 	].join(' ');
 
 	const thumb = item.img
-		? `<img src="${escapeHtml(item.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-24 w-32 shrink-0 rounded-xl border border-line object-cover transition group-hover:border-dota/40 sm:h-28 sm:w-40" />`
-		: '<span class="flex h-24 w-32 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 font-display text-lg text-faint sm:h-28 sm:w-40">资讯</span>';
+		? `<img src="${escapeHtml(item.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-16 w-24 shrink-0 rounded object-cover sm:h-24 sm:w-36" />`
+		: '';
 
 	const badgeClass = item.badge ? 'bg-gold/15 text-gold' : 'bg-dota/15 text-dota-light';
 	const tags = item.tags.map((tag) => `<span class="text-faint">${escapeHtml(tag)}</span>`).join('');

@@ -28,7 +28,7 @@ import { cached, pace } from './ssrCache.ts';
  * | 栏 | 分页形态 | 备注 |
  * | --- | --- | --- |
  * | 官网新闻 | `…/news/indexN.htm` | 构建期只取 3 页，运行时从第 4 页起；那批卡片没有摘要（见 `newsFeed.ts`） |
- * | 完美世界 | `pageNum=N` | 运行时卡片不带配图（图床只认它自己的 Referer，见 `wmpvpList.ts`） |
+ * | 完美世界 | `pageNum=N` | 运行时按新闻编号请求站内缩略图 |
  * | NGA | `__act=hot&days=7&page=N` | 热榜本身有页；按 7 天窗往下翻，重复的由 `key` 去重 |
  * | 虎扑 | `/dota2-N` | 版面页分页，取帖口径与构建期那份共用 `hupuBoard.ts` |
  * | 微博超话 | `since_id` 游标 | **没有 page 参数**（实测 `page=2` 返回的还是第 1 页）；游标由上一页回传，见 `weiboPage` |
@@ -37,7 +37,7 @@ import { cached, pace } from './ssrCache.ts';
  *
  * ## 三条约定（与 `communityFloors.ts` 一致）
  *
- * 1. **只响应点击**：接口带 `X-Robots-Tag: noindex`，页面上也没有 `<a href>` 指向它；
+ * 1. **只响应列表翻页**：接口带 `X-Robots-Tag: noindex`，页面上也没有 `<a href>` 指向它；
  * 2. **同一页 10 分钟内只打一次上游**，地址只有固定模板；页码上限默认 `MAX_MORE_PAGE`，
  *    微博那一栏是构建期镜像的那个窗口 `WEIBO_WINDOW_PAGES`（游标走一步就打一次上游）；
  * 3. **缓存里放解析结果、不放拼好的 HTML**：卡片上有「最后回复 今天 14:22」这种相对时间。
@@ -63,6 +63,7 @@ const BROWSER_USER_AGENT =
 export interface MoreCard {
 	/** 去重键：同一栏里唯一（NGA 用 tid、虎扑用 pid、资讯用文章来源的 id）。 */
 	key: string;
+	date?: string;
 	html: string;
 }
 
@@ -91,17 +92,16 @@ async function newsPage(page: number, nowSec: number): Promise<MorePage> {
 		if (!response.ok) return null;
 		return parseNewsFeedPage(await response.text());
 	});
-	if (!items) return pageResult('news', page, []);
+	if (!items) throw new Error('来源暂不可用');
 	return pageResult(
 		'news',
 		page,
-		items.map((item) => ({ key: item.id, html: renderNewsCard(feedItemToNewsCard(item)) })),
+		items.map((item) => ({ key: item.id, date: item.date, html: renderNewsCard({ ...feedItemToNewsCard(item), href: item.url }) })),
 	);
 }
 
-/** 完美世界：`pageNum` 直接翻页。卡片不带配图（见 `wmpvpList.ts`）。 */
-async function wmpvpPage(page: number): Promise<MorePage> {
-	const items = await cached(`more-wmpvp:${page}`, MORE_TTL_MS, async () => {
+export function wmpvpItems(page: number) {
+	return cached(`more-wmpvp:${page}`, MORE_TTL_MS, async () => {
 		await pace();
 		const response = await fetch(wmpvpListUrl(page), {
 			headers: { Accept: 'application/json', 'User-Agent': BROWSER_USER_AGENT },
@@ -110,11 +110,15 @@ async function wmpvpPage(page: number): Promise<MorePage> {
 		if (!response.ok) return null;
 		return parseWmpvpList(await response.json());
 	});
-	if (!items) return pageResult('wmpvp', page, []);
+}
+
+async function wmpvpPage(page: number): Promise<MorePage> {
+	const items = await wmpvpItems(page);
+	if (!items) throw new Error('完美世界暂不可用');
 	return pageResult(
 		'wmpvp',
 		page,
-		items.map((item) => ({ key: item.id, html: renderNewsCard(listItemToNewsCard(item)) })),
+		items.map((item) => ({ key: item.id, date: item.date, html: renderNewsCard(listItemToNewsCard(item, page)) })),
 	);
 }
 
@@ -151,12 +155,12 @@ async function ngaRanking() {
 
 async function ngaPage(page: number, nowSec: number): Promise<MorePage> {
 	const ranking = await ngaRanking();
-	if (!ranking) return pageResult('nga', page, []);
+	if (!ranking) throw new Error('来源暂不可用');
 	const threads = ranking.slice((page - 1) * NGA_PER_PAGE, page * NGA_PER_PAGE);
 	return pageResult(
 		'nga',
 		page,
-		threads.map((thread) => ({ key: thread.tid, html: renderThreadCard(ngaPost(thread), nowSec) })),
+		threads.map((thread) => ({ key: `nga-${thread.tid}`, html: renderThreadCard({ ...ngaPost(thread), href: `https://bbs.nga.cn/read.php?tid=${thread.tid}` }, nowSec) })),
 	);
 }
 
@@ -172,11 +176,11 @@ async function hupuPage(page: number, nowSec: number): Promise<MorePage> {
 		const parsed = toThreads(await response.text(), Math.floor(Date.now() / 1000));
 		return parsed ? selectBoardThreads(parsed) : null;
 	});
-	if (!threads) return pageResult('hupu', page, []);
+	if (!threads) throw new Error('来源暂不可用');
 	return pageResult(
 		'hupu',
 		page,
-		threads.map((thread) => ({ key: thread.pid, html: renderThreadCard(hupuPost(thread), nowSec) })),
+		threads.map((thread) => ({ key: `hupu-${thread.pid}`, html: renderThreadCard({ ...hupuPost(thread), href: `https://bbs.hupu.com/${thread.pid}.html` }, nowSec) })),
 	);
 }
 
@@ -194,7 +198,7 @@ async function hupuPage(page: number, nowSec: number): Promise<MorePage> {
  * 卡片就是死链，两边必须同一个数，所以这里直接引 `weiboChaohua.ts` 里的那一份。
  *
  * 卡片**不带配图**：微博图床只认它自己家的 Referer，运行时的 Workers 落不了地；首屏那批
- * 才有构建期取回来的图（见 `weiboApi.ts`）。这一条与完美世界那一栏同款降级。
+ * 才有构建期取回来的图（见 `weiboApi.ts`）。
  */
 async function weiboPage(page: number): Promise<MorePage> {
 	if (page > WEIBO_WINDOW_PAGES) return pageResult('weibo', page, []);
@@ -216,16 +220,16 @@ async function weiboPage(page: number): Promise<MorePage> {
 		});
 
 	let current = await step(0, null);
-	if (!current) return pageResult('weibo', page, []);
+	if (!current) throw new Error('来源暂不可用');
 	for (let index = 1; index < page; index++) {
 		// 游标为空表示上游说到头了，按"到底"处理。
 		if (!current.next) return pageResult('weibo', page, []);
 		const next = await step(index, current.next);
-		if (!next) return pageResult('weibo', page, []);
+		if (!next) throw new Error('来源暂不可用');
 		current = next;
 	}
 
-	const items = current.posts.map((post) => ({ key: post.id, html: renderNewsCard(toWeiboCard(post)) }));
+	const items = current.posts.map((post) => ({ key: post.id, html: renderNewsCard({ ...toWeiboCard(post), href: post.url }) }));
 	return pageResult('weibo', page, items);
 }
 
@@ -237,7 +241,7 @@ async function weiboPage(page: number): Promise<MorePage> {
  */
 export async function fetchMoreCards(source: MoreSource, page: number, nowSec: number): Promise<MorePage> {
 	if (source === 'news') return newsPage(page, nowSec);
-	if (source === 'wmpvp') return wmpvpPage(page, nowSec);
+	if (source === 'wmpvp') return wmpvpPage(page);
 	if (source === 'nga') return ngaPage(page, nowSec);
 	if (source === 'weibo') return weiboPage(page);
 	return hupuPage(page, nowSec);

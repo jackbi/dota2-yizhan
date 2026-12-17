@@ -117,48 +117,22 @@ const SOURCES = [
 /** 默认落在「官网新闻」：这一页从前的入口就是官方新闻列表。 */
 const DEFAULT_SOURCE = 'news';
 
-const NOTICES = [
-	articles.length === 0
-		? '官方新闻暂不可用：构建期没有取到 dota2.com.cn 的列表，也没有可用的本地缓存。'
-		: null,
-	wmpvpCards.length === 0
-		? '完美世界电竞暂不可用：国服接口与 RSSHub 兜底这次都没通，也没有可用的本地缓存。'
-		: null,
-	// 两个版块各写一条：一个被限流不该让另一个跟着显示成"没有数据"。
-	...REDDIT_TABS.map((tab) =>
-		redditByFeed(tab.id).length === 0
-			? `${tab.label}暂不可用：Reddit 对匿名请求限流很紧，这次没取到也没有可用的本地缓存。`
-			: null,
-	),
-	posts.length === 0 ? '社区热帖暂不可用：构建期没有取到 NGA 与虎扑的榜单，也没有可用的本地缓存。' : null,
-	weiboCards.length === 0
-		? '微博超话暂不可用：构建期没有取到超话的最新发帖，也没有可用的本地缓存。'
-		: null,
-].filter((line): line is string => line !== null);
 ---
 
 <Layout
 	title="资讯 · DOTA2 驿站"
-	description="DOTA2 官方新闻、完美世界电竞国服资讯、赛事动态、r/DotA2 与 r/compDota2 热帖，以及 NGA、虎扑与微博 DOTA2 超话的社区讨论，正文与帖子都镜像到站内直接阅读。"
+	description="DOTA2 官方新闻、完美世界电竞国服资讯、赛事动态、r/DotA2 与 r/compDota2 热帖，以及 NGA、虎扑与微博 DOTA2 超话的社区讨论，站内阅读或直达原文。"
 >
-	<section class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-		<div class="mb-8">
-			<p class="text-xs font-semibold uppercase tracking-[0.2em] text-dota-light">资讯中心</p>
-			<h1 class="mt-2 font-display text-3xl sm:text-4xl">资讯</h1>
-			<p class="mt-3 max-w-2xl text-muted">
-				七个来源各一条列表：官网新闻、完美世界电竞的国服资讯、r/DotA2 热帖、r/compDota2 的赛事讨论，
-				以及 NGA、虎扑与微博 DOTA2 超话的社区讨论。新闻正文与热帖主楼都抓回站内，点开直接读；
-				要接着看讨论，帖子详情页里留了原帖入口。
-			</p>
-		</div>
+	<section class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+		<h1 class="mb-4 text-2xl font-bold">资讯</h1>
 
-		<div id="info-tabs" class="mb-6 flex flex-wrap gap-2" role="group" aria-label="资讯来源">
+		<div id="info-tabs" class="sticky top-16 z-10 flex gap-4 overflow-x-auto border-b border-line bg-ink py-1" role="group" aria-label="资讯来源">
 			{
 				SOURCES.map((source) => (
 					<button
 						type="button"
 						data-source={source.id}
-						class="rounded-lg border border-line px-4 py-2 text-sm font-medium transition aria-pressed:border-dota aria-pressed:bg-dota/15 aria-pressed:text-dota-light"
+						class="shrink-0 border-b-2 border-transparent py-3 text-sm font-medium transition aria-pressed:border-dota aria-pressed:text-dota-light"
 						aria-pressed={source.id === DEFAULT_SOURCE ? 'true' : 'false'}
 					>
 						{source.label}
@@ -168,27 +142,17 @@ const NOTICES = [
 			}
 		</div>
 
-		{
-			NOTICES.length > 0 ? (
-				<div class="mb-6 space-y-2">
-					{NOTICES.map((line) => (
-						<p class="rounded-2xl border border-line bg-surface px-5 py-4 text-sm text-muted">{line}</p>
-					))}
-				</div>
-			) : null
-		}
-
-		<div id="info-list" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+		<div id="info-list" class="divide-y divide-line">
 			{
 				officialCards.map((card) => (
-					<div data-source="news" data-key={card.id}>
+					<div data-source="news" data-key={card.id} data-date={card.date}>
 						<NewsCard item={card} />
 					</div>
 				))
 			}
 			{
 				wmpvpCards.map((card) => (
-					<div data-source="wmpvp" data-key={card.id}>
+					<div data-source="wmpvp" data-key={card.id} data-date={card.date}>
 						<NewsCard item={card} />
 					</div>
 				))
@@ -241,55 +205,8 @@ const NOTICES = [
 			>
 				加载更多
 			</button>
-			<p class="mt-3" data-more-note hidden></p>
+			<p class="mt-3" data-more-note role="status" hidden></p>
 		</div>
-
-		<section class="mt-12 rounded-2xl border border-line bg-surface p-5 text-sm leading-relaxed text-muted">
-			<h2 class="font-display text-base text-cream">数据口径</h2>
-			<ul class="mt-3 space-y-2.5">
-				<li>
-					<span class="text-cream">两栏排的不是同一件事。</span>
-					NGA 那条是它自己的<span class="text-cream/80">热榜</span>（按回复数）；
-					虎扑那条是版面页最前面的 20 条，跟着它的
-					<span class="text-cream/80">最新回复</span>顺序（按时间）走。
-					所以「虎扑新帖」里能看到刚发的新帖，「NGA 热帖」里是回复最多的。
-				</li>
-				<li>
-					<span class="text-cream">回复数也不可横向比较</span>，所以两边没有归一化、也没有并成一条列表：
-					NGA 的数字来自它的热榜接口（榜单口径的回复数），虎扑给的是
-					<span class="text-cream/80">帖子总回复数</span>。同一个数在两个来源下不是同一件事。
-				</li>
-			<li>
-				<span class="text-cream">虎扑也有站内详情页。</span>
-				和 NGA 一样把帖子镜像到站内：主楼正文、亮评与第一页回复，页面里留了前往原帖的外链；
-				站内没有的其余回复要去虎扑看。
-			</li>
-			<li>
-				<span class="text-cream">完美世界这条取的是国服运营方的资讯</span>，不是 DOTA2 官网那 46 篇。
-				走的是它自己的两个 JSON 接口（列表 + 正文），RSSHub 只当兜底——上游改字段时那条路由由
-				RSSHub 的维护者跟着改，但它是别人的服务，所以两条都不通时退回旧缓存，再不行整栏不展示。
-				正文镜像到站内，原文入口留在详情页里。
-			</li>
-				<li>
-					<span class="text-cream">微博这条取的是 DOTA2 超话的「最新发帖」</span>，
-					也就是超话页面「最新」版块里的时间序子页签，不是它的热搜或推荐流。超话是随手发的
-					社区流（约 40 条/天、七成带图），晒图与水贴占多数，所以它单独一栏、按时间排，
-					不混进官方新闻。帖子同样镜像到站内（`/weibo/…/`），原帖入口留在详情页里。
-				</li>
-				<li>
-					<span class="text-cream">微博的配图只有首屏那批和详情页有。</span>
-					微博图床判 Referer：不带 Referer 是 403，带站外的 Referer 也是 403，
-					只有它自己家的才给图。所以图都是构建期取回站内的；而「加载更多」翻出来的卡片
-					跑在 Workers 上、落不了地，就只有首屏那批带图（与完美世界那一栏同款降级）——
-					但点进去的详情页里图是齐的。
-				</li>
-				<li>
-					<span class="text-cream">贴吧为什么不在。</span>
-					不是解析问题，是取不到数据：直连 403、走读取代理拿到的是「百度安全验证」。
-					取不到就不做，也不拿别的站的内容顶替。
-				</li>
-			</ul>
-		</section>
 
 		<p class="mt-10 text-center text-xs text-faint">
 			官方新闻版权归 DOTA2 官方网站所有；完美世界电竞资讯版权归完美世界与原作者所有；
@@ -347,8 +264,9 @@ const NOTICES = [
 			 * 把选中的来源写回地址栏（replaceState 不改历史，也不会再触发 hashchange）：
 			 * 刷新、分享出去的链接都落在同一条列表上；默认的「官网新闻」不带锚，地址干净。
 			 */
-			history.replaceState(null, '', id === 'news' ? location.pathname + location.search : `#${id}`);
+			history.replaceState(history.state, '', id === 'news' ? location.pathname + location.search : `#${id}`);
 			apply();
+			list.dispatchEvent(new Event('sourcechange'));
 		};
 
 		for (const btn of tabs.querySelectorAll<HTMLButtonElement>('button')) {
@@ -357,7 +275,7 @@ const NOTICES = [
 
 		const fromHash = () => {
 			const want = HASH_SOURCE[location.hash.toLowerCase()];
-			if (want) select(want);
+			select(want ?? 'news');
 		};
 		fromHash();
 		window.addEventListener('hashchange', fromHash);
@@ -366,3 +284,13 @@ const NOTICES = [
 		apply();
 	})();
 </script>
+
+<style>
+	#info-list :global(.group) { border: 0; border-radius: 0; background: transparent; padding: 1rem 0; }
+	#info-list :global(.group:hover) { background: var(--color-surface); }
+	#info-list :global(h3) { font-family: inherit; font-weight: 600; }
+	@media(max-width: 640px) {
+		#info-list :global(.group > img) { order: 1; }
+		#info-list :global(.group > div > p) { display: none; }
+	}
+</style>

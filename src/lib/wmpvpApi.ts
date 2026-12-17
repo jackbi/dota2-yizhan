@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { decodeEntities, sanitizeArticleHtml, summarizeArticle } from './articleHtml';
-import { parseWmpvpList, wmpvpListUrl } from './wmpvpList';
+import { listItemToNewsCard, parseWmpvpList, wmpvpListUrl } from './wmpvpList';
 import type { WmpvpNews } from './wmpvpList';
 
 /*
@@ -102,7 +102,7 @@ async function localizeItemImages(items: WmpvpNews[]): Promise<void> {
 		}
 		if (item.cover) sources.set(item.cover, { key: item.cover, url: item.cover });
 	}
-	if (sources.size === 0) return;
+
 
 	const list = [...sources.values()];
 	// 先按「让 CDN 压过」的地址取：字节少七倍，构建与被访问都省。
@@ -122,8 +122,10 @@ async function localizeItemImages(items: WmpvpNews[]): Promise<void> {
 	};
 	for (const item of items) {
 		const local = map.get(item.cover);
-		if (local) item.cover = local;
+
 		item.content = item.content.replace(/(<img[^>]*\ssrc=")([^"]+)(")/gi, rewrite);
+		const first = item.content.match(/<img[^>]*\ssrc="(\/wmpvp-images\/[^"]+)"/i)?.[1];
+		item.cover = local || first || listItemToNewsCard(item).img || '';
 	}
 }
 

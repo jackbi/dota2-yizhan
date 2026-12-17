@@ -30,118 +30,130 @@ interface MorePayload {
 	page?: number;
 	hasMore?: boolean;
 	nextPage?: number | null;
-	items?: { key: string; html: string }[];
+	items?: { key: string; date?: string; html: string }[];
 }
 
-/** 每个来源翻到哪儿了。标签页来回切时不用重来。 */
-interface State {
-	page: number;
-	done: boolean;
-}
+type Progress = { page: number; key?: string; offset?: number; at: number };
+type State = { page: number; busy: boolean; done: boolean; error: string; restored: boolean };
 
-/** 标签页上的计数跟着追加的条数涨。找不到那颗数字就安静跳过。 */
-function bumpTabCount(source: string, added: number): void {
-	const badge = document.querySelector<HTMLElement>(`#info-tabs [data-source="${source}"] .tabular-nums`);
-	if (!badge) return;
-	const current = Number(badge.textContent ?? '0');
-	if (Number.isFinite(current)) badge.textContent = String(current + added);
+function init(tabs: HTMLElement, list: HTMLElement, button: HTMLButtonElement, note: HTMLElement) {
+	const pageable = new Set(button.closest<HTMLElement>('[data-more]')!.dataset.sources!.split(','));
+	const states = new Map<string, State>();
+	const active = () => tabs.querySelector<HTMLElement>('[aria-pressed=true]')!.dataset.source!;
+	const cards = (source: string) => [...list.querySelectorAll<HTMLElement>(`[data-source="${source}"]`)];
+	function state(source: string) {
+		if (!states.has(source)) states.set(source, {
+			page: source === 'news' ? 3 : source === 'wmpvp' ? 0 : 1,
+			busy: false, done: !pageable.has(source), error: '', restored: false,
+		});
+		return states.get(source)!;
+	}
+
+	// 只保存位置和页码。正文从同源 HTTP 缓存恢复，不把存储里的 HTML 注入页面。
+	function remember() {
+		const source = active();
+		const current = state(source);
+		if (!current.restored) return;
+		const anchor = cards(source).find(el => el.getBoundingClientRect().bottom > 124);
+		const progress: Progress = {
+			page: current.page, key: anchor?.dataset.key,
+			offset: anchor?.getBoundingClientRect().top, at: Date.now(),
+		};
+		try { sessionStorage.setItem('feed:' + source, JSON.stringify(progress)); } catch {}
+	}
+	function paint() {
+		const source = active();
+		const current = state(source);
+		button.hidden = current.done;
+		button.disabled = current.busy;
+		button.textContent = current.busy ? '加载中…' : current.error ? '重试' : '加载更多';
+		note.textContent = current.error || (current.done ? '已显示全部内容' : '');
+		note.hidden = !note.textContent;
+		const count = cards(source).length;
+		tabs.querySelector<HTMLElement>(`[data-source="${source}"] .tabular-nums`)!.textContent = String(count);
+		document.getElementById('info-empty')!.hidden = count > 0;
+	}
+	async function load(source: string, until = 0) {
+		const current = state(source);
+		if (current.busy || current.done) return;
+		current.busy = true;
+		current.error = '';
+		paint();
+		try {
+			const shown = new Set(cards(source).map(el => el.dataset.key));
+			// 首屏可能已包含多个栏目中相同的新闻，跳过只有重复项的页。
+			do {
+				const page = current.page + 1;
+				const response = await fetch(`/api/news/more?source=${source}&page=${page}`, {
+					cache: until ? 'force-cache' : 'default', signal: AbortSignal.timeout(25000),
+				});
+				if (!response.ok) throw new Error();
+				const payload: MorePayload = await response.json();
+				if (!payload.ok || payload.page !== page || payload.source !== source) throw new Error();
+				let added = 0;
+				for (const item of payload.items ?? []) {
+					if (!/^[\w-]+$/.test(item.key) || shown.has(item.key)) continue;
+					shown.add(item.key);
+					const row = document.createElement('div');
+					row.dataset.key = item.key;
+					row.dataset.source = source;
+					row.hidden = source !== active();
+					row.innerHTML = item.html;
+					if (item.date) row.dataset.date = item.date;
+					const older = item.date && cards(source).find(el => (el.dataset.date ?? '') < item.date!);
+					list.insertBefore(row, older || null);
+					added++;
+				}
+				current.page = page;
+				current.done = !payload.hasMore || page >= 40;
+				if (until ? page >= until : added > 0) break;
+			} while (!current.done && active() === source);
+		} catch {
+			current.error = '暂时无法加载，已保留当前内容。';
+		} finally {
+			current.busy = false;
+			paint();
+		}
+	}
+
+	async function restore() {
+		const source = active();
+		const current = state(source);
+		paint();
+		if (current.restored || current.busy) return;
+		let saved: Progress | undefined;
+		try {
+			const value = JSON.parse(sessionStorage.getItem('feed:' + source) ?? 'null');
+			if (value && Date.now() - value.at < 1800000 && Number.isInteger(value.page) && value.page <= 40) saved = value;
+		} catch {}
+		if (saved && saved.page > current.page) await load(source, saved.page);
+		else if (current.page === 0) await load(source, 1);
+		if (source !== active()) return;
+		current.restored = true;
+		const anchor = saved?.key && cards(source).find(el => el.dataset.key === saved?.key);
+		if (anchor && Number.isFinite(saved?.offset)) {
+			window.scrollBy({ top: anchor.getBoundingClientRect().top - saved!.offset!, behavior: 'instant' });
+		}
+	}
+	list.addEventListener('error', event => {
+		if (event.target instanceof HTMLImageElement) event.target.remove();
+	}, true);
+	list.querySelectorAll('img').forEach(img => { if (img.complete && !img.naturalWidth) img.remove(); });
+	window.addEventListener('pagehide', remember);
+	list.addEventListener('sourcechange', restore);
+	button.addEventListener('click', () => load(active()));
+	if ('IntersectionObserver' in window) {
+		const observer = new IntersectionObserver(([entry]) => {
+			const current = state(active());
+			if (entry.isIntersecting && current.restored && !current.error) void load(active());
+		}, { rootMargin: '240px' });
+		observer.observe(button);
+	}
+	queueMicrotask(restore);
 }
 
 const tabs = document.getElementById('info-tabs');
 const list = document.getElementById('info-list');
-const box = document.querySelector<HTMLElement>('[data-more]');
-const button = box?.querySelector<HTMLButtonElement>('[data-more-button]');
-const note = box?.querySelector<HTMLElement>('[data-more-note]');
-
-if (tabs && list && box && button) {
-	const pageable = new Set((box.dataset.sources ?? '').split(',').filter(Boolean));
-	const state = new Map<string, State>();
-	/** 已经渲染出来的卡片 key：资讯可能同时挂在官网多个栏目下，NGA 的榜单也会重叠。 */
-	const shown = new Set(
-		[...list.querySelectorAll<HTMLElement>('[data-key]')]
-			.map((node) => node.dataset.key ?? '')
-			.filter(Boolean),
-	);
-
-	/** 当前标签页是哪一个：`aria-pressed` 是页面自己维护的选中态。 */
-	function activeSource(): string {
-		const pressed = tabs?.querySelector<HTMLElement>('[data-source][aria-pressed="true"]');
-		return pressed?.dataset.source ?? 'news';
-	}
-
-	function stateOf(source: string): State {
-		let current = state.get(source);
-		if (!current) {
-			current = { page: 1, done: false };
-			state.set(source, current);
-		}
-		return current;
-	}
-
-	function paint(): void {
-		const source = activeSource();
-		if (!pageable.has(source)) {
-			button!.hidden = true;
-			if (note) {
-				note.hidden = false;
-				note.textContent = '这一栏的上游没有分页，只能看到最近一批。';
-			}
-			return;
-		}
-		const current = stateOf(source);
-		button!.hidden = current.done;
-		button!.disabled = false;
-		button!.textContent = current.page === 1 ? '加载更多' : `加载更多（已到第 ${current.page} 页）`;
-		if (note) {
-			note.hidden = current.page === 1;
-			if (current.page > 1) note.textContent = '';
-		}
-	}
-
-	function fail(reason: string): void {
-		button!.disabled = false;
-		if (note) {
-			note.hidden = false;
-			note.textContent = reason;
-		}
-	}
-
-	button.addEventListener('click', async () => {
-		const source = activeSource();
-		const current = stateOf(source);
-		button.disabled = true;
-		if (note) note.hidden = true;
-		try {
-			let appended = 0;
-			const response = await fetch(
-				`/api/news/more?source=${encodeURIComponent(source)}&page=${current.page + 1}`,
-				{ headers: { Accept: 'application/json' } },
-			);
-			const payload = (await response.json()) as MorePayload;
-			if (!payload.ok) return fail(payload.reason ?? '这一页没取到，稍后再试。');
-
-			for (const item of payload.items ?? []) {
-				if (!item.key || shown.has(item.key)) continue;
-				shown.add(item.key);
-				// 外层这层 `data-source` 是标签页的显隐依据，不能少。
-				list.insertAdjacentHTML('beforeend', `<div data-source="${source}" data-key="${item.key}">${item.html}</div>`);
-				appended += 1;
-			}
-			current.page = payload.page ?? current.page + 1;
-			current.done = payload.hasMore !== true || (payload.items ?? []).length === 0;
-			// 标签页上那个数字是构建期算的，追加之后跟着涨，免得读者以为没变化。
-			if (appended > 0) bumpTabCount(source, appended);
-			paint();
-			if (current.done && note) {
-				note.hidden = false;
-				note.textContent = '这一栏已经到底了。';
-			}
-		} catch {
-			fail('取下一页时网络出错了，稍后再试。');
-		}
-	});
-
-	// 切栏时刷新按钮（页面自己的标签脚本维护 `aria-pressed`，这里跟在它后面读）。
-	tabs.addEventListener('click', () => queueMicrotask(paint));
-	paint();
-}
+const button = document.querySelector<HTMLButtonElement>('[data-more-button]');
+const note = document.querySelector<HTMLElement>('[data-more-note]');
+if (tabs && list && button && note) init(tabs, list, button, note);

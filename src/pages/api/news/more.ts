@@ -44,8 +44,8 @@ export const GET: APIRoute = async ({ url }) => {
 	if (!MORE_SOURCES.includes(source as MoreSource)) {
 		return respond({ ok: false, reason: `source 只能是 ${MORE_SOURCES.join(' / ')}` }, 400);
 	}
-	if (!Number.isSafeInteger(page) || page < 2 || page > MAX_MORE_PAGE) {
-		return respond({ ok: false, reason: `page 是 2 到 ${MAX_MORE_PAGE} 的整数（第 1 页已经在页面里了）` }, 400);
+	if (!Number.isSafeInteger(page) || page < (source === 'wmpvp' ? 1 : 2) || page > MAX_MORE_PAGE) {
+		return respond({ ok: false, reason: `页码超出允许范围（上限 ${MAX_MORE_PAGE}）` }, 400);
 	}
 
 	const nowSec = Math.floor(Date.now() / 1000);
@@ -53,10 +53,10 @@ export const GET: APIRoute = async ({ url }) => {
 		const result = await fetchMoreCards(source as MoreSource, page, nowSec);
 		// 一页都取不到时不必报错：页面照旧显示「没有更多了」，读者也能去上游。
 		return respond({ ok: true, ...result }, 200, 300);
-	} catch (error) {
+	} catch {
 		return respond(
-			{ ok: false, reason: `取下一页时出错：${error instanceof Error ? error.message : String(error)}` },
-			200,
+			{ ok: false, reason: '暂时无法加载，请重试。' },
+			502,
 		);
 	}
 };

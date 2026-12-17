@@ -105,9 +105,12 @@ const ok = (label: string): void => {
 	assert.equal(items[0].id, '304298');
 	assert.equal(items[0].date, '2026-10-03', '毫秒时间戳按东八区切成 YYYY-MM-DD');
 	// 运行时那张卡不能带配图：图床只认它自己的 Referer，热链必然是裂图。
-	assert.equal(listItemToNewsCard(items[0]).img, undefined, '运行时的完美世界卡片不带配图');
+	assert.equal(listItemToNewsCard(items[0]).img, undefined, '未知图床不得转发');
+	const card = listItemToNewsCard({ ...items[0], cover: 'https://cdn.wmpvp.com/appadmin/test.png' }, 2);
+	assert.equal(card.img, '/api/news/cover?page=2&id=304298');
+	assert.match(card.href!, /^https:\/\/news\.wmpvp\.com\//);
 	assert.equal(items[0].cover, 'https://cdn/x.jpg', '数据层仍然保留原始封面地址');
-	ok('完美世界列表：字段口径与「运行时不带配图」');
+	ok('完美世界列表、原文与缩略图来源');
 }
 
 {
@@ -303,8 +306,8 @@ const ok = (label: string): void => {
 	);
 
 	const script = readFileSync(new URL('../src/scripts/newsMore.ts', import.meta.url), 'utf8');
-	assert.match(script, /data-key="\$\{item\.key\}"/, '追加时要带上 key，供下一次去重');
-	assert.match(script, /data-source="\$\{source\}"/, '追加的外层要写 data-source，标签页才认');
+	assert.match(script, /row\.dataset\.key = item\.key/, '追加时要带上 key，供下一次去重');
+	assert.match(script, /row\.dataset\.source = source/, '追加的外层要写 data-source，标签页才认');
 
 	/*
 	 * 镜像页与列表必须同一个窗口：详情页是预渲染的，翻出窗口之外的卡片就是死链。
