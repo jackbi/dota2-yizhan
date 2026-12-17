@@ -40,7 +40,7 @@ async function dispatchRebuild(env: Env): Promise<void> {
 	const repo = env.GITHUB_REPO?.trim();
 	const token = env.GITHUB_DISPATCH_TOKEN?.trim();
 	if (!repo || !token) {
-		console.warn('[cron] 没配 GITHUB_REPO / GITHUB_DISPATCH_TOKEN，跳过。见 docs/deploy.md');
+		console.error('[cron] 没配 GITHUB_REPO / GITHUB_DISPATCH_TOKEN，跳过。见 docs/deploy.md');
 		return;
 	}
 
@@ -62,12 +62,12 @@ async function dispatchRebuild(env: Env): Promise<void> {
 			signal: AbortSignal.timeout(10_000),
 		});
 
-		if (response.status === 204) {
+		if (response.ok) {
 			console.log('[cron] 已触发一轮重建');
 			return;
 		}
 		// 失败原因写全：401/403 是 token 过期或权限不对，404 是仓库名或 workflow 名写错。
-		console.warn(`[cron] 触发失败：HTTP ${response.status} ${(await response.text()).slice(0, 300)}`);
+		console.error(`[cron] 触发失败：HTTP ${response.status}`);
 	} catch (error) {
 		console.warn(`[cron] 请求 GitHub 时出错：${error instanceof Error ? error.message : error}`);
 	}
@@ -99,6 +99,9 @@ export default {
 	 * 请求还没发完时回收实例。
 	 */
 	async scheduled(_controller: unknown, env: Env, ctx: ExecutionContext): Promise<void> {
+		if (Date.now() - Number(import.meta.env.SITE_BUILT_AT) > 3 * 3600_000) {
+			console.error('[cron] 超过 3 小时未部署，请检查 rebuild.yml 是否被停用或构建失败');
+		}
 		ctx.waitUntil(dispatchRebuild(env));
 	},
 };

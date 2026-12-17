@@ -364,6 +364,18 @@ const structuredJson = inlineJson({ '@context': 'https://schema.org', '@graph': 
 			</nav>
 		</header>
 
+		<p id="stale-site" role="status" class="bg-surface py-2 text-center text-sm text-gold" hidden>
+			站点更新延迟，赛程和直播状态可能已变化。
+		</p>
+		<script>
+			const notice = document.getElementById('stale-site');
+			const checkAge = () => {
+				if (notice) notice.hidden = Date.now() - Number(import.meta.env.SITE_BUILT_AT) < 3 * 3600_000;
+			};
+			checkAge();
+			document.addEventListener('visibilitychange', checkAge);
+			setInterval(checkAge, 600_000);
+		</script>
 		<main id="main">
 			<slot />
 		</main>

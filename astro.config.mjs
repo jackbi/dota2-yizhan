@@ -281,6 +281,7 @@ const imagesInDev = {
 // https://astro.build/config
 export default defineConfig({
 	vite: {
+		define: { 'import.meta.env.SITE_BUILT_AT': JSON.stringify(Date.now()) },
 		plugins: [tailwindcss()],
 		/*
 		 * `mpegts.js` 必须显式列进来。
