@@ -3,8 +3,14 @@ import { fetchTrends, type HeroMeta } from '../lib/stratzApi';
 import { fetchPatchUpdates } from '../lib/patchesApi';
 import { formatIso } from '../lib/format';
 import { inlineJson } from '../lib/inlineJson';
-interface Props { meta: HeroMeta }
-const { meta } = Astro.props;
+interface TrendHero {
+	id: number;
+	name: string;
+	img: string;
+	href: string;
+}
+interface Props { meta: HeroMeta; heroes?: TrendHero[] }
+const { meta, heroes = [] } = Astro.props;
 const groups = await fetchTrends(meta);
 const patches = await fetchPatchUpdates().catch(() => []);
 const versions = patches.filter(p => {
@@ -41,12 +47,20 @@ const versions = patches.filter(p => {
 		</table>
 	</div>
 	<p data-no-rows hidden class="py-6 text-muted">没有符合条件的英雄，请放宽筛选条件。</p>
-	<script type="application/json" set:html={inlineJson(groups.map(g => ({ ...g, updatedAt: formatIso(g.updatedAt) })))}></script>
+	<script type="application/json" data-trends-data set:html={inlineJson({
+		groups: groups.map(g => ({ ...g, updatedAt: formatIso(g.updatedAt) })),
+		heroes,
+	})}></script>
 </section>
 <script>
 	import { trends, type Metric, type TrendRow } from '../lib/heroTrend';
+	interface TrendHero { id: number; name: string; img: string; href: string }
 	const panel = document.getElementById('trends')!;
-	const groups: {rows: TrendRow[]; updatedAt: string}[] = JSON.parse(panel.querySelector('script')!.textContent!);
+	const payload: { groups: { rows: TrendRow[]; updatedAt: string }[]; heroes: TrendHero[] } =
+		JSON.parse(panel.querySelector('script[data-trends-data]')!.textContent!);
+	const { groups, heroes } = payload;
+	const heroById = new Map(heroes.map(hero => [hero.id, hero]));
+	let visibleIds = new Set(heroes.map(hero => hero.id));
 	const [rank, position, minimum] = panel.querySelectorAll('select');
 	const buttons = panel.querySelectorAll<HTMLButtonElement>('button[data-metric]');
 	const body = panel.querySelector('tbody')!;
@@ -55,10 +69,8 @@ const versions = patches.filter(p => {
 	function draw() {
 		const group = groups[rank.selectedIndex];
 		panel.querySelector('small')!.textContent = 'STRATZ · 采集于 ' + group.updatedAt;
-		const visible = new Map([...document.querySelectorAll<HTMLAnchorElement>('#hero-grid a[data-name]')]
-			.filter(a => a.style.display !== 'none').map(a => [Number(a.dataset.id), a]));
 		const rows = trends(group.rows, position.selectedIndex, Number(minimum.value))
-			.filter(r => visible.has(r.id) && r.count >= Number(minimum.value))
+			.filter(r => heroById.has(r.id) && visibleIds.has(r.id) && r.count >= Number(minimum.value))
 			.sort((a,b) => {
 				const x = a[sort], y = b[sort];
 				if (x == null || y == null) return Number(x == null) - Number(y == null);
@@ -72,19 +84,21 @@ const versions = patches.filter(p => {
 		body.replaceChildren();
 		panel.querySelector('[data-no-rows]')!.hidden = rows.length > 0;
 		for (const row of rows) {
-			const card = visible.get(row.id)!;
+			const hero = heroById.get(row.id)!;
 			const tr = body.insertRow();
 			tr.className = 'border-t border-line hover:bg-surface';
 			const cell = tr.insertCell();
 			cell.className = 'sticky left-0 bg-ink py-2 text-left';
 			const a = document.createElement('a');
-			a.href = card.href;
+			a.href = hero.href;
 			a.className = 'flex items-center gap-2 hover:text-dota-light';
-			const img = card.querySelector('img')!.cloneNode() as HTMLImageElement;
-			img.removeAttribute('style');
-			img.className = 'h-7 w-12 rounded-sm object-cover';
+			const img = document.createElement('img');
+			img.src = hero.img;
 			img.alt = '';
-			a.append(img, card.querySelector('h3')!.textContent!);
+			img.loading = 'lazy';
+			img.referrerPolicy = 'no-referrer';
+			img.className = 'h-7 w-12 rounded-sm object-cover';
+			a.append(img, hero.name);
 			cell.append(a);
 			for (const button of buttons) {
 				const k = button.dataset.metric as Metric;
@@ -103,7 +117,12 @@ const versions = patches.filter(p => {
 		draw();
 	});
 	panel.addEventListener('change', draw);
-	document.getElementById('hero-grid')!.addEventListener('filtered', () => { if (!panel.hidden) draw(); });
+	window.addEventListener('hero-filter-change', event => {
+		const ids = (event as CustomEvent<{ visibleIds?: unknown }>).detail?.visibleIds;
+		if (!Array.isArray(ids)) return;
+		visibleIds = new Set(ids.filter((id): id is number => Number.isSafeInteger(id) && heroById.has(id)));
+		if (!panel.hidden) draw();
+	});
 	const grid = document.getElementById('hero-catalog')!;
 	function switchView() {
 		panel.hidden = location.hash !== '#trends';

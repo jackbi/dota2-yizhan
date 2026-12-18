@@ -22,6 +22,7 @@ const metaUnavailable = meta === null && stratzConfigured();
  * 取不到（官方接口挂了）不算构建失败：网格位置换成一句"下一轮构建会重试"，不让页面看着像坏了。
  */
 const heroList = await fetchHeroListCached().catch(() => null);
+const trendHeroes = (heroList ?? []).map(h => ({ id: h.id, name: h.name, img: h.img, href: `/heroes/${h.id}/` }));
 ---
 
 <Layout
@@ -82,7 +83,7 @@ const heroList = await fetchHeroListCached().catch(() => null);
 			</label>
 		</div>
 
-		{meta && <HeroTrends meta={meta} />}
+		{meta && <HeroTrends meta={meta} heroes={trendHeroes} />}
 		<div id="hero-catalog">
 		<div class="mb-4 flex items-center justify-between">
 			<h2 id="hero-count" class="text-sm text-muted">{heroList ? `共 ${heroList.length} 位英雄` : '英雄数据暂缺'}</h2>
@@ -241,6 +242,7 @@ const heroList = await fetchHeroListCached().catch(() => null);
 
 		const apply = () => {
 			let shown = 0;
+			const visibleIds: number[] = [];
 			for (const card of cards) {
 				const visible =
 					(attr === 'all' || card.dataset.attribute === attr) &&
@@ -251,9 +253,13 @@ const heroList = await fetchHeroListCached().catch(() => null);
 				 * 两个工具类谁覆盖谁要看样式表里的顺序，内联样式则一定生效。
 				 */
 				card.style.display = visible ? '' : 'none';
-				if (visible) shown += 1;
+				if (visible) {
+					shown += 1;
+					const id = Number(card.dataset.id);
+					if (Number.isSafeInteger(id)) visibleIds.push(id);
+				}
 			}
-			grid.dispatchEvent(new Event('filtered'));
+			window.dispatchEvent(new CustomEvent('hero-filter-change', { detail: { visibleIds } }));
 			count.textContent = shown ? `共 ${shown} 位英雄` : '没有符合筛选条件的英雄';
 		};
 
