@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T16:28:00+08:00"
+updated_at: "2026-12-18T16:29:43+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "21c115eaf9d75bdbaf859d089f329ddf89ec7209"
-head_subject: "feat(events): 补充迷乱奇境强度梯队与完整图鉴"
+recorded_head: "7d9830fe6751d99154bf51dcb12857e561f5b798"
+head_subject: "docs(events): 记录迷乱奇境数据口径与归属"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: true
-dirty_code_files: ["NOTICE", "docs/events.md"]
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "d69e3681099be81424d10f2dc7ff827fb2003351cc61eaa8fb683714458b4751"
+worktree_dirty: false
+dirty_code_files: []
+dirty_handoff_files: []
+code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
 # Project Handoff
@@ -25,7 +25,7 @@ code_worktree_fingerprint: "d69e3681099be81424d10f2dc7ff827fb2003351cc61eaa8fb68
 
 ## Status
 
-2026-12-18，`develop`，功能提交 `21c115e`，位于 `9806a86`（v0.9.2 发布交接）之后。功能、生成数据、图鉴图标与自检已完成并提交；`docs/events.md`、`NOTICE` 和本交接的文档更新待随下一次本地提交落盘。尚未推送、部署、改版本号或创建新 Release。
+2026-12-18，`develop`，功能提交 `21c115e`，文档提交 `7d9830f`，位于 `9806a86`（v0.9.2 发布交接）之后。功能、生成数据、图鉴图标、自检、数据口径、归属声明与长期状态均已提交；本交接元数据只做一次 handoff-only 提交。尚未推送、部署、改版本号或创建新 Release。
 
 ## Completed
 
@@ -46,7 +46,7 @@ code_worktree_fingerprint: "d69e3681099be81424d10f2dc7ff827fb2003351cc61eaa8fb68
 - `src/components/events/MiliSouvenirCard.astro` 与 `src/components/events/MiliUpgradeRows.astro` 统一渲染四档强化。默认热门纪念品卡最多展示前 6 行强化，完整条目展示全部行。
 - `src/scripts/miliSouvenirBrowser.ts` 提供英雄 tab 点击与左右方向键、roving `tabIndex`、面板 `aria-labelledby`，以及完整 186 件纪念品图鉴的名称搜索和详情展开。
 - 25 张古董图标位于 `public/events/mili/antiques/`（约 100 KB），186 张纪念品图标位于 `public/events/mili/souvenirs/`（约 760 KB），均为本地 WebP。纪念品字典只内嵌一次，避免 31 位英雄重复携带完整强化 JSON。
-- `docs/events.md` 与 `NOTICE` 已写入人工梯队、图鉴数据、图片托管和第三方归属口径，等待本轮文档提交。图鉴资料与图标不声明适用 MIT 或 Apache-2.0；Onyu 聚合统计仍保留 MIT 声明。
+- `docs/events.md` 与 `NOTICE` 已随 `7d9830f` 写入人工梯队、图鉴数据、图片托管和第三方归属口径。图鉴资料与图标不声明适用 MIT 或 Apache-2.0；Onyu 聚合统计仍保留 MIT 声明。
 
 ### 3. 生命周期与长期约束
 
@@ -65,18 +65,17 @@ code_worktree_fingerprint: "d69e3681099be81424d10f2dc7ff827fb2003351cc61eaa8fb68
 
 - 人工梯队会随着热修、纪念品改动和高难实践变化。当前判断日期为 2026-12-18，没有自动调权逻辑，需要在后续版本节点人工复核。
 - `https://miluantujian.com/` 是玩家非官方资料，上游可能修订名称、强化数值或图标。本地快照与图片已固定，更新快照前不得删除 `NOTICE` 中的来源与权利说明。
-- 当前工作区只剩 `NOTICE`、`docs/events.md` 与交接文档的本地提交，功能代码已经是 `21c115e`。
 - 直接执行 /usr/local/bin/pnpm check 时，pnpm 11.25 的依赖状态检查会尝试访问内部 npm registry 并因网络隔离失败。使用 --config.verify-deps-before-run=false 后同一检查链全部通过；本轮未改依赖。
 - 离线全量构建仍报告既有赛事数据告警。本次日志为 Liquipedia 主表旧快照 2026-10-28，已匹配 172 / 218 个系列（78.9%），374 个小局，另有 542 场 OpenDota 单局；未识别队伍 27、未定位小局 17、赛制或比分冲突 2。它们与本轮迷乱奇境改动无关，继续按原数据监控跟进。
 
 ## Pending
 
-- 提交 `docs/events.md`、`NOTICE`、`CURRENT.md` 与 `STATE.md` 的文档更新。
+- 无未完成的本地代码、测试或文档工作。
 - 推送、发布和更新版本号需要后续明确授权，本轮未执行。
 
 ## Next Steps
 
-1. 完成并检查本轮文档提交，确认 `git status` 干净且本地 `develop` 领先已记录的 v0.9.2 发布线。
+1. 确认 `git status` 干净，本地 `develop` 已领先 v0.9.2 发布线；等待推送或发布授权。
 2. 获得推送和发布授权后，再决定是否把本活动改版纳入下一版本；发布前重新测一次目标环境，不使用旧 v0.9.2 标签覆盖。
 3. 后续遇到 12 月热修、新英雄加入活动或活动结束日期公布时，先更新两份 fixture 与人工梯队，再重新生成并运行 `scripts/miliGuide.check.ts`。
 
