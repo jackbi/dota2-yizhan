@@ -42,10 +42,11 @@ const { match, eventExists, related, h2h } = Astro.props;
  * 只对应其中一局，只展示一局会让人把某一局的阵容当成整场的阵容。
  */
 const missing = new Map<string, import('../../lib/matchDraft').MatchDraftMiss>();
-const series = (await loadMatchDrafts([match], missing)).get(match.id) ?? null;
+const series = (await loadMatchDrafts([match], missing, { report: false })).get(match.id) ?? null;
 const now = Math.floor(Date.now() / 1000);
 const st = MATCH_STATUS_META[match.status];
 
+const singleGame = /^od-(?:live-)?\d+$/.test(match.id);
 const hasScore =
 	(match.status === 'live' || match.status === 'completed') &&
 	typeof match.home.score === 'number' &&
@@ -115,7 +116,7 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 					{st.dot && <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-current"></span>}
 					{st.label}
 				</span>
-				{match.bo ? <span class="rounded border border-line px-1.5 py-0.5 text-xs text-faint">BO{match.bo}</span> : null}
+				{match.bo ? <span class="rounded border border-line px-1.5 py-0.5 text-xs text-faint">BO{match.bo}</span> : singleGame ? <span class="rounded border border-line px-1.5 py-0.5 text-xs text-faint">单局</span> : null}
 			</div>
 			<h1 class="mt-3 font-display text-3xl leading-tight sm:text-4xl">
 				{match.home.name} <span class="text-faint">vs</span> {match.away.name}
@@ -166,6 +167,7 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 					match.status === 'live' ? 'text-[#4ade80]' : 'text-cream',
 				]}
 			>
+				{singleGame && match.status === 'live' && hasScore ? <span class="block text-[10px] font-sans font-normal text-faint">击杀</span> : null}
 				{hasScore ? `${match.home.score} : ${match.away.score}` : 'VS'}
 			</div>
 
@@ -204,7 +206,7 @@ const backLabel = eventExists ? '返回赛事' : '返回赛事列表';
 				</div>
 				<div class="rounded-xl border border-line bg-surface px-4 py-3">
 					<dt class="text-xs text-faint">赛制</dt>
-					<dd class="mt-1 text-sm text-cream">{match.bo ? `BO${match.bo}` : '暂未公布'}</dd>
+					<dd class="mt-1 text-sm text-cream">{singleGame ? '单局（Valve 比赛）' : match.bo ? `BO${match.bo}` : '暂未公布'}</dd>
 				</div>
 				<div class="rounded-xl border border-line bg-surface px-4 py-3">
 					<dt class="text-xs text-faint">数据来源</dt>

@@ -3,11 +3,15 @@ import {
 	SERIES_WINDOW_SECONDS,
 	directGameId,
 	draftQuality,
+	draftFieldsComplete,
 	byStartTime,
 	coversBothTeams,
 	isCompleteSeries,
 	mergeSeriesDrafts,
 	seriesConflicts,
+	incompleteDetailTtlSeconds,
+	RECENT_INCOMPLETE_TTL_SECONDS,
+	INCOMPLETE_RETRY_TTL_SECONDS,
 	seriesNearAnchor,
 	toGames,
 	winnerSide,
@@ -16,6 +20,8 @@ import {
 } from '../src/lib/matchSeries.ts';
 import type { HeroInfo } from '../src/lib/opendota.ts';
 import { teamNameKeys, teamNamesOverlap } from '../src/lib/teamNames.ts';
+import { mergeCalendar, sameTeams } from '../src/lib/calendarMerge.ts';
+import type { EsportsMatch } from '../src/data/types.ts';
 
 /**
  * 对阵页"按小局"拆分逻辑的自检。
@@ -170,6 +176,14 @@ const completeGame = {
 assert.equal(isCompleteSeries({ games: [completeGame], total: 1 }), true, '10 选手、10 选、14 禁且有胜负即可跳过重查');
 assert.equal(isCompleteSeries({ games: [completeGame], total: 3 }), false, '已知三局只拿到一局不能当作完整缓存');
 assert.equal(isCompleteSeries({ games: [{ ...completeGame, winner: null }], total: 1 }), false, '胜负未解析时仍应稍后重试');
+assert.equal(isCompleteSeries({ games: [{ ...completeGame, duration: 0 }], total: 1 }), false, '缺时长时仍应稍后重试');
+assert.equal(isCompleteSeries({ games: [{ ...completeGame, ordinal: 2 }], total: 1 }), false, '序号越界的缓存不能复用');
+assert.equal(draftFieldsComplete(homeIsDire), false, '两名选手、两个挑选的原始明细不算完整');
+assert.equal(draftFieldsComplete({ duration: 1800, radiantWin: false, picksBans: completeGame.picks.map(() => ({ heroId: 0, isPick: true, isRadiant: true })), players: [] }), false, '英雄 id 为 0 的占位项不算有效样本');
+assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 600), RECENT_INCOMPLETE_TTL_SECONDS, '刚完赛的不完整明细 30 分钟后重查');
+assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 23 * 3600), RECENT_INCOMPLETE_TTL_SECONDS, '24 小时内的完赛仍按短间隔补 BP');
+assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 25 * 3600), INCOMPLETE_RETRY_TTL_SECONDS, '超过 24 小时仍缺失时改用 2 小时重试');
+assert.equal(incompleteDetailTtlSeconds(0, 0, 1_800_000_000), INCOMPLETE_RETRY_TTL_SECONDS, '缺开赛时间的老缓存不能误判为刚完赛');
 
 const savedSeries = {
 	games: [
@@ -188,6 +202,10 @@ const freshSeries = {
 const mergedSeries = mergeSeriesDrafts(savedSeries, freshSeries);
 assert.deepEqual(mergedSeries.games.map((game) => [game.matchId, game.ordinal]), [[900, 1], [901, 2], [902, 3]], '补齐中间一局后仍按系列权威位次排列');
 assert.equal(mergedSeries.games[0]?.duration, 1800, '同一局优先采用这次抓到的更完整明细');
+const ghostSaved = { games: [900, 901, 902, 903].map((id, index) => ({ ...completeGame, matchId: id, ordinal: index + 1 })), total: 4 };
+const threeFresh = { games: [900, 901, 902].map((id, index) => ({ ...completeGame, matchId: id, ordinal: index + 1 })), total: 3 };
+assert.deepEqual(mergeSeriesDrafts(ghostSaved, threeFresh).games.map(game => game.matchId), [900, 901, 902], '旧的越界完整缓存不能复活成第四局');
+assert.equal(mergeSeriesDrafts(ghostSaved, threeFresh).total, 3, '合并后总局数服从本轮已核验的系列');
 assert.deepEqual(
 	mergeSeriesDrafts({ games: [savedSeries.games[1]!], total: 3 }, { games: [{ ...completeGame, matchId: 900, ordinal: 1 }], total: 3 })
 		.games.map((game) => [game.matchId, game.ordinal]),
@@ -210,6 +228,10 @@ assert.equal(
 	false,
 	'只同步到两局且比分尚未超出属于部分同步，不应误判为冲突',
 );
+assert.equal(seriesConflicts({ status: 'completed', homeScore: null, awayScore: null }, 2, 2, 0), false, '缺比分时不能按 0:0 把正常小局判成冲突');
+assert.equal(seriesConflicts({ status: 'completed', homeScore: 0, awayScore: 0 }, 1, 1, 0), false, '0:0 是未填比分，不据此判冲突');
+assert.equal(seriesConflicts({ status: 'completed', homeScore: 1, awayScore: 2 }, 4, 1, 1), true, '明确比分是 1:2 时，超过三局仍判冲突');
+assert.equal(seriesConflicts({ bo: 3, status: 'completed', homeScore: null, awayScore: null }, 4, 1, 1), true, '即使缺比分，BO3 也不能挂四局');
 
 const sameTeamName = (left: { name: string; wiki?: string }, right: string): boolean =>
 	teamNamesOverlap(teamNameKeys(left), teamNameKeys({ name: right }));
@@ -224,5 +246,29 @@ assert.equal(sameTeamName({ name: 'LEGION (academy)' }, 'LEGION'), false, '青�
 assert.equal(sameTeamName({ name: 'GamerLegion' }, 'LEGION'), false, '包含关系不能误认成同队');
 assert.equal(sameTeamName({ name: 'Team Spirit' }, 'Spirit'), false, '不擅自去掉开头的 Team');
 assert.equal(sameTeamName({ name: 'SOLID' }, 'Amaru Flame'), false, '不同队名不能靠时间接近硬配');
+
+
+const baseMatch = (id: string, overrides: Partial<EsportsMatch> = {}): EsportsMatch => ({
+	id, eventId: 'event-1', eventName: '测试赛', startTime: 1_800_000_000, status: 'completed', bo: 3,
+	home: { id: 'team-a', name: 'Team Alpha', score: 2 }, away: { id: 'team-b', name: 'Team Beta', score: 0 }, source: 'liquipedia', ...overrides,
+});
+const staleSeries = baseMatch('lp-1', { status: 'upcoming', home: { id: 'team-a', name: 'Team Alpha', score: 0 }, away: { id: 'team-b', name: 'Team Beta', score: 0 } });
+const finalSeries = baseMatch('lp-1', { gameIds: [801] });
+const deduped = mergeCalendar([staleSeries, finalSeries], [], staleSeries.startTime + 7200);
+assert.equal(deduped.length, 1, '同一系列的不同状态快照只保留一条');
+assert.equal(deduped[0]?.status, 'completed', '重复记录保留更接近赛果的一份');
+assert.equal(deduped[0]?.home.score, 2, '最终比分不能被旧快照覆盖');
+const onlineGame = baseMatch('od-801', { source: 'opendota', bo: undefined, eventId: 'od-league-1', home: { id: 'od-team-1', name: 'Team Alpha', score: 1 }, away: { id: 'od-team-2', name: 'Team Beta', score: 0 }, winner: 'home', startTime: finalSeries.startTime + 3600 });
+const attached = mergeCalendar([finalSeries], [onlineGame], finalSeries.startTime + 7200);
+assert.equal(attached.length, 1, '同一批队伍的唯一小局应挂回系列而不是另起一条');
+assert.deepEqual(attached[0]?.gameIds, [801], '小局 id 应进入系列的已核验集合');
+assert.equal(attached[0]?.home.score, 2, '小局比分不能覆盖系列比分');
+assert.equal(sameTeams(finalSeries, onlineGame), true, '队名一致且主客可逆时能确认同一对阵');
+const verified = new Map([['lp-1', [802, 803]]]);
+const verifiedDeduped = mergeCalendar([{ ...finalSeries, gameIds: [801] }], [{ ...onlineGame, id: 'od-803' }], finalSeries.startTime + 7200, verified);
+assert.equal(verifiedDeduped.length, 1, '历史缓存已核验过的小局不能在赛果列表重复出现');
+assert.deepEqual(verifiedDeduped[0]?.gameIds, [801, 802, 803], '核验过的小局 id 仍归在同一系列下');
+const ambiguous = mergeCalendar([{ ...finalSeries, id: 'lp-a', gameIds: [] }, { ...finalSeries, id: 'lp-b', eventId: 'event-2', gameIds: [] }], [{ ...onlineGame, id: 'od-801' }], finalSeries.startTime + 7200);
+assert.equal(ambiguous.length, 3, '无法确定属于哪个系列的小局保留为独立结果，不能猜一个挂上去');
 
 console.log('matchSeries 全部断言通过');

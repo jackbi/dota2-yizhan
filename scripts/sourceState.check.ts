@@ -64,6 +64,14 @@ const ok = (label: string): void => {
 		'热门直播间不能拿 fetchNote() 判状态：那是整个进程的抓取次数，别的源抓过它也会非空',
 	);
 	ok('热门直播间：不拿进程级的抓取次数当状态');
+
+	// 3. 构建报告必须把过期来源和需关注的异常单独呈现，不能只混在普通日志里。
+	const config = readFileSync(new URL('astro.config.mjs', ROOT), 'utf8');
+	assert.match(config, /stale:\s*'使用过期缓存'/, '过期缓存要有独立的状态标签');
+	assert.match(config, /if \(record\.warning\) logger\.warn/, '健康记录带 warning 时要输出构建警告');
+	assert.match(config, /GITHUB_ACTIONS === 'true'[\s\S]*?::warning title=/, 'GitHub Actions 中要以非阻断告警呈现异常');
+	assert.ok(!/skip:\s*\[[^\]]*'match-series'/.test(config), '系列缓存必须纳入 180 天回收，不能再永久豁免');
+	ok('监控：过期、异常与缓存回收都有独立接线');
 }
 
 console.log(`sourceState 全部断言通过（${cases} 组）`);

@@ -1,27 +1,29 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import MatchRow from '../../components/MatchRow.astro';
+import DataFreshness from '../../components/DataFreshness.astro';
 import type { DataSourceStatus, EsportsEvent, EsportsMatch } from '../../data/types';
-import { dayKey, formatDayWithWeekday, formatIso, formatRange } from '../../lib/format';
+import { dayKey, formatDayWithWeekday, formatRange } from '../../lib/format';
 import { EVENT_STATUS_META } from '../../lib/statusMeta';
 import { getTournaments } from '../../lib/tournamentsApi';
 
 interface Props {
 	event: EsportsEvent;
-	updatedAt: string;
 	sources: DataSourceStatus[];
-	degraded: boolean;
+	calendarAt?: string;
+	resultsAt?: string;
+	calendarState?: import('../../data/types').TournamentsBundle['calendarState'];
 }
 
 export async function getStaticPaths() {
 	const bundle = await getTournaments();
 	return bundle.events.map((event) => ({
 		params: { id: event.id },
-		props: { event, updatedAt: bundle.updatedAt, sources: bundle.sources, degraded: bundle.degraded },
+		props: { event, sources: bundle.sources, calendarAt: bundle.calendarAt, resultsAt: bundle.resultsAt, calendarState: bundle.calendarState },
 	}));
 }
 
-const { event, updatedAt, sources, degraded } = Astro.props;
+const { event, sources, calendarAt, resultsAt, calendarState } = Astro.props;
 // 时间格式化工具统一使用 Unix 秒，Date.now() 是毫秒。
 const now = Math.floor(Date.now() / 1000);
 
@@ -151,7 +153,7 @@ const SCORE_STATUS =
 		}
 
 		<p class="mt-12 border-t border-line pt-6 text-xs text-faint">
-			数据更新于 {formatIso(updatedAt)} · 来源：{sources.map((s) => s.label).join(' / ')}
+			<DataFreshness calendarAt={calendarAt} resultsAt={resultsAt} calendarState={calendarState} /> · 来源：{sources.map((s) => s.label).join(' / ')}
 			{event.sourceUrl ? (
 				<>
 					{' · '}
@@ -160,7 +162,6 @@ const SCORE_STATUS =
 					</a>
 				</>
 			) : null}
-			{degraded ? ' （实时数据源暂不可用，展示的是降级结果）' : ''}
 		</p>
 	</section>
 </Layout>

@@ -258,6 +258,9 @@ export interface DataSourceStatus {
 
 /** 赛事页一次构建拿到的全部数据。 */
 export interface TournamentsBundle {
+	calendarAt?: string;
+	resultsAt?: string;
+	calendarState?: 'fresh' | 'cache' | 'stale' | 'empty';
 	events: EsportsEvent[];
 	/** 正在进行的比赛（含 OpenDota 实时接口）。 */
 	live: EsportsMatch[];

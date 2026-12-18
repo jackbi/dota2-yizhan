@@ -36,7 +36,7 @@ if (existsSync(ENV_FILE)) {
  */
 const CACHE_BASE = new URL('.cache/', import.meta.url);
 const HEALTH_DIR = new URL('health/', CACHE_BASE);
-const STATE_LABEL = { fresh: '联网抓取', cache: '使用缓存', empty: '没有数据' };
+const STATE_LABEL = { fresh: '联网抓取', cache: '使用缓存', stale: '使用过期缓存', empty: '没有数据' };
 /** 线上域名。`site`、sitemap 过滤、canonical 都靠它，只写一处。 */
 const SITE_ORIGIN = 'https://dota2.hiwenbin.com';
 
@@ -203,7 +203,7 @@ const dataSourceReport = {
 		 * 图片频道有自己的 30 天规则、`health/` 每轮清空，都在 skip 里让开。
 		 */
 		const pruned = await pruneCacheDirs(fileURLToPath(CACHE_BASE), {
-			skip: [...IMAGE_CHANNELS.map((channel) => channel.dir), 'health', 'match-series'],
+			skip: [...IMAGE_CHANNELS.map((channel) => channel.dir), 'health'],
 		});
 		if (pruned.removed > 0 || pruned.tmpRemoved > 0) {
 			logger.info(
@@ -221,7 +221,7 @@ const dataSourceReport = {
 			} catch {
 				return;
 			}
-			/** @type {{ label: string; state: 'fresh' | 'cache' | 'empty'; detail: string }[]} */
+			/** @type {{ label: string; state: 'fresh' | 'cache' | 'stale' | 'empty'; detail: string; warning?: string; metrics?: Record<string, string | number | boolean | null> }[]} */
 			const records = [];
 			for (const name of names) {
 				try {
@@ -233,12 +233,18 @@ const dataSourceReport = {
 			if (records.length === 0) return;
 
 			// 需要关注的排在前面。
-			const order = { empty: 0, cache: 1, fresh: 2 };
+			const order = { empty: 0, stale: 1, cache: 2, fresh: 3 };
 			records.sort((a, b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || a.label.localeCompare(b.label, 'zh'));
 
 			logger.info(`数据源（${records.length}）：`);
 			for (const record of records) {
 				logger.info(`  ${record.label} — ${STATE_LABEL[record.state] ?? record.state}：${record.detail}`);
+				if (record.warning) logger.warn(`  ${record.label} 需关注：${record.warning}`);
+				// GitHub Actions 用工作流命令显示非阻断警告；其它环境只保留上面的日志。
+				if (process.env.GITHUB_ACTIONS === 'true' && (record.warning || record.state === 'stale' || record.state === 'empty')) {
+					const message = String(record.warning ?? record.detail).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+					console.warn(`::warning title=${record.label}::${message}`);
+				}
 			}
 		},
 	},

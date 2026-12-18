@@ -1,5 +1,5 @@
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { writeCacheFile } from './buildCache.ts';
 
 /**
  * 数据源健康记录。
@@ -13,7 +13,9 @@ import path from 'node:path';
  * 是因为渲染可能发生在别的进程/线程里，文件是唯一稳妥的交接方式。
  */
 
-export type SourceState = 'fresh' | 'cache' | 'empty';
+export type SourceState = 'fresh' | 'cache' | 'stale' | 'empty';
+
+export type HealthMetric = string | number | boolean | null;
 
 export interface SourceHealth {
 	id: string;
@@ -22,6 +24,10 @@ export interface SourceHealth {
 	/** 一句话说明本轮的实际情况，例如 "23 篇，联网抓取 18 次"。 */
 	detail: string;
 	at: string;
+	/** 需要人工关注但不能中断构建的异常；构建汇总会作为警告输出。 */
+	warning?: string;
+	/** 稳定的数量指标，供构建日志和缓存里的健康文件直接核对。 */
+	metrics?: Record<string, HealthMetric>;
 }
 
 const DIR = path.join(process.cwd(), '.cache', 'health');
@@ -29,6 +35,7 @@ const DIR = path.join(process.cwd(), '.cache', 'health');
 const STATE_LABEL: Record<SourceState, string> = {
 	fresh: '联网抓取',
 	cache: '使用缓存',
+	stale: '使用过期缓存',
 	empty: '没有数据',
 };
 
@@ -54,11 +61,18 @@ export function sourceState(primaryFetched: boolean, itemCount: number): SourceS
 }
 
 /** 记录一个数据源本轮的结果。写失败不影响构建。 */
-export async function reportSource(id: string, label: string, state: SourceState, detail: string): Promise<void> {
+export async function reportSource(
+	id: string,
+	label: string,
+	state: SourceState,
+	detail: string,
+	extra: { warning?: string; metrics?: Record<string, HealthMetric> } = {},
+): Promise<void> {
 	try {
 		const record: SourceHealth = { id, label, state, detail, at: new Date().toISOString() };
-		await fs.mkdir(DIR, { recursive: true });
-		await fs.writeFile(path.join(DIR, `${id}.json`), JSON.stringify(record), 'utf8');
+		if (extra.warning) record.warning = extra.warning;
+		if (extra.metrics) record.metrics = extra.metrics;
+		await writeCacheFile(path.join(DIR, `${id}.json`), JSON.stringify(record));
 	} catch {
 		// 健康记录只是辅助信息，写不进去就算了。
 	}

@@ -6,7 +6,7 @@ import type { HeroMatchups } from './draftMatchup';
 import { dayInWeek, daysCoverWeek, previousStatWeek, weekAnchorSeconds, type StatWeek } from './metaWindow';
 import { createPace } from './pace';
 import { resolveStratzEndpoint } from './stratzEndpoint';
-import { byStartTime } from './matchSeries.ts';
+import { byStartTime, draftFieldsComplete, incompleteDetailTtlSeconds } from './matchSeries.ts';
 
 /**
  * STRATZ 数据层（api.stratz.com/graphql）。
@@ -19,8 +19,9 @@ import { byStartTime } from './matchSeries.ts';
  * 失败时不会联网，但有缓存就复用上次结果；完全拿不到数据时返回 null，调用方回落到
  * OpenDota 或直接不展示。
  *
- * 限速：响应头给出 8/秒、150/分、1500/时、15000/天。这里串行到约 6/秒，
- * 并把重试余量留给网络抖动（实测偶发 TLS ECONNRESET）。
+ * 限速：响应头给出 8/秒、150/分、1500/时、15000/天。单看 160ms 只约束了每秒，
+ * 持续补数会超过 150/分；这里按每分钟均匀到 2.5/秒（400ms 起一次请求），
+ * 调用方可以并发等待响应，但请求起跑仍由这把锁依次放行。
  *
  * 请求头：接口前面挂着 Cloudflare，只对 `User-Agent: STRATZ_API`（官方文档指定的值）
  * 放行。实测浏览器 UA 与不带 UA 一律返回 "Just a moment..." 挑战页（HTTP 403），
@@ -77,7 +78,7 @@ export const HERO_META_WINDOW_LABEL = '上一个完整统计周';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const MIN_INTERVAL_MS = 160;
+const MIN_INTERVAL_MS = 400;
 /** 串行化限速，避免并发调用同时穿过限速窗口。 */
 const pace = createPace(MIN_INTERVAL_MS);
 
@@ -287,20 +288,18 @@ function toMatch(raw: RawMatch): StratzMatch | null {
 }
 
 /**
- * 没有 BP 的明细只当 6 小时新鲜，而不是 30 天。
+ * 没有 BP 的明细按完赛时间分级缓存，而不是 30 天。
  *
  * 实测两件事：一是比赛刚打完就抓，STRATZ 常常先给回十个选手、pickBans 还是空的；
  * 二是这种空缺会在之后某次抓取里补上（本地缓存里一局 9 月 20 日抓的仍是空 BP，
- * 9 月 24 日再问同一局已经有 14 个禁用）。所以"缺 BP"不能当成结论缓存一个月——
- * 那样整局都会缺禁用英雄，而且等真的补上了也刷不出来。给 6 小时再看一眼。
- *
- * 代价是确实没有 BP 的对局（非 CM 模式、老比赛）每 6 小时会被重问一次；
- * 构建一轮只访问赛事页上那几十场，可以接受。
+ * 9 月 24 日再问同一局已经有 14 个禁用）。所以"缺 BP"不能当成结论缓存一个月。
+ * 刚完赛 24 小时内每 30 分钟重查，其余每 2 小时重试；确实没有 BP 的老比赛不会每轮都问。
  */
-const MATCH_INCOMPLETE_TTL_SECONDS = 6 * 3600;
-
 function matchTtlSeconds(detail: StratzMatch): number {
-	return detail.pickBans.filter(p => p.isPick).length === 10 && detail.players.length === 10 && detail.durationSeconds > 0 ? MATCH_TTL_SECONDS : MATCH_INCOMPLETE_TTL_SECONDS;
+	return draftFieldsComplete({ duration: detail.durationSeconds, radiantWin: detail.radiantWin,
+		players: detail.players, picksBans: detail.pickBans })
+		? MATCH_TTL_SECONDS
+		: incompleteDetailTtlSeconds(detail.startTime, detail.durationSeconds, Math.floor(Date.now() / 1000));
 }
 
 /** 取一场比赛的 BP 与选手数据；取不到返回 null，由调用方回落到 OpenDota。 */

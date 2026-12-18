@@ -74,10 +74,6 @@ async function readCache(): Promise<CacheEntry | null> {
 	return hit?.value ?? null;
 }
 
-function writeCache(value: EsportsMatch[]): Promise<void> {
-	return writeCacheFile(CACHE_FILE, JSON.stringify({ v: CACHE_VERSION, at: Date.now(), value }));
-}
-
 /** 解析一个页面。`page` 只由站内自己拼出来的路径传入（赛事页补全见下），不是用户输入。 */
 async function fetchPage(page: string = PAGE): Promise<string | null> {
 	const url = `${API}?action=parse&format=json&page=${encodeURIComponent(page)}`;
@@ -96,25 +92,31 @@ async function fetchPage(page: string = PAGE): Promise<string | null> {
 	}
 }
 
-let matchesPromise: Promise<EsportsMatch[]> | null = null;
+interface ScheduleSnapshot { matches: EsportsMatch[]; at: number | null; state: 'fresh' | 'cache' | 'stale' | 'empty' }
+let matchesPromise: Promise<ScheduleSnapshot> | null = null;
 
 /**
  * 赛程与赛果。一次构建最多发一个请求（命中缓存则不发），失败时退回过期缓存；
  * 拿不到就返回空数组，由 `tournamentsApi` 继续往下降级。
  */
-export function fetchLiquipediaMatches(): Promise<EsportsMatch[]> {
+export function fetchLiquipediaMatches(): Promise<ScheduleSnapshot> {
 	matchesPromise ??= (async () => {
 		const cached = await readCache();
-		if (cached && Date.now() - cached.at < TTL_SECONDS * 1000) return cached.value;
-		if (OFFLINE) return cached?.value ?? [];
+		const usable = !!cached && cached.value.length > 0;
+		const fallback: ScheduleSnapshot = usable
+			? { matches: cached!.value, at: cached!.at, state: 'stale' }
+			: { matches: [], at: null, state: 'empty' };
+		if (usable && Date.now() - cached!.at < TTL_SECONDS * 1000 && cached!.value.every(m => m.gameIds)) return { ...fallback, state: 'cache' };
+		if (OFFLINE) return fallback;
 
 		const html = await fetchPage();
-		if (!html) return cached?.value ?? [];
+		if (!html) return fallback;
 
 		const matches = parseMatches(html, Math.floor(Date.now() / 1000));
-		if (matches.length === 0) return cached?.value ?? [];
-		await writeCache(matches);
-		return matches;
+		if (matches.length === 0) return fallback;
+		const at = Date.now();
+		await writeCacheFile(CACHE_FILE, JSON.stringify({ v: CACHE_VERSION, at, value: matches }));
+		return { matches, at, state: 'fresh' as const };
 	})();
 	return matchesPromise;
 }
@@ -191,7 +193,7 @@ async function loadEventMatches(pagePaths: string[]): Promise<EsportsMatch[]> {
 			out.push(...cached.matches);
 		};
 
-		if (cached && Date.now() - cached.at < EVENT_TTL_SECONDS * 1000) {
+		if (cached && cached.matches.every(m => m.gameIds) && Date.now() - cached.at < EVENT_TTL_SECONDS * 1000) {
 			carry();
 			continue;
 		}

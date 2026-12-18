@@ -96,7 +96,7 @@ async function buildIndex(): Promise<TournamentIndex> {
 		home.matches.push(match);
 		if (away.id !== home.id) away.matches.push(match);
 
-		if (match.status === 'completed' && match.winner && home.id !== away.id) {
+		if (match.source === 'liquipedia' && match.status === 'completed' && match.winner && home.id !== away.id) {
 			if (match.winner === 'home') {
 				home.wins += 1;
 				away.losses += 1;

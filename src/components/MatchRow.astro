@@ -13,6 +13,7 @@ interface Props {
 const { match, now, showEvent = false } = Astro.props;
 
 const st = MATCH_STATUS_META[match.status];
+const singleGame = /^od-(?:live-)?\d+$/.test(match.id);
 
 const sides = [
 	{ team: match.home, side: 'home' as const },
@@ -50,7 +51,7 @@ function initial(name: string): string {
 		) : (
 			<span class="text-faint">时间待定</span>
 		)}
-		{match.bo ? <span class="rounded border border-line px-1.5 py-0.5 text-faint">BO{match.bo}</span> : null}
+		{match.bo ? <span class="rounded border border-line px-1.5 py-0.5 text-faint">BO{match.bo}</span> : singleGame ? <span class="rounded border border-line px-1.5 py-0.5 text-faint">单局</span> : null}
 		{showEvent ? <span class="truncate text-faint">{match.eventName}</span> : null}
 	</div>
 
@@ -68,6 +69,7 @@ function initial(name: string): string {
 		</div>
 
 		<div class:list={['min-w-[4.5rem] text-center font-display text-lg tabular-nums', match.status === 'live' ? 'text-[#4ade80]' : 'text-cream']}>
+			{singleGame && match.status === 'live' && hasScore ? <span class="block text-[10px] font-normal text-faint">击杀</span> : null}
 			{hasScore ? `${match.home.score} : ${match.away.score}` : 'VS'}
 		</div>
 

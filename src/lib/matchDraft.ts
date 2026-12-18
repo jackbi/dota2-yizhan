@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readRawJson, writeCacheFile } from './buildCache';
 import type { EsportsMatch, TeamRef } from '../data/types';
 import { reportSource } from './dataHealth';
@@ -17,6 +18,7 @@ import {
 	byStartTime,
 	directGameId,
 	draftQuality,
+	draftFieldsComplete,
 	coversBothTeams,
 	isCompleteSeries,
 	mergeSeriesDrafts,
@@ -108,12 +110,12 @@ async function findCandidates(home: OdTeam, away: OdTeam, startTime: number): Pr
 async function fetchAnyDetail(matchId: number): Promise<NormalizedDraft | null> {
 	const stratz = await fetchStratzMatch(matchId);
 	const first = stratz?.matchId === matchId ? fromStratz(stratz) : null;
-	if (first && draftQuality(first) >= 21) return first;
+	if (first && draftFieldsComplete(first)) return first;
 	const raw = await fetchOpenDotaMatch(matchId);
 	const second = raw?.matchId === matchId ? fromOpenDota(raw) : null;
-	return [first, second].filter((d): d is NormalizedDraft => !!d && draftQuality(d) >= 1 &&
-		(d.players.some(p => p.heroId > 0) || d.picksBans.some(p => p.isPick && p.heroId > 0)))
-		.sort((a, b) => draftQuality(b) - draftQuality(a))[0] ?? null;
+	const candidates = [first, second].filter((d): d is NormalizedDraft => !!d &&
+		(d.players.some(p => p.heroId > 0) || d.picksBans.some(p => p.isPick && p.heroId > 0)));
+	return candidates.find(draftFieldsComplete) ?? candidates.sort((a, b) => draftQuality(b) - draftQuality(a))[0] ?? null;
 }
 
 export type MatchDraftMiss = 'team' | 'schedule' | 'conflict' | 'detail';
@@ -211,7 +213,8 @@ async function resolveSeries(match: EsportsMatch, heroes: Map<number, HeroInfo>)
 		const delta = Math.abs(detail.startTime - match.startTime);
 		if (delta <= MATCH_WINDOW_SECONDS) linked.push({ id, startTime: detail.startTime, delta });
 	}
-	const expected = match.status === 'completed' ? (match.home.score ?? 0) + (match.away.score ?? 0) : 0;
+	const scoresKnown = match.status === 'completed' && typeof match.home.score === 'number' && typeof match.away.score === 'number';
+	const expected = scoresKnown ? match.home.score! + match.away.score! : 0;
 	const other = linked.length && linked.length === (expected || match.bo) ? [] : await findCandidates(home, away, match.startTime);
 	const candidates = [...linked, ...other.filter(g => !linked.some(item => item.id === g.id))];
 	if (!candidates.length) return 'schedule';
@@ -256,57 +259,158 @@ async function resolveSeries(match: EsportsMatch, heroes: Map<number, HeroInfo>)
 	return games.length > 0 ? { games, total: Math.max(expected, ordered.length) } : 'detail';
 }
 
-/**
- * 本轮构建的匹配情况累计。
- * 详情页逐页调用（每次只传一场比赛），单次结果说明不了整体，
- * 所以累计到模块级再上报——最后写入的那份就是本轮的总数。
- */
-let totalPlayed = 0;
-let totalMatched = 0;
-let totalGames = 0;
-let totalGamesFromStratz = 0;
-/** 第一次调用时的网络计数，用来判断本轮到底有没有真的联网抓过。 */
+/** 本轮构建的匹配结果。按比赛 id 记一次，首页、赛事页和详情页反复读取同场不能重复计数。 */
+type Outcome = { ok: boolean; miss?: Miss; standalone: boolean; complete?: boolean; games?: number; stratzGames?: number };
+const outcomes = new Map<string, Outcome>();
+const deferredIds = new Set<string>();
+const memoryDrafts = new Map<string, MatchSeriesDraft>();
+const memoryMisses = new Map<string, Miss>();
 let fetchBaseline: number | null = null;
 
+export const DIRECT_GAME_PREFETCH_BUDGET = 200;
+
+export interface MatchDraftOptions {
+	/** 一轮构建最多为多少个尚未缓存的 OpenDota 单局新增明细请求；已缓存与正在进行的比赛不受此限。 */
+	directGameBudget?: number;
+	/** 只有集中预取负责写汇总；详情页读取缓存时不再用单场计数覆盖它。 */
+	report?: boolean;
+}
+
+export function matchDraftCacheFile(match: EsportsMatch): string {
+	const key = createHash('sha256').update(JSON.stringify([
+		match.id, match.eventId, match.home.name, match.away.name, match.home.score, match.away.score,
+		match.gameIds ?? [], match.bo ?? 0, match.winner ?? '',
+	])).digest('hex');
+	return '.cache/match-series/v3-' + key + '.json';
+}
+
+function conflictsWithCalendar(match: EsportsMatch, series: MatchSeriesDraft): boolean {
+	const homeWins = series.games.filter(game => game.winner === 'home').length;
+	const awayWins = series.games.filter(game => game.winner === 'away').length;
+	return seriesConflicts({ bo: match.bo, status: match.status, homeScore: match.home.score, awayScore: match.away.score },
+		series.total, homeWins, awayWins);
+}
+
+function hasStoredDetail(id: number): boolean {
+	return existsSync('.cache/stratz/match-' + id + '.json') || existsSync('.cache/opendota/match-' + id + '.json');
+}
+
+async function resolveForBuild(match: EsportsMatch, heroes: Map<number, HeroInfo>): Promise<{ series: MatchSeriesDraft | null; miss?: Miss }> {
+	const remembered = memoryDrafts.get(match.id);
+	if (remembered) return { series: remembered };
+	const rememberedMiss = memoryMisses.get(match.id);
+	if (rememberedMiss) return { series: null, miss: rememberedMiss };
+	const file = matchDraftCacheFile(match);
+	const saved = match.status === 'completed' ? await readRawJson<MatchSeriesDraft>(file) : null;
+	const savedUsable = !!saved && !conflictsWithCalendar(match, saved);
+	if (savedUsable && isCompleteSeries(saved)) {
+		memoryDrafts.set(match.id, saved);
+		return { series: saved };
+	}
+	const result = await resolveSeries(match, heroes);
+	let series: MatchSeriesDraft | null;
+	if (typeof result === 'string') {
+		// 上游本轮不可用时继续展示已核验的部分缓存；赛制或比分冲突则不能拿旧数据冒充。
+		series = result === 'conflict' ? null : savedUsable ? saved : null;
+		if (!series) return { series: null, miss: result };
+	} else {
+		series = savedUsable ? mergeSeriesDrafts(saved, result) : result;
+		if (conflictsWithCalendar(match, series)) series = conflictsWithCalendar(match, result) ? null : result;
+		if (!series) return { series: null, miss: 'conflict' };
+	}
+	memoryDrafts.set(match.id, series);
+	if (match.status === 'completed' && JSON.stringify(saved) !== JSON.stringify(series)) {
+		await writeCacheFile(file, JSON.stringify(series));
+	}
+	return { series };
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+	const results = new Array<R>(items.length);
+	let next = 0;
+	const worker = async () => {
+		for (let index = next++; index < items.length; index = next++) results[index] = await task(items[index]);
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+	return results;
+}
+
 /**
- * 为一批比赛补齐 BP 与选手英雄。只处理已开赛/已结束的比赛（未开赛没有 BP），
- * 返回的 Map 以日历的比赛 id 为键，取不到的比赛直接没有条目。
+ * 为一批比赛补齐 BP 与选手英雄。
+ *
+ * 抓取层统一限速，这里只并行等待彼此独立的响应；系列内部的顺序仍由 resolveSeries 逐步核对。
+ * 首次上线会把 OpenDota 单局从“赛程结果”扩成可点开的比赛页，数量可能比原来多一个量级，因此
+ * 预取只给尚未缓存的单局配额，并只把实际有明细的单局放进日历，避免一次生成几百张空详情页。
  */
-export async function loadMatchDrafts(matches: EsportsMatch[], missing = new Map<string, Miss>()): Promise<Map<string, MatchSeriesDraft>> {
+export async function loadMatchDrafts(
+	matches: EsportsMatch[],
+	missing = new Map<string, Miss>(),
+	options: MatchDraftOptions = {},
+): Promise<Map<string, MatchSeriesDraft>> {
 	const out = new Map<string, MatchSeriesDraft>();
-	fetchBaseline ??= stratzFetchCount() + openDotaFetchCount();
+	const fetchCount = () => stratzFetchCount() + openDotaFetchCount();
+	fetchBaseline ??= fetchCount();
 	const heroes = await getHeroMap();
-	for (const match of matches) {
-		if (match.status !== 'completed' && match.status !== 'live') continue;
-		totalPlayed += 1;
-		const key = createHash('sha256').update(JSON.stringify([match.id, match.eventId, match.home.name, match.away.name, match.home.score, match.away.score])).digest('hex');
-		const file = '.cache/match-series/v2-' + key + '.json';
-		const saved = match.status === 'completed' ? await readRawJson<MatchSeriesDraft>(file) : null;
-		const result = saved && (directGameId(match.id) || (match.home.score ?? 0) + (match.away.score ?? 0) > 0) && isCompleteSeries(saved) ? saved : await resolveSeries(match, heroes);
-		// 冲突表示已经定位到疑似系列但不属于这场日历，旧的部分缓存也不能再冒充结果。
-		let series = typeof result === 'string' ? (result === 'conflict' ? null : saved) : result;
-		if (series) {
-			if (saved && saved !== series) {
-				series = mergeSeriesDrafts(saved, series);
+	const candidates = matches.filter(match => match.status === 'completed' || match.status === 'live');
+	let budget = options.directGameBudget ?? Number.POSITIVE_INFINITY;
+	const allowed: EsportsMatch[] = [];
+	for (const match of candidates) {
+		const id = directGameId(match.id);
+		if (id && match.status === 'completed' && !memoryDrafts.has(match.id) && !memoryMisses.has(match.id) && !hasStoredDetail(id)) {
+			if (budget <= 0) {
+				deferredIds.add(match.id);
+				continue;
 			}
-			if (match.status === 'completed' && saved !== series) await writeCacheFile(file, JSON.stringify(series));
-			out.set(match.id, series);
-			totalMatched += 1;
-			totalGames += series.games.length;
-			totalGamesFromStratz += series.games.filter((game) => game.source === 'stratz').length;
-		} else if (typeof result === 'string') {
-			missing.set(match.id, result);
-			misses[result]++;
+			budget -= 1;
+		}
+		allowed.push(match);
+	}
+	const resolved = await mapLimit(allowed, 4, async match => [match, await resolveForBuild(match, heroes)] as const);
+	for (const [match, result] of resolved) {
+		const standalone = !!directGameId(match.id);
+		if (result.series) {
+			out.set(match.id, result.series);
+			deferredIds.delete(match.id);
+			memoryMisses.delete(match.id);
+			outcomes.set(match.id, { ok: true, standalone, complete: isCompleteSeries(result.series), games: result.series.games.length,
+				stratzGames: result.series.games.filter(game => game.source === 'stratz').length });
+		} else {
+			const reason = result.miss ?? 'detail';
+			missing.set(match.id, reason);
+			if (!memoryDrafts.has(match.id)) memoryMisses.set(match.id, reason);
+			outcomes.set(match.id, { ok: false, miss: reason, standalone });
 		}
 	}
-	if (matches.some((match) => match.status !== 'upcoming')) {
-		const fetched = stratzFetchCount() + openDotaFetchCount() > fetchBaseline;
-		await reportSource(
-			'drafts',
-			'比赛阵容与 BP',
-			totalMatched === 0 ? 'empty' : fetched ? 'fresh' : 'cache',
-			`${totalPlayed} 场已开赛比赛匹配到 ${totalMatched} 个系列、共 ${totalGames} 小局（STRATZ ${totalGamesFromStratz} 小局），覆盖率 ${(100 * totalMatched / Math.max(1, totalPlayed)).toFixed(1)}%，队伍未识别 ${misses.team}、未定位小局 ${misses.schedule}、赛制或比分冲突 ${misses.conflict}、明细待同步 ${misses.detail}`,
-		);
+	const fetched = fetchCount() > fetchBaseline!;
+	if (candidates.length > 0 && options.report !== false) {
+		const all = [...outcomes.values()];
+		const series = all.filter(item => !item.standalone);
+		const singles = all.filter(item => item.standalone);
+		const matchedSeries = series.filter(item => item.ok);
+		const completeSeries = matchedSeries.filter(item => item.complete);
+		const completeSingles = singles.filter(item => item.ok && item.complete);
+		const games = matchedSeries.reduce((sum, item) => sum + (item.games ?? 0), 0);
+		const stratzGames = matchedSeries.reduce((sum, item) => sum + (item.stratzGames ?? 0), 0);
+		const miss = (kind: Miss) => all.filter(item => !item.ok && item.miss === kind).length;
+		const missingTeam = miss('team');
+		const missingSchedule = miss('schedule');
+		const missingConflict = miss('conflict');
+		const missingDetail = miss('detail');
+		const detail: string = series.length > 0
+			? `系列赛 ${matchedSeries.length}/${series.length}（${(100 * matchedSeries.length / series.length).toFixed(1)}%），${games} 个小局（STRATZ ${stratzGames}）；另收录 ${singles.filter(item => item.ok).length} 场 OpenDota 单局，${deferredIds.size} 场待分批回补；完整系列 ${completeSeries.length} 套、完整单局 ${completeSingles.length} 场；队伍未识别 ${missingTeam}、未定位小局 ${missingSchedule}、赛制或比分冲突 ${missingConflict}、明细待同步 ${missingDetail}`
+			: `已收录 ${singles.filter(item => item.ok).length} 场 OpenDota 单局，完整单局 ${completeSingles.length} 场；${deferredIds.size} 场待分批回补`;
+		const metrics = { totalPlayed: all.length + deferredIds.size, seriesCandidates: series.length, matchedSeries: matchedSeries.length,
+			standaloneMatched: singles.filter(item => item.ok).length, deferred: deferredIds.size, games, stratzGames,
+			completeSeries: completeSeries.length, completeSingles: completeSingles.length, partialSeries: matchedSeries.filter(item => !item.complete).length,
+			missingTeam, missingSchedule, missingConflict, missingDetail };
+		const warningParts: string[] = [];
+		if (missingTeam) warningParts.push(`${missingTeam} 场队伍未识别`);
+		if (missingSchedule) warningParts.push(`${missingSchedule} 场未定位小局`);
+		if (missingConflict) warningParts.push(`${missingConflict} 场存在赛制或比分冲突`);
+		if (missingDetail) warningParts.push(`${missingDetail} 场明细待同步`);
+		if (deferredIds.size) warningParts.push(`${deferredIds.size} 场单局等待后续构建回补`);
+		const warning = warningParts.length ? `仍有 ${warningParts.join('、')}` : undefined;
+		await reportSource('drafts', '比赛阵容与 BP', out.size === 0 ? 'empty' : fetched ? 'fresh' : 'cache', detail, { warning, metrics });
 	}
 	return out;
 }

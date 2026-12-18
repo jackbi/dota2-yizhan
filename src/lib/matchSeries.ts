@@ -150,7 +150,7 @@ function toDraft(
 
 	const picks: MatchDraftHero[] = [];
 	const bans: MatchDraftHero[] = [];
-	for (const entry of [...detail.picksBans].sort((a, b) => a.order - b.order)) {
+	for (const entry of [...detail.picksBans].filter(entry => entry.heroId > 0).sort((a, b) => a.order - b.order)) {
 		const hero = heroOf(entry.heroId);
 		const item = { heroId: entry.heroId, name: hero.name, img: hero.img, team: sideOf(entry.isRadiant) };
 		if (entry.isPick) picks.push(item);
@@ -222,6 +222,39 @@ export function draftQuality(d: NormalizedDraft): number {
 		+ Math.min(14, d.picksBans.filter(p => p.heroId > 0 && !p.isPick).length) / 14;
 }
 
+/** 两个上游的原始明细统一按同一标准判断：时长、胜负、人数、挑选与禁用缺一不可。 */
+export function draftFieldsComplete(d: Pick<NormalizedDraft, 'duration' | 'radiantWin' | 'players' | 'picksBans'>): boolean {
+	return d.duration > 0 && d.radiantWin !== null &&
+		d.players.filter(player => player.heroId > 0).length === 10 &&
+		d.picksBans.filter(entry => entry.heroId > 0 && entry.isPick).length === 10 &&
+		d.picksBans.filter(entry => entry.heroId > 0 && !entry.isPick).length >= 14;
+}
+
+/** 刚完赛的明细还在等上游解析，缩短重试间隔；超过 24 小时仍缺失的按普通缺口处理。 */
+export const RECENT_INCOMPLETE_WINDOW_SECONDS = 24 * 3600;
+export const RECENT_INCOMPLETE_TTL_SECONDS = 30 * 60;
+export const INCOMPLETE_RETRY_TTL_SECONDS = 2 * 3600;
+
+/**
+ * 不完整明细的缓存时间。
+ *
+ * 刚结束的比赛经常先返回选手、过一阵才有 BP，30 分钟重查能及时接上解析结果；
+ * 已经放了很久仍不完整的，多半是非 CM 或上游不会补，拉长到 2 小时避免每轮重建都白问。
+ */
+export function incompleteDetailTtlSeconds(startTime: number, duration: number, nowSeconds: number): number {
+	const endedAt = startTime > 0 ? startTime + Math.max(0, duration) : 0;
+	return endedAt > 0 && nowSeconds - endedAt < RECENT_INCOMPLETE_WINDOW_SECONDS
+		? RECENT_INCOMPLETE_TTL_SECONDS
+		: INCOMPLETE_RETRY_TTL_SECONDS;
+}
+
+export function gameComplete(game: MatchDraftGame): boolean {
+	return game.duration > 0 && game.winner !== null &&
+		game.players.length === 10 && game.players.every(player => player.heroId > 0) &&
+		game.picks.length === 10 && game.picks.every(hero => hero.heroId > 0) &&
+		game.bans.length >= 14 && game.bans.every(hero => hero.heroId > 0);
+}
+
 /**
  * 一个系列是否已经完整到可以跳过联网重查。
  *
@@ -229,13 +262,10 @@ export function draftQuality(d: NormalizedDraft): number {
  * 少任何一项都只代表“目前同步到这里”，不能当作最终结果永久缓存。
  */
 export function isCompleteSeries(series: MatchSeriesDraft): boolean {
-	return series.games.length > 0 && series.games.length === series.total &&
-		series.games.every((game) =>
-			game.players.length === 10 &&
-			game.picks.length === 10 &&
-			game.bans.length >= 14 &&
-			game.winner !== null,
-		);
+	if (series.total < 1 || series.games.length !== series.total) return false;
+	const ordinals = new Set(series.games.map(game => game.ordinal));
+	if (ordinals.size !== series.total || series.games.some(game => game.ordinal < 1 || game.ordinal > series.total)) return false;
+	return series.games.every(gameComplete);
 }
 
 /**
@@ -245,22 +275,27 @@ export function isCompleteSeries(series: MatchSeriesDraft): boolean {
  * 这样中间一局暂时缺明细时，后面的小局仍然叫“第 3 局”，不会错位成“第 2 局”。
  */
 export function mergeSeriesDrafts(saved: MatchSeriesDraft, fresh: MatchSeriesDraft): MatchSeriesDraft {
-	const merged = new Map(saved.games.map((game) => [game.matchId, game]));
-	for (const game of fresh.games) {
-		const old = merged.get(game.matchId);
+	const savedById = new Map(saved.games.map(game => [game.matchId, game]));
+	const freshOrdinals = new Set(fresh.games.map(game => game.ordinal));
+	const merged = fresh.games.map(game => {
+		const old = savedById.get(game.matchId);
+		if (!old || old.ordinal !== game.ordinal) return game;
+		const oldWeight = old.players.length + old.picks.length + old.bans.length;
 		const freshWeight = game.players.length + game.picks.length + game.bans.length;
-		const oldWeight = old ? old.players.length + old.picks.length + old.bans.length : -1;
-		if (!old || freshWeight >= oldWeight) merged.set(game.matchId, game);
+		const sameWinner = game.winner === null || old.winner === game.winner;
+		if (oldWeight <= freshWeight || !sameWinner) return game;
+		return { ...game, duration: old.duration > 0 ? old.duration : game.duration, winner: old.winner ?? game.winner,
+			players: old.players, picks: old.picks, bans: old.bans };
+	});
+	// 只有旧缓存本身也在“部分同步”时，才保留它已知、且序号合法的缺失小局；完整旧结果与越界行不能复活。
+	if (saved.total === fresh.total && saved.games.length < saved.total) {
+		for (const old of saved.games) {
+			if (!freshOrdinals.has(old.ordinal) && old.ordinal >= 1 && old.ordinal <= fresh.total) merged.push(old);
+		}
 	}
-	const ordinalOf = new Map(fresh.games.map((game) => [game.matchId, game.ordinal]));
-	for (const game of saved.games) if (!ordinalOf.has(game.matchId)) ordinalOf.set(game.matchId, game.ordinal);
-	return {
-		games: [...merged.values()]
-			.map((game) => ({ ...game, ordinal: ordinalOf.get(game.matchId) ?? game.ordinal }))
-			.sort((a, b) => a.ordinal - b.ordinal || a.startTime - b.startTime),
-		total: Math.max(saved.total, fresh.total),
-	};
+	return { games: merged.sort((a, b) => a.ordinal - b.ordinal || a.matchId - b.matchId), total: fresh.total };
 }
+
 
 /**
  * 找定位了系列，却不能把已收录小局当成这场比赛的情况。
@@ -275,10 +310,12 @@ export function seriesConflicts(
 	awayWins: number,
 ): boolean {
 	const completed = match.status === 'completed';
-	const homeScore = completed ? (match.homeScore ?? 0) : 0;
-	const awayScore = completed ? (match.awayScore ?? 0) : 0;
+	const knownScore = completed && typeof match.homeScore === 'number' && typeof match.awayScore === 'number';
+	const homeScore = knownScore ? match.homeScore! : 0;
+	const awayScore = knownScore ? match.awayScore! : 0;
 	const expected = homeScore + awayScore;
-	if (completed && (homeWins > homeScore || awayWins > awayScore)) return true;
-	if (match.bo && orderedLength > match.bo) return true;
-	return expected > 0 && orderedLength > expected;
+	if (knownScore && expected > 0) {
+		if (homeWins > homeScore || awayWins > awayScore || orderedLength > expected) return true;
+	}
+	return !!match.bo && orderedLength > match.bo;
 }

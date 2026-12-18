@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import TeamCard from '../components/TeamCard.astro';
+import DataFreshness from '../components/DataFreshness.astro';
 import { formatIso } from '../lib/format';
 import { TEAM_PORTAL_URL, teamPortalTimestamp } from '../lib/liquipediaApi';
 import type { TeamDetail } from '../lib/tournamentIndex';
@@ -113,7 +114,7 @@ const unlisted = sections.length > 0 && index.portalIds.size > 0 ? rows.filter((
 
 		<div class="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs">
 			<span class="text-muted">
-				赛程更新于 {formatIso(bundle.updatedAt)} ·
+				<DataFreshness calendarAt={bundle.calendarAt} resultsAt={bundle.resultsAt} calendarState={bundle.calendarState} /> ·
 				<a href={TEAM_PORTAL_URL} target="_blank" rel="noopener noreferrer" class="text-dota-light underline-offset-2 hover:underline">
 					队名与队标来自 Liquipedia
 				</a>
@@ -126,7 +127,6 @@ const unlisted = sections.length > 0 && index.portalIds.size > 0 ? rows.filter((
 					</span>
 				))
 			}
-			{bundle.degraded ? <span class="text-gold">实时数据源暂不可用，以下为降级结果</span> : null}
 		</div>
 
 		{

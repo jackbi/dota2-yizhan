@@ -1,0 +1,24 @@
+---
+import { formatIso } from '../lib/format';
+import type { TournamentsBundle } from '../data/types';
+
+interface Props {
+	calendarAt?: string;
+	resultsAt?: string;
+	calendarState?: TournamentsBundle['calendarState'];
+}
+
+const { calendarAt, resultsAt, calendarState = 'empty' } = Astro.props;
+const calendarText = calendarState === 'stale'
+	? `赛程暂用旧快照，上次成功 ${calendarAt ? formatIso(calendarAt) : '时间待定'}`
+	: calendarState === 'empty' || !calendarAt
+		? '赛程尚未取得'
+		: `赛程${calendarState === 'fresh' ? '更新于' : '快照于'} ${formatIso(calendarAt)}`;
+const resultsText = resultsAt ? `OpenDota 赛果于 ${formatIso(resultsAt)}` : 'OpenDota 赛果尚未取得';
+---
+
+<span class="text-muted" data-calendar-state={calendarState}>
+	<span class:list={[calendarState === 'stale' || calendarState === 'empty' ? 'font-medium text-gold' : undefined]}>{calendarText}</span>
+	<span class="mx-1 text-faint">·</span>
+	<span>{resultsText}</span>
+</span>

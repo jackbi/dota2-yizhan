@@ -5,14 +5,16 @@ import { fetchHeroListCached } from './heroList';
 import {
 	HISTORY_DAYS,
 	HISTORY_PAGE_LIMIT,
-	historyBackfillReady,
+	HISTORY_VERSION,
 	historyPageFinished,
+	historyPriorCoversStart,
 	mergeHistoryRows,
 	sortHistoryRows,
 	type HistoryMatch,
 	type HistoryMeta,
 } from './matchHistory.ts';
 import { createPace } from './pace';
+import { draftFieldsComplete, incompleteDetailTtlSeconds } from './matchSeries.ts';
 
 /**
  * OpenDota 数据层：队伍解析，以及比赛候选与明细。
@@ -237,46 +239,55 @@ let teamIndexPromise: Promise<Map<string, OdTeam>> | null = null;
 
 /** proMatches 仅返回最近一页。保存按局号去重的近期索引，每轮限量回补。 */
 let history: Promise<OdProMatch[]> | undefined;
-function recentGames(): Promise<OdProMatch[]> {
+export let proFetchedAt: number | null = null;
+export function recentGames(): Promise<OdProMatch[]> {
 	return history ??= (async () => {
-		const current = await cachedJson<OdProMatch[]>('pro-matches', API + '/proMatches', 1800) ?? [];
+		const nowMs = Date.now();
+		const head = await readCache<OdProMatch[]>('pro-matches');
+		const fresh = !head || nowMs - head.at >= 1800_000 ? await fetchJson<OdProMatch[]>(API + '/proMatches') : null;
+		const validFresh = Array.isArray(fresh) && fresh.length > 0 && fresh.every(r => r.match_id > 0 && r.start_time > 0);
+		const current = validFresh ? fresh : head?.value ?? [];
+		proFetchedAt = validFresh ? nowMs : head?.at ?? null;
+		if (validFresh) await writeCache('pro-matches', current);
+
 		const previousEntry = await readCache<OdProMatch[]>('pro-history');
 		const metaEntry = await readCache<HistoryMeta>('pro-history-meta');
-		const previous = previousEntry?.value ?? [];
-		const now = Date.now() / 1000;
+		const previous = (previousEntry?.value ?? []).filter(r => r.match_id > 0 && r.start_time > 0);
+		const now = Math.floor(nowMs / 1000);
 		const since = now - HISTORY_DAYS * DAY_SECONDS;
-		let { rows, changed } = mergeHistoryRows(previous, current, since);
-		if (OFFLINE) return rows;
+		const previousMeta = metaEntry?.value ?? null;
+		const chain = new Map<number, OdProMatch>();
+		for (const row of current) if (row.start_time >= since) chain.set(row.match_id, row);
+		// 先只返回“旧完整缓存 + 最新页（及本轮补到的连续段）”。中间若有缺口，不把残缺结果写成完整历史。
+		if (OFFLINE) return sortHistoryRows([...new Map([...previous.filter(r => r.start_time >= since), ...chain].map(r => [r.match_id, r])).values()]);
 
-		let complete = historyBackfillReady(rows, metaEntry?.value ?? null, since, now);
-		if (!complete) {
-			const games = new Map(rows.map((row) => [row.match_id, row]));
-			complete = false;
-			for (let i = 0; i < HISTORY_PAGE_LIMIT && games.size; i++) {
-				const cursor = Math.min(...games.keys());
-				const page = await cachedJson<OdProMatch[]>(
-					'history-' + cursor,
-					API + '/proMatches?less_than_match_id=' + cursor,
-					7 * DAY_SECONDS,
-				);
-				if (!page?.length) {
-					complete = true;
-					break;
-				}
-				for (const row of page) if (row.start_time >= since) games.set(row.match_id, row);
-				if (historyPageFinished(page, since)) {
-					complete = true;
-					break;
-				}
-				if (Math.min(...games.keys()) >= cursor) break;
+		const trustedPrior = historyPriorCoversStart(previous, previousMeta, since);
+		const known = new Set(previous.map(r => r.match_id));
+		let joined = trustedPrior && current.some(r => known.has(r.match_id));
+		let complete = joined;
+		let cursor = Math.min(...current.map(r => r.match_id));
+		for (let i = 0; !complete && Number.isFinite(cursor) && i < HISTORY_PAGE_LIMIT; i++) {
+			const page = await cachedJson<OdProMatch[]>('history-' + cursor,
+				API + '/proMatches?less_than_match_id=' + cursor, 7 * DAY_SECONDS);
+			if (!Array.isArray(page)) break;
+			for (const row of page) if (row.match_id > 0 && row.start_time >= since) chain.set(row.match_id, row);
+			if ((trustedPrior && page.some(r => known.has(r.match_id))) || historyPageFinished(page, since)) {
+				complete = true;
+				break;
 			}
-			rows = sortHistoryRows([...games.values()]);
-			changed = JSON.stringify(rows) !== JSON.stringify(previous);
+			const next = Math.min(...page.map(r => r.match_id));
+			if (!Number.isFinite(next) || next >= cursor) break;
+			cursor = next;
 		}
-		if (changed && rows.length) await writeCache('pro-history', rows);
-		const previousComplete = metaEntry?.value.complete ?? false;
-		if (complete !== previousComplete) {
-			await writeCache<HistoryMeta>('pro-history-meta', { complete, since });
+		const rows = sortHistoryRows([...new Map([...previous.filter(r => r.start_time >= since), ...chain].map(r => [r.match_id, r])).values()]);
+		if (complete) {
+			const saved = mergeHistoryRows(previous, [...chain.values()], since);
+			if (saved.rows.length && (saved.changed || previousEntry === null)) await writeCache('pro-history', saved.rows);
+			if (!previousMeta?.complete || previousMeta.since !== since) {
+				await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: true, since });
+			}
+		} else if (previousMeta?.complete && !trustedPrior) {
+			await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: false, since });
 		}
 		return rows;
 	})();
@@ -470,25 +481,21 @@ export interface OdMatchDetail {
 }
 
 /**
- * 没补全的明细只当 6 小时新鲜，而不是永久。
+ * 没补全的明细按完赛时间分级缓存，而不是永久。
  *
  * "没补全"有两种：一是缺 BP——OpenDota 的 `picks_bans` 要等它把这场比赛解析完才有，
  * 实测（2026-09-24 抽查）开赛 3.4 / 5.3 小时的两场都是 0 条，8.9 小时起的那几场都是 24 条；
  * 二是缺后来才加进来的字段（`radiantWin` / `duration`）——解析结果落盘的是**裁剪后**的形状，
  * 老缓存不会自己长出字段，`docs/data-sources.md` 里「加头像没升版本」记的就是这个坑。
  *
- * 两种都不该按"已结束的比赛不会变"缓存：原来这里是 `Number.MAX_SAFE_INTEGER`，等于把空
- * 结果钉死，之后补上了也刷不出来。给 6 小时再看一眼，既能自愈，又保留了"抓不到就退回旧缓存"
- * 的降级能力（比直接换缓存键稳：换键时首次抓取一旦失败，那一局会整个消失）。
- *
- * 代价是确实没有 BP 的对局（没被解析过的老比赛、非 CM 模式）每 6 小时重问一次。
- * 这条路径只在 STRATZ 没有那场比赛时才会走到，一轮构建最多几场。
+ * 刚完赛 24 小时内每 30 分钟重查，及时接上后补字段；超过 24 小时仍不完整的每 2 小时重试，
+ * 避免非 CM 或老比赛每轮都白问。抓取失败仍退回同一键下的旧缓存。
  */
-const MATCH_INCOMPLETE_TTL_SECONDS = 6 * 3600;
-
 function matchDetailTtlSeconds(detail: OdMatchDetail): number {
-	const complete = detail.picksBans.filter(p => p.isPick).length === 10 && detail.players.length === 10 && detail.radiantWin != null && (detail.duration ?? 0) > 0;
-	return complete ? Number.MAX_SAFE_INTEGER : MATCH_INCOMPLETE_TTL_SECONDS;
+	return draftFieldsComplete({ duration: detail.duration ?? 0, radiantWin: detail.radiantWin ?? null,
+		players: detail.players, picksBans: detail.picksBans.map(entry => ({ ...entry, isRadiant: entry.team === 0 })) })
+		? Number.MAX_SAFE_INTEGER
+		: incompleteDetailTtlSeconds(detail.startTime, detail.duration ?? 0, Math.floor(Date.now() / 1000));
 }
 
 export function fetchMatchDetail(matchId: number): Promise<OdMatchDetail | null> {

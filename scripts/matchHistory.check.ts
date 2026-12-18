@@ -3,8 +3,10 @@ import {
 	HISTORY_DAYS,
 	HISTORY_PAGE_LIMIT,
 	HISTORY_PAGE_SIZE,
+	HISTORY_VERSION,
 	historyBackfillReady,
 	historyPageFinished,
+	historyPriorCoversStart,
 	mergeHistoryRows,
 	type HistoryMatch,
 } from '../src/lib/matchHistory.ts';
@@ -35,10 +37,17 @@ assert.equal(merged.rows.find((item) => item.match_id === 3)?.radiant_name, '更
 const second = mergeHistoryRows(merged.rows, [latest], SINCE);
 assert.equal(second.changed, false, '没有新增或淘汰时不应重复写盘');
 
-const meta = { complete: true, since: SINCE - DAY };
+const meta = { version: HISTORY_VERSION, complete: true, since: SINCE - DAY };
 assert.equal(historyBackfillReady(merged.rows, meta, SINCE, NOW), true, '窗口头尾都有数据且上次回补已跨界，可以跳过联网翻页');
 assert.equal(historyBackfillReady(merged.rows, { complete: false, since: SINCE }, SINCE, NOW), false, '未完成标记不能跳过');
 assert.equal(historyBackfillReady([latest], meta, SINCE, NOW), false, '站点长期停更导致窗口头缺失时必须重新回补');
+assert.equal(historyPriorCoversStart(merged.rows, meta, SINCE), true, '新版缓存覆盖了窗口起点，就能作为向前翻页的接续边界');
+assert.equal(historyPriorCoversStart(merged.rows, { complete: true, since: SINCE - DAY }, SINCE), false, '升级前的 complete 标记不能跳过新版的连续翻页验证');
+assert.equal(historyPriorCoversStart([latest], meta, SINCE), false, '旧缓存缺窗口起点时不能假装完整');
+assert.equal(historyBackfillReady(merged.rows, { version: HISTORY_VERSION, complete: true, since: SINCE + DAY }, SINCE, NOW), false, '旧标记晚于当前窗口起点时必须重新回补');
+const older = [row(20, SINCE + DAY), row(21, SINCE + 30 * DAY)];
+assert.equal(historyPriorCoversStart(older, meta, SINCE), true);
+assert.equal(historyBackfillReady(older, meta, SINCE, NOW), false, '旧缓存尾部已过时，必须由最新页向前接上；只看旧缓存首尾会漏掉中间缺口');
 
 const fullPage = Array.from({ length: HISTORY_PAGE_SIZE }, (_, index) => row(index + 10, NOW - index * 60));
 assert.equal(historyPageFinished(fullPage, SINCE), false, '满页且仍在窗口内应继续往前翻');
