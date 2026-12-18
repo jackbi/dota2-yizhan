@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T12:31:39+08:00"
+updated_at: "2026-12-18T12:32:30+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "876b21e55410af5de31b3a81d99af1789be27057"
-head_subject: "feat(events): 增加限时迷乱奇境攻略"
+recorded_head: "0dcc553f0057bb8d3156220b82250697196330c3"
+head_subject: "docs: 记录限流降级与活动下线规则"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: true
-dirty_code_files: ["docs/data-sources.md", "docs/events.md", "docs/replay.md"]
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "849d412cc5ef5c891d40d6e9ec49458cd48a2963ce01ecb4e3d10ddf7bb5b798"
+worktree_dirty: false
+dirty_code_files: []
+dirty_handoff_files: []
+code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
 # Project Handoff
