@@ -1,105 +1,110 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T10:35:26+08:00"
+updated_at: "2026-12-18T11:15:15+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "56646ec5a7eb965434799dcccb446d06fee6dfea"
-head_subject: "fix(matches): 补全赛程增量回补与缓存监控"
+recorded_head: "3302ecb3f6f9d1272105ddaf27b74c4610e27143"
+head_subject: "refactor(heroes): 解耦英雄趋势与网格筛选"
 upstream: null
 ahead: 0
 behind: 0
 worktree_dirty: true
-dirty_code_files: ["docs/data-sources.md", "docs/deploy.md"]
+dirty_code_files: ["docs/data-sources.md", "docs/deploy.md", "docs/draft.md"]
 dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "161239538b09111a363ddd73afe06879344264bd79960d8b9be502a9b7e17641"
+code_worktree_fingerprint: "7be0fbe992236c9d77d6a5447986d3e537ebb7734f33520c7b341d3ad41b9c87"
 ---
 
 # Project Handoff
 
 ## Objective
 
-按用户批准的三阶段顺序完成 DOTA2 驿站数据改造：先修复赛程更新与比赛明细缺失，再优化缓存、增量回补和回收策略，最后完善数据监控与异常提示，并完成自动化、构建和页面复验。
+按用户要求修复上一轮 `code-review` 对全部未提交变更指出的 13 项问题，重点覆盖比赛历史续传、系列缓存可信度、开发模式预取、数据健康状态、阵容提示词口径、复盘渲染拆分与英雄趋势联动，然后重新验证并本地提交。
 
 ## Status
 
-2026-12-18，`develop`。三阶段代码、测试和页面接线已本地提交为 `56646ec`；`docs/data-sources.md`、`docs/deploy.md` 与本交接文档随后作为文档提交。没有推送、部署或启用定时重建。上一里程碑为 `0e2724d`。
+2026-12-18，`develop`。13 项修复已全部落地并验证，代码拆为本地提交 `f4e2fc3`（比赛数据与缓存）、`c7a780c`（阵容分析）、`3302ecb`（英雄趋势）。本交接文档与三份数据／部署／阵容说明随后作为文档提交。没有推送、部署或触发定时重建。上一里程碑为 `74fe7b0`，对应前三阶段改造已完成并已本地提交。
 
 ## Completed
 
-### 1. 赛程更新与比赛缺失
+### 1. 比赛历史、系列缓存与健康状态
 
-- `src/lib/liquipediaApi.ts` 的赛程结果改为 `fresh / cache / stale / empty` 快照，保留真实最后成功时间 `at`。抓取失败或解析为空时不再冒充成功，也不整体升缓存版本丢掉其他有效旧数据；旧 v3 缓存缺 `gameIds` 时允许重抓补全。
-- `src/lib/opendota.ts` 将最新 `https://api.opendota.com/api/proMatches` 页单独缓存 30 分钟，并暴露实际取得时间 `proFetchedAt`。历史索引从最新页连续向前翻，最多 20 页 / 每页 100 条，分页缓存 7 天，合并为滚动 90 天。
-- `src/lib/matchHistory.ts` 增加 `HISTORY_VERSION = 2`。只有接上可信旧索引或真正到 90 天窗口边界才写完整历史与 `complete: true`；中途断链不会把残缺段写成完整缓存，旧版无版本 `complete` 标记不再信任。
-- OpenDota 35 天内双方队名和正时长的赛果以 `od-<matchId>` 进入日历，独立单局比分固定为真实 `1:0`；页面标“单局”，实时接口的击杀数标“击杀”，不再把击杀当系列比分。
-- `src/lib/calendarMerge.ts` 统一合并 Liquipedia 系列与 OpenDota 单局：系列去重保留更接近赛果或比分更完整的一份；小局只有双方队名、时间和唯一候选都核验通过才挂回系列，否则保留独立行。`match-series` 已核验的 Valve id 会随缓存继续去重，不覆盖系列比分与主客队。
-- 战队系列胜负数只统计 Liquipedia 系列（`src/lib/tournamentIndex.ts`），不把 OpenDota 单局重复计入。
-- `loadMatchDrafts` 集中预取单局明细，每轮最多为 200 场尚未缓存的 OpenDota 单局新增请求；已缓存单局与进行中比赛不占额度，剩余单局下轮继续。只有拿到明细的单局才进入最终日历，避免空详情页。STRATZ 节流按 150/分钟额度均摊为 400ms 起一次。
+- `src/lib/matchHistory.ts` 新增 `backfillHistory()`。未完成的最新连续片段由 `src/lib/opendota.ts` 暂存到 OpenDota 缓存目录的 pro-history-segment 文件，下一轮只在最新页或新翻页命中片段时并入，并从片段最老比赛 id 的游标继续向前翻；只有接上可信旧索引或真正到 90 天窗口边界才写完整历史并清除片段。缺口不拼接，失败、无效页、游标停滞与页数用尽分别记为 `fetch-failed / invalid-page / stalled / page-limit`。
+- `getOpenDotaHistoryStatus()` 暴露 `complete / pagesFetched / resumeCursor / reason`；`src/lib/tournamentsApi.ts` 把 `historyComplete / historyPagesFetched / historyResumeCursor / historyReason` 写入 `.cache/health/tournaments.json`，未完整接续时形成告警。
+- `src/lib/matchSeries.ts` 新增 `parseSeriesDraft()` 校验缓存结构与唯一性，并由 `readVerifiedGameIds()` 统一执行结构校验和日历冲突检查；赛事层不再直接读取 `match-series` 缓存。
+- 完整度阈值收敛为 `draftFieldsSatisfied()`，OpenDota/STRATZ 原始明细与页面投影共用正时长、胜负、10 人、10 挑、至少 14 禁的规则。
+- `mergeSeriesDrafts()` 在旧局号仍处本次核验的总局数范围内且新结果缺失时保留旧局，修复字段不完整的 3/3 缓存被一轮只返回 1 局的新结果裁残的问题；超过新 `total` 的旧局仍丢弃。
+- OpenDota 与赛事组装统一使用 `src/lib/teamNames.ts`；MCP 因运行时边界保留独立实现，测试核对两边一致。
+- 开发模式 `IS_DEV` 跳过集中预取 200 场，未缓存的 OpenDota 独立单局仍在列表里，详情按场加载；正式构建维持每轮最多 200 场，离线只读缓存。
+- `calendarSourceState()` 让主赛程为空或使用种子兜底时，健康状态固定为 `empty`，并记录 `seedFallback: true`，不再误报为 `cache`。
+- 删除 `src/lib/matchDraft.ts` 中未使用的 `misses` 计数。
 
-### 2. 缓存、完整性和回收
+### 2. 阵容分析提示词与复盘渲染
 
-- `.cache/match-series/` 缓存升级为 `v3-<sha256>`，哈希覆盖比赛 id、赛事、队名、系列比分、`gameIds`、BO 与胜者；赛程修正后不会误吃旧系列缓存。
-- 取消 `match-series` 的清理豁免，与其他非图片缓存同样按 180 天未写入由 `pruneCacheDirs` 回收；读取只认 v3，旧 v2 文件不会被命中。
-- `src/lib/matchSeries.ts` 统一完整判据：正时长、胜负已解析、10 名有效英雄选手、10 个有效挑选、至少 14 个有效禁用，且系列总数与局号 `1` 到 `total` 一致；`heroId <= 0` 占位项被过滤。
-- 两个上游的 TTL 都使用同一判据与分级：刚完赛 24 小时内不完整明细缓存 30 分钟，其余不完整明细缓存 2 小时；完整明细 OpenDota 长期保留、STRATZ 缓存 30 天。
-- `fetchAnyDetail` 只有 STRATZ 满足完整判据才提前返回，否则同时取 OpenDota，再按完整度择优。`mergeSeriesDrafts` 不复活越界旧缓存，同一局新旧结果冲突时采信新结果；旧缓存仅在自身部分同步且总局数一致时补齐缺失局。
-- `seriesConflicts` 不再把缺比分或 `0:0` 当成 `0:0` 冲突；明确比分时才核对胜场与总局数，BO 上限始终校验。
-- `reportSource` 改用 `writeCacheFile` 原子写健康文件，避免并发留下半截 JSON。
+- `src/lib/draftPrompt.ts` 仅对 `reliable` 号位样本写“胜率 xx%”；缺失样本明确写“号位样本不足，使用中性估值 xx%（不代表实测胜率）”，避免模型把估值复述成实测数据。
+- `src/scripts/draftBoard.ts` 把 `renderVerdict()` 的卡片 HTML 拆成 `renderVerdictRows / PositionEvidence / Score / Picks / LaneEdges / LanePartners / AiSection / Card` 等纯渲染函数，主函数只处理显隐和按钮状态，保留此前修复的 `const ai` 遮蔽回归断言。
+- OpenDota 的 `recentGames()` 只保留缓存读写、状态上报和失败降级；分页与续传算法集中到纯函数 `backfillHistory()`，并由 `scripts/matchHistory.check.ts` 覆盖。
 
-### 3. 数据监控与页面提示
+### 3. 英雄趋势数据解耦
 
-- `SourceState` 新增 `stale`，健康记录新增 `warning` 和 `metrics`。`astro.config.mjs` 汇总按 `empty → stale → cache → fresh` 排序，带警告或过期状态时输出 构建警告日志；GitHub Actions 下额外输出非阻断 `::warning title=…::…`，不发外部消息。
-- `src/lib/dataHealth.ts` 写出的赛事健康记录 分别记录 Liquipedia 快照状态 / 时间、OpenDota 赛果时间、赛事 / 系列 / 单局 / 进行中数量与降级标记。
-- `src/lib/dataHealth.ts` 写出的阵容健康记录 分别统计匹配系列覆盖率、完整与部分系列、完整单局、待回补单局及 `team / schedule / conflict / detail` 四类缺数原因；同一比赛重复读取不会重复计数，详情页读取也不覆盖聚合汇总。
-- 新增 `src/components/DataFreshness.astro`，赛事列表、赛事详情和战队页分别展示 Liquipedia 赛程快照状态与 OpenDota 赛果时间，删除混合 `updatedAt` 与泛化的“实时数据源暂不可用”提示。
-- `MatchRow` 与比赛详情页明确区分 Liquipedia 系列和 OpenDota 单局，单局不再显示 BO。
+- `src/components/HeroTrends.astro` 改为显式 Props `{ meta, heroes?: TrendHero[] }`，由 JSON 数据自行创建图片和链接，不再扫描 `#hero-grid`、读取内联 display 样式或调用 `cloneNode()`。
+- `src/pages/heroes.astro` 传入英雄的 id、name、img、href，筛选时发出 `hero-filter-change` 事件携带可见 id；趋势组件据此更新行集，不再依赖另一个组件的卡片 DOM。
+
+### 4. 回归检查与文档
+
+- `scripts/matchHistory.check.ts` 新增跨轮续传、缺口隔离、无效分页与页数边界覆盖。
+- `scripts/matchSeries.check.ts` 新增结构校验、残缺 3/3 保留、`total` 缩小、完整度阈值及 MCP 归一化一致性覆盖。
+- `scripts/sourceState.check.ts` 覆盖种子兜底为 `empty`、历史未完整告警与开发模式预取接线。
+- `scripts/draftPrompt.check.ts` 覆盖可靠／缺失样本两种文案；`scripts/draftPage.check.ts` 覆盖复盘渲染拆分与局部变量遮蔽。
+- `scripts/heroTrend.check.ts` 覆盖显式 Props、可见 id 事件与禁止 DOM 扫描／克隆。
+- 更新 `docs/data-sources.md`、`docs/deploy.md`、`docs/draft.md` 的口径、缓存说明与验证记录。
 
 ## Validation
 
-- 独立拉取历史分页（19 页）与本地历史缓存逐 `match_id` 对比：两边均为 1,820 个唯一 id，缺失 0、多余 0，时间范围同为 `2026-09-19T07:00:37Z` 至 `2026-12-17T20:54:56Z`。
-- `pnpm check`：通过（exit 0）。包含 `scripts/matchHistory.check.ts`、`scripts/matchSeries.check.ts`（完整性、TTL、合并、冲突、跨源日历边界）、`scripts/cachePrune.check.ts`、`scripts/sourceState.check.ts`（新增 stale / warning / match-series 回收接线断言）、全仓既有检查与 MCP 检查。
-- `TOURNAMENTS_OFFLINE=1 /usr/local/bin/pnpm build --outDir ./node_modules/.preview-next`：通过（约 13 秒，30 个健康记录源）。报告 17 个赛事、757 行：Liquipedia 218 场匹配 172 场（78.9%），374 小局（STRATZ 373），完整系列 157、部分系列 15；OpenDota 独立单局 539 场且全部完整，待回补 0；缺数 `team 27 / schedule 17 / conflict 2 / detail 0`。
-- 构建产物核对：比赛详情静态页共 757 页，日历 757 个 id 全部唯一，无缺失页面；377 个已核验小局 id 全部唯一。赛事聚合缓存记录 `calendarState=stale`、Liquipedia 快照 `2026-10-28T07:52:58.399Z`、OpenDota 赛果 `2026-12-18T02:04:04.558Z`。
-- IAB（Codex 内置浏览器）复验本地预览：[赛事页](http://127.0.0.1:4387/tournaments/) 显示“赛程暂用旧快照，上次成功…”与独立 OpenDota 时间，近期赛果行标“单局”；[OpenDota 单局](http://127.0.0.1:4387/matches/od-9150850724/) 显示“已结束 单局”“单局（Valve 比赛）”，有 10 人英雄 / KDA、BP / 禁用与 STRATZ 来源，无 BO 徽章；[Liquipedia 系列](http://127.0.0.1:4387/matches/lp-1792940400-ovea-pibbles-corp/) 显示 BO3、“已同步 2 / 2 局”及第 1/2 局切换。
-- 本轮两轮联网预热（使用 `.env` 的正常请求，不绕过任何限制）：第一轮 289.72 秒后收录 15 个赛事 / 604 行（LP 218、OD 386）、153 场单局待回补；第二轮 93.36 秒后 17 个赛事 / 757 行（LP 218、OD 539）、待回补 0。热缓存复跑约 6 秒。Liquipedia 上游仍限流并返回旧快照，未强行重抓。
-- `git diff --check`：通过；最终文档改动后再次检查。
+- `pnpm check`：最终工作区完整运行通过（exit 0）。包含上述新增断言、全部既有检查与 MCP 检查。本环境无法访问线上英雄表，MCP 检查中“俗称表与真实英雄对账”按既有逻辑跳过并记录 `fetch failed`，其余 MCP 检查通过。
+- `git diff --check`：代码提交前通过，文档修改后会再次运行。
+- `TOURNAMENTS_OFFLINE=1 /usr/local/bin/pnpm build --outDir ./node_modules/.preview-review`：最终工作区成功（静态路由约 10 秒）。构建报告为 17 个赛事、757 场：Liquipedia 218、OpenDota 独立单局 539；172/218 个系列匹配（78.9%），374 个小局（STRATZ 373），完整系列 157、部分系列 15；OpenDota 独立单局 539 场全部完整；缺数 `team 27 / schedule 17 / conflict 2 / detail 0`。
+- 构建产物核对：`node_modules/.preview-review/client/matches` 下 757 个详情页；`.cache/health/tournaments.json` 为 `state: "stale"`、`calendarAt: 2026-10-28T07:52:58.399Z`、`resultsAt: 2026-12-18T02:04:04.558Z`、`historyComplete: true`、`historyResumeCursor: null`、`seedFallback: false`，并带预期旧快照与 OpenDota 最新页过期告警。
+- Codex IAB 对同一份改动的本地预览复验：英雄列表页属性筛选为智力／力量时英雄趋势表与可见网格均为 35／35、36／36 且集合一致；阵容分析页点击“分析双方阵容”后结果卡正常显示相对指数、可信度、号位证据、结构维度、限制说明及独立按需文字解读按钮；赛事列表分开显示旧快照时间与 OpenDota 赛果时间；OpenDota 单局详情页正确显示单局，Liquipedia 系列详情页正常，二者均无横向溢出；导航没有恢复直播／OB。
 
 ## Decisions
 
-- 直播与 OB 只保留首页入口，不回到桌面或移动端主导航。
-- Liquipedia 限流或验证时只保留真实过期快照并报警，不绕过限制，不用旧 `updatedAt` 伪装新鲜。
-- OpenDota 35 天赛果展示窗口与 90 天匹配索引分开；Liquipedia 历史保留 90 天。独立单局是单局结果，不冒充或重复计入系列战绩。
-- 缓存清理沿用 180 天 mtime 窗口；系列缓存纳入同一回收。首轮最多 200 场未缓存单局明细，宁可在后续构建分批补齐，也不一次生成大量空详情页。
-- 阵容对比仍使用相对指数而非胜率，模型文字解读保持按需点击；本轮未改阵容分析口径。
+- 直播与 OB 只保留首页入口，不进入桌面或移动端主导航。
+- Liquipedia 限流或验证时只保留真实过期快照并报警，不绕过限制，不用旧时间冒充新鲜。
+- OpenDota 90 天历史索引跨轮保存连续片段，只在连续证据完整时并入主索引；35 天独立单局不冒充或重复计入系列战绩。
+- 开发模式跳过集中预取，正式构建继续按每轮最多 200 场新增独立单局推进；种子兜底在健康记录中保持 `empty`。
+- 系列缓存和已核验小局 id 必须走统一结构校验；残缺旧局只在当前核验系列范围内保留。
+- 英雄趋势使用显式数据和事件联动，不能依赖另一组件的 DOM 结构与内联样式。
+- 阵容相对指数不是胜率；缺失号位样本在页面与提示词中都不能写成实测胜率，模型文字解读保持按需点击。
 
 ## Risks And Blockers
 
-- Liquipedia 仍处于限流 / 验证状态，没有完成一次真正的 `fresh` 在线抓取验收；需要上游恢复后再跑一轮联网构建，确认主赛程刷新、新赛事页补全与覆盖率变化。
-- 当前 46 场 Liquipedia 系列未匹配：队伍未识别 27、未定位小局 17、比分 / 赛制冲突 2。它们是匹配或上游样本问题，不能靠伪造队名或放宽核验消掉。
-- 生产 CI 若是全新缓存，第一轮只会新增最多 200 场 OpenDota 单局，其余显示为待回补；现有滚动缓存会跨轮续传。上线前需确认 CI 缓存恢复正常，或在受控预热轮次完成补齐；本轮只验证了本地缓存流程，没有触发 CI 重建。
-- 未部署、未推送、未做生产环境回归；未执行真实模型调用。本机只读 Node 预览已停止。
+- Liquipedia 仍处于限流／验证状态，本轮未取得新的 `fresh` 主赛程快照；当前 46 场 Liquipedia 系列未匹配（队伍未识别 27、未定位小局 17、赛制或比分冲突 2）是真实缺口，不能靠放宽核验消除。
+- 本轮最终构建为离线构建；未执行新的联网全站构建、CI 预热或部署后回归。上一轮已有联网预热与本地缓存验证，不代表生产环境已经更新。
+- MCP 的本轮线上英雄别名对账因网络不可达跳过了该子项；离线 MCP 契约检查通过。
+- 未执行真实模型调用；本轮只验证提示词文本与客户端复盘渲染逻辑，真实模型输出质量仍需上线后按需确认。
+- 未推送、未部署、未触发 CI 或定时重建，这些操作仍需用户单独授权。
 
 ## Pending
 
-- Liquipedia 真实刷新与 46 场未匹配系列的后续收敛尚未完成，受上游限流影响。
-- 生产构建缓存持久化、部署后回归与真实模型调用尚未验证。
-- 推送、部署与 CI 预热均需用户另行授权，本轮没有执行。
+- 当前 13 项审查修复无待改代码；等待文档提交。
+- Liquipedia 恢复后的实时刷新、线上持久缓存验证与发布后回归尚未执行。
+- 推送、部署与 CI 触发尚未授权。
 
 ## Next Steps
 
-1. 用户批准后再提交到远程并按发布流程部署；发布后核对生产赛事列表、一个 OpenDota 单局和一条 Liquipedia 系列。
-2. Liquipedia 恢复后运行联网构建，观察 `calendarState` 是否转为 `fresh` 或 `cache`、OpenDota 单局能否归并到新系列、是否仍保持 757 个以上唯一 id。
-3. 如线上的构建缓存未持久化，连续运行两轮受控构建完成单局分批预热，再确认阵容健康记录里的 `deferred` 为 0。
+1. 经用户批准后推送 `develop`，按仓库发布流程合并并通过生产构建缓存预热确认 757 场与独立单局明细稳定。
+2. Liquipedia 恢复后执行联网构建，观察 `calendarState`、46 场未匹配系列与 OpenDota 小局归并是否收敛，并确认真实历史续传状态。
+3. 部署后抽检赛事列表、OpenDota 单局详情、Liquipedia 系列详情、英雄属性筛选与阵容分析交互；若验证真实模型文字解读，需另行批准。
 
 ## Key Files
 
-- 日历与缓存：`src/lib/liquipediaApi.ts`、`src/lib/opendota.ts`、`src/lib/matchHistory.ts`、`src/lib/calendarMerge.ts`、`src/lib/tournamentsApi.ts`、`src/lib/dataHealth.ts`、`src/lib/cachePrune.ts`、`astro.config.mjs`。
-- 系列与明细：`src/lib/matchDraft.ts`、`src/lib/matchSeries.ts`、`src/lib/stratzApi.ts`、`src/lib/tournamentIndex.ts`。
-- 页面与组件：`src/components/DataFreshness.astro`、`src/components/MatchRow.astro`、`src/pages/tournaments.astro`、`src/pages/tournaments/[id].astro`、`src/pages/teams.astro`、`src/pages/matches/[id].astro`。
-- 测试与文档：`scripts/matchHistory.check.ts`、`scripts/matchSeries.check.ts`、`scripts/sourceState.check.ts`、`scripts/cachePrune.check.ts`、`docs/data-sources.md`、`docs/deploy.md`、`docs/draft.md`。
+- 历史与缓存：`src/lib/matchHistory.ts`、`src/lib/opendota.ts`、`src/lib/matchSeries.ts`、`src/lib/matchDraft.ts`、`src/lib/tournamentsApi.ts`、`src/lib/dataHealth.ts`、`src/lib/teamNames.ts`。
+- 阵容与英雄：`src/lib/draftPrompt.ts`、`src/scripts/draftBoard.ts`、`src/components/HeroTrends.astro`、`src/pages/heroes.astro`。
+- 检查：`scripts/matchHistory.check.ts`、`scripts/matchSeries.check.ts`、`scripts/sourceState.check.ts`、`scripts/draftPrompt.check.ts`、`scripts/draftPage.check.ts`、`scripts/heroTrend.check.ts`、`scripts/mcp.check.mjs`。
+- 文档：`docs/data-sources.md`、`docs/deploy.md`、`docs/draft.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
 
 ## Knowledge Base References
 

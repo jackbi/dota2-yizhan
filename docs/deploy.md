@@ -19,7 +19,7 @@
 | `.cache/patches/` | dota2.com 版本列表、每个版本的更新日志、英雄/物品/技能名字表 | 列表 30 分钟，其余 7 天 |
 | `.cache/community/` | NGA 刀塔版块热帖与楼层、虎扑 DOTA2 区列表与帖子详情 | 列表 30 分钟，帖子 2 小时 |
 | `.cache/reddit/` | r/DotA2 与 r/compDota2 热帖 | 1 小时 |
-| `.cache/opendota/` | 队伍索引、最新与历史职业比赛、BP 与选手明细 | 最新 30 分钟，队伍 1 天，分页 7 天，完整明细长期，不完整 30 分钟 / 2 小时 |
+| `.cache/opendota/` | 队伍索引、最新与历史职业比赛（含跨轮续传片段 `pro-history-segment.json`）、BP 与选手明细 | 最新 30 分钟，队伍 1 天，分页 7 天，完整历史续传片段跨轮保留，完整明细长期，不完整 30 分钟 / 2 小时 |
 | `.cache/stratz/` | BP 与选手明细、一周英雄数据 | 完整明细 30 天，不完整 30 分钟 / 2 小时，其余 1 小时 – 7 天 |
 | `.cache/match-series/` | 按日历比赛与核验字段哈希后的系列 BP 结果（`v3-*`） | 完整结果跳过重查，180 天未写入回收 |
 | `.cache/translate/` | 机器翻译结果 | 永久 |
@@ -83,8 +83,13 @@
 排序优先级是 `empty` → `stale` → `cache` → `fresh`；带 `warning` 的记录会额外打印警告，
 GitHub Actions 下还会输出非阻断的 `::warning title=…::…`，不会发外部消息。赛事健康记录把
 Liquipedia 快照与 OpenDota 赛果时间分开，阵容健康记录给出系列覆盖率、完整 / 部分系列、完整
-单局、待回补单局与 `team` / `schedule` / `conflict` / `detail` 四类缺数原因。原始记录在
+单局、待回补单局与 `team` / `schedule` / `conflict` / `detail` 四类缺数原因。OpenDota 90 天
+历史索引尚未接续完整时，赛事记录会写入 `historyComplete`、续传游标 `historyResumeCursor`、
+页数与原因并产生 `warning`；种子兜底会记录 `seedFallback`，来源状态保持 `empty`。原始记录在
 `.cache/health/`，dev 下不会自动汇总，可以直接翻。
+
+开发模式下打开赛事页不会触发集中预取 200 场 OpenDota 单局明细；未缓存的独立单局仍在列表里，
+点开某场详情页时只请求该场。正式构建维持每轮最多新增 200 场的额度，离线构建只读缓存。
 
 ## 两套 adapter：默认 Node，`DEPLOY_TARGET=cloudflare` 出 Workers 产物
 
