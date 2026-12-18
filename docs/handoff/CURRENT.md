@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T13:07:26+08:00"
+updated_at: "2026-12-18T13:07:50+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "79e4dff061e832f9227a9a3fd62d6db416eb0475"
-head_subject: "fix(events): 修复活动攻略生命周期接线"
+recorded_head: "ea5828e3b982548c631ff8499cdf5e8eefee770c"
+head_subject: "docs: 记录审查修复与验证结果"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: true
-dirty_code_files: ["docs/events.md", "docs/replay.md"]
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "2b663d4f5d577a02cbad699ba781c41e75bd707ac423f298057ff532b31d8659"
+worktree_dirty: false
+dirty_code_files: []
+dirty_handoff_files: []
+code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
 # Project Handoff
