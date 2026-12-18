@@ -1,20 +1,23 @@
 import path from 'node:path';
+import { rm } from 'node:fs/promises';
 import type { TeamRef } from '../data/types';
 import { cacheFile as cachePath, readCacheJson, writeCacheFile } from './buildCache';
 import { fetchHeroListCached } from './heroList';
 import {
+	backfillHistory,
 	HISTORY_DAYS,
 	HISTORY_PAGE_LIMIT,
 	HISTORY_VERSION,
-	historyPageFinished,
 	historyPriorCoversStart,
 	mergeHistoryRows,
-	sortHistoryRows,
 	type HistoryMatch,
 	type HistoryMeta,
+	type HistorySegment,
+	type HistoryStatus,
 } from './matchHistory.ts';
 import { createPace } from './pace';
 import { draftFieldsComplete, incompleteDetailTtlSeconds } from './matchSeries.ts';
+import { normalizedTeamName } from './teamNames.ts';
 
 /**
  * OpenDota 数据层：队伍解析，以及比赛候选与明细。
@@ -130,8 +133,6 @@ async function cachedDerived<TRaw, TValue>(
 	return value;
 }
 
-const norm = (value: string): string => value.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
-
 // ---------------------------------------------------------------- 英雄
 
 export interface HeroInfo {
@@ -240,6 +241,17 @@ let teamIndexPromise: Promise<Map<string, OdTeam>> | null = null;
 /** proMatches 仅返回最近一页。保存按局号去重的近期索引，每轮限量回补。 */
 let history: Promise<OdProMatch[]> | undefined;
 export let proFetchedAt: number | null = null;
+export let historyStatus: HistoryStatus = {
+	complete: false,
+	pagesFetched: 0,
+	resumeCursor: null,
+	reason: null,
+};
+
+export function getOpenDotaHistoryStatus(): HistoryStatus {
+	return { ...historyStatus };
+}
+
 export function recentGames(): Promise<OdProMatch[]> {
 	return history ??= (async () => {
 		const nowMs = Date.now();
@@ -252,44 +264,42 @@ export function recentGames(): Promise<OdProMatch[]> {
 
 		const previousEntry = await readCache<OdProMatch[]>('pro-history');
 		const metaEntry = await readCache<HistoryMeta>('pro-history-meta');
-		const previous = (previousEntry?.value ?? []).filter(r => r.match_id > 0 && r.start_time > 0);
+		const segmentEntry = await readCache<HistorySegment>('pro-history-segment');
+		const previous = (Array.isArray(previousEntry?.value) ? previousEntry.value : [])
+			.filter(r => r && r.match_id > 0 && r.start_time > 0);
 		const now = Math.floor(nowMs / 1000);
 		const since = now - HISTORY_DAYS * DAY_SECONDS;
 		const previousMeta = metaEntry?.value ?? null;
-		const chain = new Map<number, OdProMatch>();
-		for (const row of current) if (row.start_time >= since) chain.set(row.match_id, row);
-		// 先只返回“旧完整缓存 + 最新页（及本轮补到的连续段）”。中间若有缺口，不把残缺结果写成完整历史。
-		if (OFFLINE) return sortHistoryRows([...new Map([...previous.filter(r => r.start_time >= since), ...chain].map(r => [r.match_id, r])).values()]);
+		const priorComplete = historyPriorCoversStart(previous, previousMeta, since);
+		const result = await backfillHistory({
+			since,
+			head: current,
+			previous,
+			priorComplete,
+			savedSegment: segmentEntry?.value ?? null,
+			limit: HISTORY_PAGE_LIMIT,
+			loadPage: cursor => cachedJson<OdProMatch[]>('history-' + cursor,
+				API + '/proMatches?less_than_match_id=' + cursor, 7 * DAY_SECONDS),
+		});
+		historyStatus = result.status;
 
-		const trustedPrior = historyPriorCoversStart(previous, previousMeta, since);
-		const known = new Set(previous.map(r => r.match_id));
-		let joined = trustedPrior && current.some(r => known.has(r.match_id));
-		let complete = joined;
-		let cursor = Math.min(...current.map(r => r.match_id));
-		for (let i = 0; !complete && Number.isFinite(cursor) && i < HISTORY_PAGE_LIMIT; i++) {
-			const page = await cachedJson<OdProMatch[]>('history-' + cursor,
-				API + '/proMatches?less_than_match_id=' + cursor, 7 * DAY_SECONDS);
-			if (!Array.isArray(page)) break;
-			for (const row of page) if (row.match_id > 0 && row.start_time >= since) chain.set(row.match_id, row);
-			if ((trustedPrior && page.some(r => known.has(r.match_id))) || historyPageFinished(page, since)) {
-				complete = true;
-				break;
+		if (!OFFLINE) {
+			if (result.status.complete) {
+				const saved = mergeHistoryRows(priorComplete ? previous : [], result.rows, since);
+				if (saved.rows.length && (saved.changed || previousEntry === null)) await writeCache('pro-history', saved.rows);
+				if (previousMeta?.version !== HISTORY_VERSION || !previousMeta.complete || previousMeta.since !== since) {
+					await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: true, since });
+				}
+				await rm(cachePath(CACHE_DIR, 'pro-history-segment.json'), { force: true }).catch(() => undefined);
+			} else {
+				if (result.segment) await writeCache('pro-history-segment', result.segment);
+				else await rm(cachePath(CACHE_DIR, 'pro-history-segment.json'), { force: true }).catch(() => undefined);
+				if (previousMeta?.complete && !priorComplete) {
+					await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: false, since });
+				}
 			}
-			const next = Math.min(...page.map(r => r.match_id));
-			if (!Number.isFinite(next) || next >= cursor) break;
-			cursor = next;
 		}
-		const rows = sortHistoryRows([...new Map([...previous.filter(r => r.start_time >= since), ...chain].map(r => [r.match_id, r])).values()]);
-		if (complete) {
-			const saved = mergeHistoryRows(previous, [...chain.values()], since);
-			if (saved.rows.length && (saved.changed || previousEntry === null)) await writeCache('pro-history', saved.rows);
-			if (!previousMeta?.complete || previousMeta.since !== since) {
-				await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: true, since });
-			}
-		} else if (previousMeta?.complete && !trustedPrior) {
-			await writeCache<HistoryMeta>('pro-history-meta', { version: HISTORY_VERSION, complete: false, since });
-		}
-		return rows;
+		return result.rows;
 	})();
 }
 
@@ -315,7 +325,7 @@ async function getTeamIndex(): Promise<Map<string, OdTeam>> {
 
 		for (const team of list) {
 			if (!team.name) continue;
-			put(`n:${norm(team.name)}`, { team_id: team.team_id, name: team.name, tag: team.tag ?? null }, team.last_match_time ?? 0);
+			put(`n:${normalizedTeamName(team.name)}`, { team_id: team.team_id, name: team.name, tag: team.tag ?? null }, team.last_match_time ?? 0);
 		}
 		// `/api/teams` 只给评分前 1000 的队伍，三线队往往只出现在 proMatches 里。
 		const pro = await recentGames();
@@ -327,13 +337,13 @@ async function getTeamIndex(): Promise<Map<string, OdTeam>> {
 			for (const [name, id] of pairs) {
 				if (!name || !id) continue;
 				// proMatches 里出现过的队伍一定打过最近的职业比赛，按开赛时间参与比较。
-				put(`n:${norm(name)}`, { team_id: id, name, tag: null }, match.start_time ?? 0);
+				put(`n:${normalizedTeamName(name)}`, { team_id: id, name, tag: null }, match.start_time ?? 0);
 			}
 		}
 		// 队标单独一轮，避免短队标覆盖真实队名。
 		for (const team of list) {
 			if (!team.tag) continue;
-			const key = `t:${norm(team.tag)}`;
+			const key = `t:${normalizedTeamName(team.tag)}`;
 			if (!index.has(key)) index.set(key, team);
 		}
 		return index;
@@ -346,14 +356,14 @@ async function getTeamIndex(): Promise<Map<string, OdTeam>> {
  * 队名一致可以直接采信；只对得上队标时必须回查一次，短队标撞名的情况很多。
  */
 export async function resolveTeam(team: TeamRef): Promise<OdTeam | null> {
-	const key = norm(team.name);
+	const key = normalizedTeamName(team.name);
 	if (!key) return null;
 	const index = await getTeamIndex();
 	const byName = index.get(`n:${key}`);
 	if (byName) return byName;
 	// 仅接受明确的别名（如 Xipto Esports → Xipto），不模糊匹配短队标。
 	for (const alias of [team.wiki, team.name.replace(/\s+esports$/i, '')]) {
-		const candidate = alias && index.get('n:' + norm(alias));
+		const candidate = alias && index.get('n:' + normalizedTeamName(alias));
 		if (candidate) return candidate;
 	}
 	const byTag = index.get(`t:${key}`);
@@ -363,7 +373,7 @@ export async function resolveTeam(team: TeamRef): Promise<OdTeam | null> {
 		`${API}/teams/${byTag.team_id}`,
 		7 * DAY_SECONDS,
 	);
-	if (info && (norm(info.name ?? '') === key || norm(info.tag ?? '') === key)) return byTag;
+	if (info && (normalizedTeamName(info.name ?? '') === key || normalizedTeamName(info.tag ?? '') === key)) return byTag;
 	return null;
 }
 
@@ -387,7 +397,7 @@ export async function getTeamNameIndex(): Promise<[string, number][]> {
  * 查表这件事现在整体搬到构建期了，浏览器那边不再需要这份规则。
  */
 export function normalizeTeamName(value: string): string {
-	return norm(value);
+	return normalizedTeamName(value);
 }
 
 // ---------------------------------------------------------------- 比赛英雄

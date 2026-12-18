@@ -67,8 +67,9 @@ export const teamForm = (teamId) => load(`/api/draft/foe?id=${teamId}`, { ttl: 6
 /**
  * 队名的正规化规则。
  *
- * **必须和 `src/scripts/draftBoard.ts` 里那行一模一样**：`/draft-teams.json` 的键就是按它生成的，
- * 差一个字符就会「页面上查得到、MCP 里查不到」。`scripts/mcp.check.mjs` 会拿真实的队名核对。
+ * **必须和 `src/lib/teamNames.ts` 的 `normalizedTeamName()` 一模一样**：`/draft-teams.json`
+ * 的键就是按它生成的，差一个字符就会「页面上查得到、MCP 里查不到」。
+ * `scripts/matchSeries.check.ts` 与 `scripts/mcp.check.mjs` 都会拿同一组队名核对。
  */
 export const normTeamName = (value) => String(value).toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
 

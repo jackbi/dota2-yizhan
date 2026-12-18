@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { seedEvents } from '../data/tournaments';
-import { readCacheJson, readRawJson, writeCacheFile } from './buildCache';
-import { reportSource } from './dataHealth';
+import { readCacheJson, writeCacheFile } from './buildCache';
+import { calendarSourceState, reportSource } from './dataHealth';
 import { applyEventTiers, tierMapOf } from './leagueTier';
 import type { LeagueTierInfo } from './liquipediaParse';
 import {
@@ -12,11 +12,11 @@ import {
 } from './liquipediaApi';
 import { routeSlug } from './routeSlug';
 import { mergeCalendar } from './calendarMerge.ts';
-import { DIRECT_GAME_PREFETCH_BUDGET, loadMatchDrafts, matchDraftCacheFile } from './matchDraft';
-import { recentGames, proFetchedAt } from './opendota';
+import { DIRECT_GAME_PREFETCH_BUDGET, loadMatchDrafts, readVerifiedGameIds } from './matchDraft';
+import { getOpenDotaHistoryStatus, recentGames, proFetchedAt } from './opendota';
+import { normalizedTeamName } from './teamNames.ts';
 import { isPlaceholderLogo } from './teamLogoSource';
 import { localizeTeamLogos } from './teamLogos';
-import type { MatchSeriesDraft } from './matchSeries.ts';
 import type { HistoryMatch } from './matchHistory.ts';
 
 import type {
@@ -43,6 +43,7 @@ import type {
  */
 
 const OPENDOTA_LIVE_URL = 'https://api.opendota.com/api/live';
+const IS_DEV = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
 
 const CACHE_FILE = path.join(process.cwd(), '.cache', 'tournaments.json');
 
@@ -169,11 +170,6 @@ function proResults(list: HistoryMatch[]): EsportsMatch[] {
 
 // ---------------------------------------------------------------- 组装
 
-/** 归一化队名，用于跨数据源判重。 */
-function normTeam(name: string): string {
-	return name.toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
-}
-
 /**
  * 从 `sourceUrl` 取回 Liquipedia 的页面路径（去掉主机与锚点），给赛事页补全用。
  * 只认站内自己拼出来的 liquipedia 链接，不是用户输入。
@@ -206,7 +202,7 @@ function buildEvents(matches: EsportsMatch[]): EsportsEvent[] {
 		const teams = new Map<string, TeamRef>();
 		for (const match of sorted) {
 			for (const team of [match.home, match.away]) {
-				const key = normTeam(team.name);
+				const key = normalizedTeamName(team.name);
 				const existing = teams.get(key);
 				if (existing) {
 					if (!existing.logo && team.logo) existing.logo = team.logo;
@@ -271,20 +267,33 @@ async function assemble(): Promise<TournamentsBundle> {
 	const lpMatches = allMatches.filter(match => match.source === 'liquipedia').length;
 	const standalone = allMatches.filter(match => match.source === 'opendota').length;
 	const events = bundle.events.length;
-	const state = events === 0 ? 'empty' : bundle.calendarState === 'stale' ? 'stale'
-		: bundle.calendarState === 'fresh' ? 'fresh' : 'cache';
+	const seedFallback = bundle.sources.some(source => source.id === 'seed');
+	const history = getOpenDotaHistoryStatus();
+	const state = calendarSourceState(bundle.calendarState, events, seedFallback);
 	const sources = bundle.sources.map((source) => `${source.label}${source.ok ? '' : '（不可用）'}`).join(' / ');
 	const time = (value?: string) => value ? value.slice(0, 16).replace('T', ' ') + ' UTC' : '尚未取得';
 	const issues: string[] = [];
 	if (bundle.calendarState === 'stale') issues.push('Liquipedia 主赛程本轮未抓到，正在使用 ' + time(bundle.calendarAt) + ' 的旧快照');
 	if (bundle.calendarState === 'empty') issues.push('Liquipedia 主赛程与本地快照都没有可用数据');
 	if (!bundle.sources.find(source => source.id === 'opendota')?.ok) issues.push('OpenDota 最新赛果索引已超过 30 分钟或尚未取得');
+	if (!history.complete) {
+		const why = history.reason === 'page-limit' ? `本轮已到 ${history.pagesFetched} 页上限`
+			: history.reason === 'fetch-failed' ? '某页请求失败'
+				: history.reason === 'invalid-page' ? '分页响应格式异常'
+					: history.reason === 'stalled' ? '分页游标没有前进'
+						: history.reason === 'no-head' ? '最新赛果页不可用'
+							: '尚未完成接续';
+		const resume = history.resumeCursor ? `，下次从比赛 #${history.resumeCursor} 之前继续` : '';
+		issues.push(`OpenDota 90 天历史索引尚未完整（${why}${resume}），当前只展示已连续接上的片段`);
+	}
 	if (bundle.sources.some(source => source.id === 'seed')) issues.push('赛程已退回本地种子，需检查上游');
 	await reportSource('tournaments', '赛事日历', state,
-		`${events} 个赛事、${allMatches.length} 场（Liquipedia 系列 ${lpMatches}，OpenDota 单局 ${standalone}，进行中 ${bundle.live.length}）；Liquipedia 快照 ${time(bundle.calendarAt)}（${bundle.calendarState ?? '未知'}），OpenDota 赛果 ${time(bundle.resultsAt)}；来源：${sources}`,
+		`${events} 个赛事、${allMatches.length} 场（Liquipedia 系列 ${lpMatches}，OpenDota 单局 ${standalone}，进行中 ${bundle.live.length}）；Liquipedia 快照 ${time(bundle.calendarAt)}（${bundle.calendarState ?? '未知'}），OpenDota 赛果 ${time(bundle.resultsAt)}，90 天历史${history.complete ? '已完整接续' : '尚未完整接续'}；来源：${sources}`,
 		{ warning: issues.length ? issues.join('；') : undefined,
 			metrics: { events, liquipediaMatches: lpMatches, openDotaStandalone: standalone, live: bundle.live.length,
-				calendarState: bundle.calendarState ?? 'unknown', calendarAt: bundle.calendarAt ?? null, resultsAt: bundle.resultsAt ?? null, degraded: bundle.degraded } });
+				calendarState: bundle.calendarState ?? 'unknown', calendarAt: bundle.calendarAt ?? null, resultsAt: bundle.resultsAt ?? null,
+				degraded: bundle.degraded, seedFallback, historyComplete: history.complete,
+				historyPagesFetched: history.pagesFetched, historyResumeCursor: history.resumeCursor, historyReason: history.reason } });
 	return bundle;
 }
 
@@ -292,9 +301,7 @@ async function verifiedGameIds(rows: EsportsMatch[]): Promise<Map<string, number
 	const result = new Map<string, number[]>();
 	for (const row of rows) {
 		if (row.source !== 'liquipedia') continue;
-		const saved = await readRawJson<MatchSeriesDraft>(matchDraftCacheFile(row));
-		if (!saved || !Array.isArray(saved.games)) continue;
-		const ids = saved.games.map(game => game.matchId).filter(id => Number.isSafeInteger(id) && id > 0);
+		const ids = await readVerifiedGameIds(row);
 		if (ids.length) result.set(row.id, ids);
 	}
 	return result;
@@ -345,9 +352,13 @@ async function assembleBundle(): Promise<TournamentsBundle> {
 	const results = proResults(history.filter(row => row.start_time >= nowSec - 35 * 86400));
 	const merged = mergeCalendar(calendar, [...results, ...(live ?? [])], nowSec, verified);
 	const missing = new Map<string, import('./matchDraft').MatchDraftMiss>();
-	// 在生成静态路由前集中预取，详情页只读结果；单局明细每次构建限量新增，避免首轮超时和空页。
-	const drafts = await loadMatchDrafts(merged, missing, { directGameBudget: offline ? 0 : DIRECT_GAME_PREFETCH_BUDGET });
-	const visible = merged.filter(match => match.source === 'liquipedia' || match.status === 'live' || drafts.has(match.id));
+	/*
+	 * 正式构建在生成静态路由前集中预取，详情页只读结果；单局明细每次构建限量新增，避免首轮超时和空页。
+	 * dev 访问赛事页时不预热整个 200 场配额，OpenDota 独立单局仍保留在列表里，点开某场时详情路由只取该场。
+	 */
+	const drafts = IS_DEV ? new Map() : await loadMatchDrafts(merged, missing, { directGameBudget: offline ? 0 : DIRECT_GAME_PREFETCH_BUDGET });
+	const visible = merged.filter(match => match.source === 'liquipedia' || match.status === 'live' ||
+		(IS_DEV ? match.source === 'opendota' : drafts.has(match.id)));
 	const events = sortEvents(buildEvents(visible.filter(match => !match.id.startsWith('od-live-'))));
 	if (cached) applyEventTiers(events, tierMapOf(cached.events));
 	applyEventTiers(events, eventTiers);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sourceState } from '../src/lib/dataHealth.ts';
+import { calendarSourceState, sourceState } from '../src/lib/dataHealth.ts';
 
 /**
  * 「这一源的数据是从哪来的」这份说明要如实。
@@ -37,6 +37,16 @@ const ok = (label: string): void => {
 	ok('状态：先看有没有数据，再看它是不是本轮抓的');
 }
 
+// 1b. 种子兜底是“没有主数据”，不是“缓存命中”。
+{
+	assert.equal(calendarSourceState('empty', 4, true), 'empty', '主赛程为空、页面退回种子数据时健康状态仍必须是 empty');
+	assert.equal(calendarSourceState('empty', 4, false), 'empty', '日历本身为空时不能写成 cache');
+	assert.equal(calendarSourceState('stale', 4, false), 'stale');
+	assert.equal(calendarSourceState('fresh', 4, false), 'fresh');
+	assert.equal(calendarSourceState('cache', 4, false), 'cache');
+	ok('日历状态：种子兜底不能把空上游洗成 cache');
+}
+
 // 2. 接线：状态要取自**主数据（列表）**的来源，不能取自会被详情/正文顶起来的模块级计数
 {
 	const ROOT = new URL('../', import.meta.url);
@@ -71,6 +81,16 @@ const ok = (label: string): void => {
 	assert.match(config, /if \(record\.warning\) logger\.warn/, '健康记录带 warning 时要输出构建警告');
 	assert.match(config, /GITHUB_ACTIONS === 'true'[\s\S]*?::warning title=/, 'GitHub Actions 中要以非阻断告警呈现异常');
 	assert.ok(!/skip:\s*\[[^\]]*'match-series'/.test(config), '系列缓存必须纳入 180 天回收，不能再永久豁免');
+	const tournaments = read('tournamentsApi.ts');
+	assert.match(tournaments, /readVerifiedGameIds\(row\)/, '赛事去重必须走阵容缓存导出的结构/冲突校验');
+	assert.ok(!tournaments.includes('matchDraftCacheFile'), '赛事组装层不能绕过 matchDraft 直接读取系列缓存文件');
+	assert.match(tournaments, /const drafts = IS_DEV \? new Map\(\) : await loadMatchDrafts/, '开发模式必须跳过聚合阶段 200 场预取');
+	assert.match(tournaments, /IS_DEV \? match\.source === 'opendota' : drafts\.has\(match\.id\)/, '开发模式仍要保留 OpenDota 独立单局供详情页按需取数');
+	assert.match(tournaments, /getOpenDotaHistoryStatus\(\)/, '赛事健康记录要读取 OpenDota 历史续传状态');
+	assert.match(tournaments, /historyComplete: history\.complete/, '历史是否完整要写入健康指标');
+	assert.match(tournaments, /historyResumeCursor: history\.resumeCursor/, '历史续传游标要写入健康指标');
+	assert.match(tournaments, /OpenDota 90 天历史索引尚未完整/, '历史索引有缺口时必须产生构建警告');
+	assert.match(tournaments, /seedFallback, historyComplete: history\.complete/, 'seed 兜底标记要进入健康指标');
 	ok('监控：过期、异常与缓存回收都有独立接线');
 }
 

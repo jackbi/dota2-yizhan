@@ -22,6 +22,7 @@ import {
 	coversBothTeams,
 	isCompleteSeries,
 	mergeSeriesDrafts,
+	parseSeriesDraft,
 	seriesConflicts,
 	seriesNearAnchor,
 	toGames,
@@ -120,7 +121,6 @@ async function fetchAnyDetail(matchId: number): Promise<NormalizedDraft | null> 
 
 export type MatchDraftMiss = 'team' | 'schedule' | 'conflict' | 'detail';
 type Miss = MatchDraftMiss;
-const misses: Record<Miss, number> = { team: 0, schedule: 0, conflict: 0, detail: 0 };
 
 /** 找锚点时最多试几场：候选已按时间接近度排序，靠前的才可能是日历里的这一场。 */
 const MAX_ANCHOR_ATTEMPTS = 3;
@@ -291,6 +291,19 @@ function conflictsWithCalendar(match: EsportsMatch, series: MatchSeriesDraft): b
 		series.total, homeWins, awayWins);
 }
 
+/**
+ * 给赛程去重读取“已经由这套缓存逻辑核验过”的小局 id。
+ *
+ * 缓存形状、局号与赛程冲突都走写入方的同一套校验；坏文件或与当前赛制/比分不一致的旧结果
+ * 一律返回空数组，不能让另一处代码绕过合并规则直接信里面的 id。
+ */
+export async function readVerifiedGameIds(match: EsportsMatch): Promise<number[]> {
+	const raw = await readRawJson<unknown>(matchDraftCacheFile(match));
+	const series = parseSeriesDraft(raw);
+	if (!series || conflictsWithCalendar(match, series)) return [];
+	return series.games.map(game => game.matchId);
+}
+
 function hasStoredDetail(id: number): boolean {
 	return existsSync('.cache/stratz/match-' + id + '.json') || existsSync('.cache/opendota/match-' + id + '.json');
 }
@@ -301,7 +314,7 @@ async function resolveForBuild(match: EsportsMatch, heroes: Map<number, HeroInfo
 	const rememberedMiss = memoryMisses.get(match.id);
 	if (rememberedMiss) return { series: null, miss: rememberedMiss };
 	const file = matchDraftCacheFile(match);
-	const saved = match.status === 'completed' ? await readRawJson<MatchSeriesDraft>(file) : null;
+	const saved = match.status === 'completed' ? parseSeriesDraft(await readRawJson<unknown>(file)) : null;
 	const savedUsable = !!saved && !conflictsWithCalendar(match, saved);
 	if (savedUsable && isCompleteSeries(saved)) {
 		memoryDrafts.set(match.id, saved);

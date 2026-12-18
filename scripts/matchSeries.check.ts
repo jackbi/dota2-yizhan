@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+	COMPLETE_BAN_MINIMUM,
+	COMPLETE_PICK_COUNT,
+	COMPLETE_PLAYER_COUNT,
 	SERIES_WINDOW_SECONDS,
 	directGameId,
 	draftQuality,
 	draftFieldsComplete,
+	draftFieldsSatisfied,
 	byStartTime,
 	coversBothTeams,
 	isCompleteSeries,
 	mergeSeriesDrafts,
+	parseSeriesDraft,
 	seriesConflicts,
 	incompleteDetailTtlSeconds,
 	RECENT_INCOMPLETE_TTL_SECONDS,
@@ -19,7 +25,8 @@ import {
 	type NormalizedDraft,
 } from '../src/lib/matchSeries.ts';
 import type { HeroInfo } from '../src/lib/opendota.ts';
-import { teamNameKeys, teamNamesOverlap } from '../src/lib/teamNames.ts';
+import { normalizedTeamName, teamNameKeys, teamNamesOverlap } from '../src/lib/teamNames.ts';
+import { normTeamName } from '../mcp/data.mjs';
 import { mergeCalendar, sameTeams } from '../src/lib/calendarMerge.ts';
 import type { EsportsMatch } from '../src/data/types.ts';
 
@@ -180,6 +187,34 @@ assert.equal(isCompleteSeries({ games: [{ ...completeGame, duration: 0 }], total
 assert.equal(isCompleteSeries({ games: [{ ...completeGame, ordinal: 2 }], total: 1 }), false, '序号越界的缓存不能复用');
 assert.equal(draftFieldsComplete(homeIsDire), false, '两名选手、两个挑选的原始明细不算完整');
 assert.equal(draftFieldsComplete({ duration: 1800, radiantWin: false, picksBans: completeGame.picks.map(() => ({ heroId: 0, isPick: true, isRadiant: true })), players: [] }), false, '英雄 id 为 0 的占位项不算有效样本');
+{
+	const evidence = {
+		duration: 1800,
+		winnerKnown: true,
+		playerHeroIds: Array.from({ length: COMPLETE_PLAYER_COUNT }, () => 1),
+		pickHeroIds: Array.from({ length: COMPLETE_PICK_COUNT }, () => 1),
+		banHeroIds: Array.from({ length: COMPLETE_BAN_MINIMUM }, () => 2),
+	};
+	assert.equal(draftFieldsSatisfied(evidence), true, '共享完整度规则接受齐全的原始/投影计数');
+	assert.equal(draftFieldsSatisfied({ ...evidence, duration: 0 }), false, '缺时长不完整');
+	assert.equal(draftFieldsSatisfied({ ...evidence, winnerKnown: false }), false, '缺胜负不完整');
+	assert.equal(draftFieldsSatisfied({ ...evidence, playerHeroIds: evidence.playerHeroIds.slice(0, -1) }), false, '不足 10 名选手不完整');
+	assert.equal(draftFieldsSatisfied({ ...evidence, pickHeroIds: evidence.pickHeroIds.slice(0, -1) }), false, '不足 10 个挑选不完整');
+	assert.equal(draftFieldsSatisfied({ ...evidence, banHeroIds: evidence.banHeroIds.slice(0, -1) }), false, '不足 14 个禁用不完整');
+}
+assert.ok(parseSeriesDraft({ games: [completeGame], total: 1 }), '结构完整的系列缓存应通过统一校验');
+assert.equal(parseSeriesDraft({ games: [{ ...completeGame, ordinal: 2 }], total: 1 }), null, '局号越界的缓存要被拒收');
+assert.equal(parseSeriesDraft({ games: [], total: 0 }), null, '总局数为 0 的缓存要被拒收');
+assert.equal(parseSeriesDraft({
+	games: [{ ...completeGame, matchId: 100, ordinal: 1 }, { ...completeGame, matchId: 101, ordinal: 1 }],
+	total: 2,
+}), null, '重复局号的缓存要被拒收');
+assert.equal(parseSeriesDraft({
+	games: [{ ...completeGame, matchId: 100, ordinal: 1 }, { ...completeGame, matchId: 100, ordinal: 2 }],
+	total: 2,
+}), null, '重复比赛 id 的缓存要被拒收');
+assert.equal(parseSeriesDraft({ games: [{ ...completeGame, picks: 'bad' }], total: 1 }), null, 'BP 数组损坏的缓存要被拒收');
+assert.equal(parseSeriesDraft(null), null, '空缓存不是有效系列');
 assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 600), RECENT_INCOMPLETE_TTL_SECONDS, '刚完赛的不完整明细 30 分钟后重查');
 assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 23 * 3600), RECENT_INCOMPLETE_TTL_SECONDS, '24 小时内的完赛仍按短间隔补 BP');
 assert.equal(incompleteDetailTtlSeconds(1_800_000_000, 2400, 1_800_000_000 + 2400 + 25 * 3600), INCOMPLETE_RETRY_TTL_SECONDS, '超过 24 小时仍缺失时改用 2 小时重试');
@@ -212,6 +247,32 @@ assert.deepEqual(
 	[[900, 1], [902, 3]],
 	'旧缓存缺第 2 局时，合并不能把已有的第 3 局前移',
 );
+{
+	const incompleteThreeOfThree = {
+		games: [
+			{ ...completeGame, matchId: 900, ordinal: 1 },
+			{ ...completeGame, matchId: 901, ordinal: 2, duration: 0 },
+			{ ...completeGame, matchId: 902, ordinal: 3 },
+		],
+		total: 3,
+	};
+	const oneFresh = { games: [{ ...completeGame, matchId: 900, ordinal: 1, duration: 1800 }], total: 3 };
+	const mergedPartial = mergeSeriesDrafts(incompleteThreeOfThree, oneFresh);
+	assert.deepEqual(
+		mergedPartial.games.map(game => [game.matchId, game.ordinal]),
+		[[900, 1], [901, 2], [902, 3]],
+		'旧缓存 3/3 条但字段不完整时，新结果只回第 1 局也必须保留旧第 2、3 局，不能被裁成残档',
+	);
+	assert.equal(mergedPartial.total, 3);
+
+	const fourSaved = {
+		games: [900, 901, 902, 903].map((matchId, index) => ({ ...completeGame, matchId, ordinal: index + 1 })),
+		total: 4,
+	};
+	const shrunk = mergeSeriesDrafts(fourSaved, { games: [{ ...completeGame, matchId: 900, ordinal: 1 }], total: 3 });
+	assert.deepEqual(shrunk.games.map(game => game.matchId), [900, 901, 902], '系列修正为 3 局后不能复活旧第 4 局');
+	assert.deepEqual(shrunk.games.map(game => game.ordinal), [1, 2, 3]);
+}
 
 assert.equal(
 	seriesConflicts({ bo: 3, status: 'completed', homeScore: 1, awayScore: 2 }, 4, 1, 3),
@@ -246,6 +307,17 @@ assert.equal(sameTeamName({ name: 'LEGION (academy)' }, 'LEGION'), false, '青�
 assert.equal(sameTeamName({ name: 'GamerLegion' }, 'LEGION'), false, '包含关系不能误认成同队');
 assert.equal(sameTeamName({ name: 'Team Spirit' }, 'Spirit'), false, '不擅自去掉开头的 Team');
 assert.equal(sameTeamName({ name: 'SOLID' }, 'Amaru Flame'), false, '不同队名不能靠时间接近硬配');
+for (const name of ['Team Spirit', 'Team. Spirit', 'LVL UP', 'Level Up Esports', '中国战队(team)', 'Natus Vincere']) {
+	assert.equal(normTeamName(name), normalizedTeamName(name), `MCP 与站点必须使用同一队名归一规则：${name}`);
+}
+{
+	const opendotaSource = readFileSync(new URL('../src/lib/opendota.ts', import.meta.url), 'utf8');
+	const tournamentsSource = readFileSync(new URL('../src/lib/tournamentsApi.ts', import.meta.url), 'utf8');
+	assert.match(opendotaSource, /import \{ normalizedTeamName \} from '\.\/teamNames\.ts'/, 'OpenDota 层要复用共享队名归一');
+	assert.ok(!/const norm\s*=/.test(opendotaSource), 'OpenDota 层不能再保留一份队名正则');
+	assert.match(tournamentsSource, /import \{ normalizedTeamName \} from '\.\/teamNames\.ts'/, '赛事组装层要复用共享队名归一');
+	assert.ok(!/function normTeam\(/.test(tournamentsSource), '赛事组装层不能再保留一份队名正则');
+}
 
 
 const baseMatch = (id: string, overrides: Partial<EsportsMatch> = {}): EsportsMatch => ({

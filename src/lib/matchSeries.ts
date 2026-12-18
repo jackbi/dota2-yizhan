@@ -217,6 +217,87 @@ export function directGameId(id: string): number | null {
 	return raw ? Number(raw[1]) || null : null;
 }
 
+/** 一局完整明细必须凑齐的数量；原始响应与页面投影共用这一组判据。 */
+export const COMPLETE_PLAYER_COUNT = 10;
+export const COMPLETE_PICK_COUNT = 10;
+export const COMPLETE_BAN_MINIMUM = 14;
+
+export interface DraftCompleteness {
+	duration: number;
+	winnerKnown: boolean;
+	playerHeroIds: readonly number[];
+	pickHeroIds: readonly number[];
+	banHeroIds: readonly number[];
+}
+
+/**
+ * 原始明细与页面投影只负责把各自字段数出来，再交给这一条规则判断完整度。
+ * 把阈值和胜负/时长条件放在一处，避免两个入口以后各自漂移。
+ */
+export function draftFieldsSatisfied(fields: DraftCompleteness): boolean {
+	return fields.duration > 0 && fields.winnerKnown &&
+		fields.playerHeroIds.length === COMPLETE_PLAYER_COUNT &&
+		fields.playerHeroIds.every(heroId => heroId > 0) &&
+		fields.pickHeroIds.length === COMPLETE_PICK_COUNT &&
+		fields.pickHeroIds.every(heroId => heroId > 0) &&
+		fields.banHeroIds.length >= COMPLETE_BAN_MINIMUM &&
+		fields.banHeroIds.every(heroId => heroId > 0);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isDraftHero(value: unknown): value is MatchDraftHero {
+	return isRecord(value) &&
+		Number.isSafeInteger(value.heroId) && Number(value.heroId) > 0 &&
+		typeof value.name === 'string' && typeof value.img === 'string' &&
+		(value.team === 0 || value.team === 1);
+}
+
+function isDraftPlayer(value: unknown): value is MatchDraftPlayer {
+	return isRecord(value) &&
+		Number.isSafeInteger(value.heroId) && Number(value.heroId) > 0 &&
+		typeof value.heroName === 'string' && typeof value.heroImg === 'string' &&
+		typeof value.name === 'string' && typeof value.home === 'boolean' &&
+		typeof value.kills === 'number' && Number.isFinite(value.kills) && value.kills >= 0 &&
+		typeof value.deaths === 'number' && Number.isFinite(value.deaths) && value.deaths >= 0 &&
+		typeof value.assists === 'number' && Number.isFinite(value.assists) && value.assists >= 0;
+}
+
+/**
+ * 读取系列缓存时先过一遍结构校验。
+ *
+ * 缓存文件可能来自被中断的旧版本或被手工改坏；只检查 `games` 是不是数组会让后面的
+ * 去重、合并和页面渲染直接信任半截数据。这里要求局号/比赛 id 唯一且合法、每局数组齐全，
+ * 不合法就整体当没命中，下次重新抓。
+ */
+export function parseSeriesDraft(value: unknown): MatchSeriesDraft | null {
+	if (!isRecord(value)) return null;
+	const { total, games } = value;
+	if (!Number.isSafeInteger(total) || Number(total) < 1 || !Array.isArray(games)) return null;
+	const ordinals = new Set<number>();
+	const matchIds = new Set<number>();
+	for (const game of games) {
+		if (!isRecord(game)) return null;
+		const ordinal = game.ordinal;
+		const matchId = game.matchId;
+		if (!Number.isSafeInteger(ordinal) || Number(ordinal) < 1 || Number(ordinal) > Number(total)) return null;
+		if (!Number.isSafeInteger(matchId) || Number(matchId) < 1) return null;
+		if (ordinals.has(Number(ordinal)) || matchIds.has(Number(matchId))) return null;
+		if (typeof game.startTime !== 'number' || !Number.isFinite(game.startTime) || game.startTime <= 0) return null;
+		if (typeof game.duration !== 'number' || !Number.isFinite(game.duration) || game.duration < 0) return null;
+		if (!(game.winner === null || game.winner === 'home' || game.winner === 'away')) return null;
+		if (!(game.source === 'stratz' || game.source === 'opendota')) return null;
+		if (!Array.isArray(game.picks) || !game.picks.every(isDraftHero)) return null;
+		if (!Array.isArray(game.bans) || !game.bans.every(isDraftHero)) return null;
+		if (!Array.isArray(game.players) || !game.players.every(isDraftPlayer)) return null;
+		ordinals.add(Number(ordinal));
+		matchIds.add(Number(matchId));
+	}
+	return value as unknown as MatchSeriesDraft;
+}
+
 export function draftQuality(d: NormalizedDraft): number {
 	return d.players.filter(p => p.heroId > 0).length + d.picksBans.filter(p => p.heroId > 0 && p.isPick).length
 		+ Math.min(14, d.picksBans.filter(p => p.heroId > 0 && !p.isPick).length) / 14;
@@ -224,10 +305,13 @@ export function draftQuality(d: NormalizedDraft): number {
 
 /** 两个上游的原始明细统一按同一标准判断：时长、胜负、人数、挑选与禁用缺一不可。 */
 export function draftFieldsComplete(d: Pick<NormalizedDraft, 'duration' | 'radiantWin' | 'players' | 'picksBans'>): boolean {
-	return d.duration > 0 && d.radiantWin !== null &&
-		d.players.filter(player => player.heroId > 0).length === 10 &&
-		d.picksBans.filter(entry => entry.heroId > 0 && entry.isPick).length === 10 &&
-		d.picksBans.filter(entry => entry.heroId > 0 && !entry.isPick).length >= 14;
+	return draftFieldsSatisfied({
+		duration: d.duration,
+		winnerKnown: d.radiantWin !== null,
+		playerHeroIds: d.players.map(player => player.heroId).filter(heroId => heroId > 0),
+		pickHeroIds: d.picksBans.filter(entry => entry.heroId > 0 && entry.isPick).map(entry => entry.heroId),
+		banHeroIds: d.picksBans.filter(entry => entry.heroId > 0 && !entry.isPick).map(entry => entry.heroId),
+	});
 }
 
 /** 刚完赛的明细还在等上游解析，缩短重试间隔；超过 24 小时仍缺失的按普通缺口处理。 */
@@ -249,10 +333,13 @@ export function incompleteDetailTtlSeconds(startTime: number, duration: number, 
 }
 
 export function gameComplete(game: MatchDraftGame): boolean {
-	return game.duration > 0 && game.winner !== null &&
-		game.players.length === 10 && game.players.every(player => player.heroId > 0) &&
-		game.picks.length === 10 && game.picks.every(hero => hero.heroId > 0) &&
-		game.bans.length >= 14 && game.bans.every(hero => hero.heroId > 0);
+	return draftFieldsSatisfied({
+		duration: game.duration,
+		winnerKnown: game.winner !== null,
+		playerHeroIds: game.players.map(player => player.heroId),
+		pickHeroIds: game.picks.map(hero => hero.heroId),
+		banHeroIds: game.bans.map(hero => hero.heroId),
+	});
 }
 
 /**
@@ -287,10 +374,16 @@ export function mergeSeriesDrafts(saved: MatchSeriesDraft, fresh: MatchSeriesDra
 		return { ...game, duration: old.duration > 0 ? old.duration : game.duration, winner: old.winner ?? game.winner,
 			players: old.players, picks: old.picks, bans: old.bans };
 	});
-	// 只有旧缓存本身也在“部分同步”时，才保留它已知、且序号合法的缺失小局；完整旧结果与越界行不能复活。
-	if (saved.total === fresh.total && saved.games.length < saved.total) {
-		for (const old of saved.games) {
-			if (!freshOrdinals.has(old.ordinal) && old.ordinal >= 1 && old.ordinal <= fresh.total) merged.push(old);
+	/*
+	 * 只要旧局的局号仍在这次核验的系列范围内、且新结果缺这一局，就保留它。
+	 * 不能再用「旧缓存是否少于 total」当条件：旧缓存可能有 3/3 条但其中一条字段不完整，
+	 * 下一轮重查只返回第 1 局时，若把旧第 2、3 局裁掉就会退化成残缺缓存。
+	 * 超过 fresh.total 的旧局（例如赛制修正后多出来的第 4 局）仍然必须丢弃。
+	 */
+	const freshIds = new Set(fresh.games.map(game => game.matchId));
+	for (const old of saved.games) {
+		if (!freshIds.has(old.matchId) && !freshOrdinals.has(old.ordinal) && old.ordinal >= 1 && old.ordinal <= fresh.total) {
+			merged.push(old);
 		}
 	}
 	return { games: merged.sort((a, b) => a.ordinal - b.ordinal || a.matchId - b.matchId), total: fresh.total };

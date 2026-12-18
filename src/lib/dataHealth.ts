@@ -60,6 +60,23 @@ export function sourceState(primaryFetched: boolean, itemCount: number): SourceS
 	return primaryFetched ? 'fresh' : 'cache';
 }
 
+/**
+ * 赛事日历的来源状态。
+ *
+ * 种子数据只是页面兜底，不是“缓存命中”。主赛程为空时即使页面上仍有种子赛事，
+ * 健康记录也必须写 `empty`，否则监控会把上游全挂误判成正常吃缓存。
+ */
+export function calendarSourceState(
+	calendarState: 'fresh' | 'cache' | 'stale' | 'empty' | undefined,
+	eventCount: number,
+	seedFallback: boolean,
+): SourceState {
+	if (calendarState === 'empty' || seedFallback || eventCount === 0) return 'empty';
+	if (calendarState === 'stale') return 'stale';
+	if (calendarState === 'fresh') return 'fresh';
+	return 'cache';
+}
+
 /** 记录一个数据源本轮的结果。写失败不影响构建。 */
 export async function reportSource(
 	id: string,
