@@ -6,28 +6,26 @@ import type { WardSummary } from '../../lib/wardStats';
 import Panel from './Panel.astro';
 
 /**
- * 地图回放：把十名英雄的逐秒位置、眼位、肉山、建筑倒塌画在同一张小地图上，配一条可拖的时间轴。
+ * 地图回放：把十名英雄的逐秒位置、眼位、肉山、建筑倒塌画在同一张图上，配时间轴与关键时刻。
  *
- * 三条取舍：
+ * 三条取舍保持不变：
  *
- * - **坐标数据按需拉**。轨迹是 10 个英雄 × 1400–1600 个点（实测 2.1 万个点），内联进 HTML 会让
- *   每个只想看记分板的人一起下载。所以底图与图例先渲染，点了「载入英雄轨迹」再取
- *   `/api/replay/<id>`（见 `src/pages/api/replay/[id].ts`）。
- * - **底图是示意图**，不是游戏内贴图：几何与理由写在 `dotaMap.ts`。没有任何外部图片依赖，
- *   也就没有「地图版本换了要换图」的尾巴。
- * - **没有录像就直说**。STRATZ 只为下载过录像的对局提供 `playbackData`，而且录像有保留期，
- *   所以 `recorded` 为 false 时不摆一个注定失败的按钮，而是说明原因。
+ * - **坐标数据按需拉**。轨迹约 2 万个点，点「载入英雄轨迹」才取 `/api/replay/<id>`；
+ *   底图、双方名单与图例先渲染，不强迫只看记分板的人一起下载。
+ * - **底图是按真实坐标画的示意图**，不是游戏内贴图。地形层只帮助辨认路、河、野区和高地，
+ *   建筑、英雄、眼位与肉山全部来自真实对局字段。
+ * - **没有录像就直说**。OpenDota 降级或 `recorded=false` 时不给注定失败的按钮。
  */
 interface Props {
 	matchId: number;
 	durationSeconds: number;
-	/** 十名选手（含 KDA），图例与地图上的标号共用一份。 */
+	/** 十名选手（含 KDA），地图图例、双方名单与英雄头像共用一份。 */
 	players: ReviewPlayer[];
-	/** 英雄 id → 中文名。 */
+	/** 英雄 id → 中文名与头像。 */
 	heroes: Map<number, HeroRef>;
 	/** 上游标记「这场下载过录像」；false 时不给按钮。 */
 	recorded: boolean;
-	/** 视野统计；有它才在地图上说明「眼位画的是什么」，也为图例补上每人插眼数。 */
+	/** 视野统计；有它才在双方名单里补插眼 / 反眼数。 */
 	wards: WardSummary | null;
 	/** 当前复盘的数据来源；OpenDota 降级时不会假装 STRATZ 的逐秒轨迹可用。 */
 	source?: 'stratz' | 'opendota';
@@ -36,10 +34,7 @@ interface Props {
 const { matchId, durationSeconds, players, heroes, recorded, wards, source = 'stratz' } = Astro.props;
 const degraded = source === 'opendota';
 
-/**
- * 十个人的配色：天辉偏绿、夜魇偏红，**同一份表喂给图例与画布**，
- * 所以两边一定是同一个颜色（各算一次迟早会飘）。
- */
+/** 天辉偏绿、夜魇偏红；同一份配色同时喂给名单描边与地图轨迹。 */
 const RADIANT_COLORS = ['#4ade80', '#34d399', '#a3e635', '#22d3ee', '#86efac'];
 const DIRE_COLORS = ['#f87171', '#fb923c', '#f472b6', '#e879f9', '#fca5a5'];
 
@@ -47,166 +42,341 @@ function heroName(heroId: number): string {
 	return heroes.get(heroId)?.name ?? `英雄 #${heroId}`;
 }
 
-/** 按队内顺序取色：`players` 已在数据层按「天辉在前、经济从高到低」排好，顺序是稳定的。 */
 let radiantSeen = 0;
 let direSeen = 0;
 const metaPlayers = players.map((player) => {
 	const palette = player.isRadiant ? RADIANT_COLORS : DIRE_COLORS;
 	const index = player.isRadiant ? radiantSeen++ : direSeen++;
+	const hero = heroes.get(player.heroId);
+	const wardRow = wards?.rows.find((row) => row.heroId === player.heroId);
 	return {
 		heroId: player.heroId,
 		name: heroName(player.heroId),
+		img: hero?.img ?? '',
 		accountName: player.name,
 		isRadiant: player.isRadiant,
 		kills: player.kills,
 		deaths: player.deaths,
 		assists: player.assists,
-		observer: wards?.rows.find((row) => row.heroId === player.heroId)?.observer ?? 0,
-		sentry: wards?.rows.find((row) => row.heroId === player.heroId)?.sentry ?? 0,
-		taken: wards?.rows.find((row) => row.heroId === player.heroId)?.taken ?? 0,
+		observer: wardRow?.observer ?? 0,
+		sentry: wardRow?.sentry ?? 0,
+		taken: wardRow?.taken ?? 0,
 		color: palette[index % palette.length] ?? palette[0] ?? '#f4ebe3',
 	};
 });
 
+const radiantPlayers = metaPlayers.filter((player) => player.isRadiant);
+const direPlayers = metaPlayers.filter((player) => !player.isRadiant);
 const meta = inlineJson({ matchId, duration: durationSeconds, players: metaPlayers });
+const panelHint = degraded
+	? 'OpenDota 降级模式 · 逐秒轨迹暂缺'
+	: recorded
+		? '真实坐标 · 英雄轨迹 · 眼位 · 建筑 · 肉山'
+		: '这场没有录像数据';
 ---
 
-<Panel title="地图回放" hint={degraded ? 'OpenDota 降级模式 · 逐秒轨迹暂缺' : recorded ? '英雄逐秒位置 · 眼位 · 肉山 · 建筑' : '这场没有录像数据'}>
-	<div
-		id="replay-root"
-		data-api={`/api/replay/${matchId}`}
-		class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_15rem]"
-	>
-		<div class="relative">
-			<canvas
-				id="replay-canvas"
-				width="1024"
-				height="1024"
-				class="aspect-square w-full rounded-xl border border-line bg-ink"
-				aria-label="对局小地图：英雄位置、眼位、肉山与建筑"></canvas>
-			<div
-				id="replay-gate"
-				class="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-ink/70 px-6 text-center"
-			>
-				{
-					recorded ? (
-						<>
-							<p class="text-sm text-muted">
-								十名英雄的逐秒位置约 2 万个点，点了才从服务端拉——不看回放的人不用为它付流量。
-							</p>
-							<button
-								id="replay-load"
-								type="button"
-								class="rounded-lg border border-dota/60 bg-dota/15 px-4 py-2 text-sm text-dota-light transition hover:bg-dota/25"
-							>
-								载入英雄轨迹
-							</button>
-							<p id="replay-hint" class="text-xs text-faint"></p>
-						</>
-					) : degraded ? (
-						<p class="max-w-md text-sm text-muted">
-							当前是 OpenDota 降级数据，逐秒位置、眼位与肉山事件仍由 STRATZ 提供。等数据源恢复后重新打开本页，
-							有录像的对局就会出现「载入英雄轨迹」。上面的复盘与对抗明细不受影响。
-						</p>
-					) : (
-						<p class="max-w-md text-sm text-muted">
-							STRATZ 只为「下载并解析过录像」的对局提供逐秒数据，而且录像有保留期。这一局没有，
-							上面的复盘面板不受影响。
-						</p>
-					)
-				}
-			</div>
-		</div>
+<Panel title="地图回放" hint={panelHint} class="overflow-hidden">
+	<div id="replay-root" data-api={`/api/replay/${matchId}`} class="space-y-4">
+		<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+			<div class="min-w-0">
+				<div class="relative overflow-hidden rounded-2xl border border-line bg-[#0b0f13] shadow-[inset_0_1px_0_rgba(255,255,255,.04),0_18px_50px_-30px_rgba(0,0,0,.9)]">
+					<canvas
+						id="replay-canvas"
+						width="1024"
+						height="1024"
+						class="aspect-square w-full cursor-crosshair"
+						aria-label="对局小地图：英雄位置、眼位、肉山与建筑"></canvas>
 
-		<aside class="min-w-0">
-			<ul id="replay-legend" class="space-y-1">
-				{
-					metaPlayers.map((player) => (
-						<li
-							class="flex items-center gap-2 rounded-md px-2 py-1 text-xs"
-							data-hero={player.heroId}
-							title={player.accountName}
+					<div class="pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between gap-2">
+						<span class="inline-flex items-center gap-1.5 rounded-md border border-cream/10 bg-ink/75 px-2 py-1 text-[10px] font-semibold text-cream backdrop-blur">
+							<span class="h-1.5 w-1.5 rounded-full bg-[#4ade80]"></span>
+							真实坐标轨迹
+						</span>
+						<span
+							id="replay-clock"
+							class="rounded-md border border-cream/10 bg-ink/75 px-2 py-1 text-[11px] font-semibold tabular-nums text-cream backdrop-blur"
 						>
-							<span class="h-2.5 w-2.5 shrink-0 rounded-full" style={`background: ${player.color}`} />
-							<span class="min-w-0 flex-1 truncate text-cream">{player.name}</span>
-							<span class="shrink-0 tabular-nums text-faint">
-								{player.kills}/{player.deaths}/{player.assists}
-							</span>
-							{/* 没有眼位数据时这一列整个不出现：一排「眼 0」只会让人以为统计坏了。 */}
-							{wards ? (
-								<span
-									class="w-14 shrink-0 text-right text-[10px] tabular-nums text-faint"
-									title="插下的眼位总数，括号里是排掉的敌方眼位"
-								>
-									眼 {player.observer + player.sentry}
-									{player.taken > 0 ? ` (${player.taken})` : ''}
-								</span>
-							) : null}
-						</li>
-					))
-				}
-			</ul>
-			{
-				wards ? (
-					<p class="mt-2 text-[11px] leading-relaxed text-faint">
-						<span class="text-[#4ade80]">天辉</span> 插眼 {wards.sides[0].placed} · 反眼 {wards.sides[0].taken} ｜{' '}
-						<span class="text-[#f87171]">夜魇</span> 插眼 {wards.sides[1].placed} · 反眼 {wards.sides[1].taken}
-					</p>
-				) : null
-			}
-			<p class="mt-2 text-[11px] leading-relaxed text-faint">
-				底图是按 Valve 真实坐标画的示意图：三路、河、两个肉山坑与各座塔、兵营的位置都取自对局数据，
-				只是没有游戏内贴图（每方的两座基地塔在数据里共用一个编号，地图上按一个点画）。
-				把鼠标放在某一行上可以单独高亮他。
-			</p>
-		</aside>
-	</div>
+							0:00
+						</span>
+					</div>
 
-	<div id="replay-controls" hidden class="mt-4 flex flex-wrap items-center gap-3">
-		<button
-			id="replay-toggle"
-			type="button"
-			class="w-16 rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-sm text-cream transition hover:border-dota/60"
-			aria-label="播放或暂停回放"
-		>
-			播放
-		</button>
-		<input
-			id="replay-range"
-			type="range"
-			min="0"
-			max={Math.max(1, durationSeconds)}
-			step="1"
-			value="0"
-			class="min-w-40 flex-1 accent-[#c6522c]"
-			aria-label="回放时间轴，单位秒" />
-		<span id="replay-time" class="w-28 shrink-0 text-right text-xs tabular-nums text-muted">0:00 / 0:00</span>
-		<div id="replay-speeds" class="flex gap-1">
-			{
-				[1, 2, 4, 8].map((speed) => (
-					<button
-						type="button"
-						data-speed={speed}
-						aria-pressed={speed === 1 ? 'true' : 'false'}
-						class="rounded-md border border-line px-2 py-1 text-xs text-muted transition hover:text-cream aria-pressed:border-dota aria-pressed:bg-dota/15 aria-pressed:text-dota-light"
+					<div
+						id="replay-gate"
+						class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-t from-ink/95 via-ink/55 to-ink/15 px-6 text-center backdrop-blur-[1px]"
 					>
-						{speed}×
-					</button>
-				))
-			}
-		</div>
-		<label class="flex items-center gap-1.5 text-xs text-muted">
-			<input id="replay-wards" type="checkbox" checked class="accent-[#c6522c]" />
-			眼位<span class="text-faint">（绿眼 = 假眼，蓝眼 = 真眼；外圈是天辉 / 夜魇）</span>
-		</label>
-	</div>
+						{
+							recorded ? (
+								<>
+									<div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-dota/35 bg-dota/15 text-dota-light shadow-[0_0_36px_rgba(191,66,51,.18)]">
+										<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+											<path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+											<circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.8" />
+										</svg>
+									</div>
+									<div>
+										<p class="text-sm font-semibold text-cream">把整局走位拖出来看</p>
+										<p class="mt-1 max-w-sm text-xs leading-5 text-muted">
+											十名英雄逐秒位置约 2 万个点，点了才从服务端拉取。载入后可播放、拖动时间轴，并按英雄高亮路线。
+										</p>
+									</div>
+									<button
+										id="replay-load"
+										type="button"
+										class="inline-flex items-center gap-2 rounded-lg border border-dota/60 bg-dota/20 px-4 py-2 text-sm font-medium text-dota-light transition hover:border-dota hover:bg-dota/30 disabled:cursor-wait disabled:opacity-60"
+									>
+										<span id="replay-load-spinner" hidden class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-dota-light/30 border-t-dota-light"></span>
+										<span id="replay-load-label">载入英雄轨迹</span>
+									</button>
+									<p id="replay-hint" class="min-h-4 text-xs text-faint"></p>
+								</>
+							) : degraded ? (
+								<p class="max-w-md text-sm leading-6 text-muted">
+									当前是 OpenDota 降级数据，逐秒位置、眼位与肉山事件仍由 STRATZ 提供。等数据源恢复后重新打开本页，
+									有录像的对局就会出现「载入英雄轨迹」。上面的复盘与对抗明细不受影响。
+								</p>
+							) : (
+								<p class="max-w-md text-sm leading-6 text-muted">
+									STRATZ 只为「下载并解析过录像」的对局提供逐秒数据，而且录像有保留期。这一局没有，
+									上面的复盘面板不受影响。
+								</p>
+							)
+						}
+					</div>
+				</div>
 
-	<noscript>
-		<p class="mt-3 text-xs text-faint">地图回放需要 JavaScript：时间轴拖动与逐帧重绘都在浏览器里做。</p>
-	</noscript>
+				<div id="replay-controls" hidden class="mt-3 rounded-xl border border-line bg-ink-2 p-3">
+					<div class="flex items-center gap-3">
+						<button
+							id="replay-toggle"
+							type="button"
+							class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dota/50 bg-dota/15 text-dota-light transition hover:border-dota hover:bg-dota/25"
+							aria-label="播放回放"
+						>
+							<svg id="replay-icon-play" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+								<path d="M4 2.5v11l9-5.5-9-5.5Z"></path>
+							</svg>
+							<svg id="replay-icon-pause" hidden width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+								<rect x="3.5" y="2.5" width="3" height="11" rx=".7"></rect>
+								<rect x="9.5" y="2.5" width="3" height="11" rx=".7"></rect>
+							</svg>
+						</button>
+
+						<div class="min-w-0 flex-1">
+							<div class="mb-2 flex items-center justify-between gap-2 text-[11px] text-faint">
+								<span id="replay-phase" class="font-medium text-muted">等待载入</span>
+								<span id="replay-time" class="tabular-nums text-muted">0:00 / 0:00</span>
+							</div>
+							<input
+								id="replay-range"
+								type="range"
+								min="0"
+								max={Math.max(1, durationSeconds)}
+								step="1"
+								value="0"
+								class="replay-range w-full"
+								aria-label="回放时间轴，单位秒" />
+						</div>
+					</div>
+
+					<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line/70 pt-3">
+						<div id="replay-speeds" class="inline-flex rounded-lg border border-line bg-ink p-0.5" aria-label="播放速度">
+							{
+								[1, 2, 4, 8].map((speed) => (
+									<button
+										type="button"
+										data-speed={speed}
+										aria-pressed={speed === 1 ? 'true' : 'false'}
+										class="rounded-md px-2 py-1 text-[11px] tabular-nums text-faint transition hover:text-cream aria-pressed:bg-surface-2 aria-pressed:text-gold"
+									>
+										{speed}×
+									</button>
+								))
+							}
+						</div>
+
+						<label class="inline-flex cursor-pointer items-center gap-2 text-[11px] text-muted">
+							<input id="replay-wards" type="checkbox" checked class="peer sr-only" />
+							<span class="relative h-4 w-7 rounded-full bg-surface-3 transition after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-muted after:transition peer-checked:bg-dota/70 peer-checked:after:translate-x-3 peer-checked:after:bg-cream"></span>
+							显示眼位
+						</label>
+
+						<button id="replay-reset" type="button" class="ml-auto rounded-md border border-line px-2 py-1 text-[11px] text-faint transition hover:border-dota/50 hover:text-cream">
+							回到开局
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<aside class="min-w-0 space-y-3">
+				<div id="replay-roster" class="space-y-2.5">
+					<div class="rounded-xl border border-line bg-ink-2 p-2">
+						<div class="flex items-center justify-between px-1.5 pb-2">
+							<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#86efac]">
+								<span class="h-1.5 w-1.5 rounded-full bg-[#4ade80]"></span>天辉
+							</span>
+							{
+								wards ? (
+									<span class="text-[10px] text-faint">插眼 {wards.sides[0].placed} · 反眼 {wards.sides[0].taken}</span>
+								) : null
+							}
+						</div>
+						<div class="space-y-1">
+							{
+								radiantPlayers.map((player) => (
+									<button
+										type="button"
+										data-replay-player
+										data-hero={player.heroId}
+										aria-pressed="false"
+										class="replay-player group flex w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition hover:border-line hover:bg-surface"
+										title={`${player.accountName} · 点击锁定高亮`}
+									>
+										<span class="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border border-line bg-ink">
+											{player.img ? <img src={player.img} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-full w-full object-cover object-top" /> : null}
+											<span class="absolute inset-x-0 bottom-0 h-0.5" style={`background:${player.color}`}></span>
+										</span>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-xs font-medium text-cream">{player.name}</span>
+											<span class="mt-0.5 block truncate text-[10px] text-faint">{player.accountName}</span>
+										</span>
+										<span class="shrink-0 text-right">
+											<span class="block text-[11px] tabular-nums text-muted">{player.kills}/{player.deaths}/{player.assists}</span>
+											{
+												wards ? (
+													<span class="block text-[9px] tabular-nums text-faint">
+														眼 {player.observer + player.sentry}
+														{player.taken > 0 ? ` · 排 ${player.taken}` : ''}
+													</span>
+												) : null
+											}
+										</span>
+									</button>
+								))
+							}
+						</div>
+					</div>
+
+					<div class="rounded-xl border border-line bg-ink-2 p-2">
+						<div class="flex items-center justify-between px-1.5 pb-2">
+							<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#fca5a5]">
+								<span class="h-1.5 w-1.5 rounded-full bg-[#f87171]"></span>夜魇
+							</span>
+							{
+								wards ? (
+									<span class="text-[10px] text-faint">插眼 {wards.sides[1].placed} · 反眼 {wards.sides[1].taken}</span>
+								) : null
+							}
+						</div>
+						<div class="space-y-1">
+							{
+								direPlayers.map((player) => (
+									<button
+										type="button"
+										data-replay-player
+										data-hero={player.heroId}
+										aria-pressed="false"
+										class="replay-player group flex w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition hover:border-line hover:bg-surface"
+										title={`${player.accountName} · 点击锁定高亮`}
+									>
+										<span class="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border border-line bg-ink">
+											{player.img ? <img src={player.img} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-full w-full object-cover object-top" /> : null}
+											<span class="absolute inset-x-0 bottom-0 h-0.5" style={`background:${player.color}`}></span>
+										</span>
+										<span class="min-w-0 flex-1">
+											<span class="block truncate text-xs font-medium text-cream">{player.name}</span>
+											<span class="mt-0.5 block truncate text-[10px] text-faint">{player.accountName}</span>
+										</span>
+										<span class="shrink-0 text-right">
+											<span class="block text-[11px] tabular-nums text-muted">{player.kills}/{player.deaths}/{player.assists}</span>
+											{
+												wards ? (
+													<span class="block text-[9px] tabular-nums text-faint">
+														眼 {player.observer + player.sentry}
+														{player.taken > 0 ? ` · 排 ${player.taken}` : ''}
+													</span>
+												) : null
+											}
+										</span>
+									</button>
+								))
+							}
+						</div>
+					</div>
+				</div>
+
+				<div id="replay-moments" hidden class="rounded-xl border border-line bg-ink-2 p-3">
+					<div class="flex items-center justify-between gap-2">
+						<h3 class="text-xs font-semibold text-cream">关键时刻</h3>
+						<span class="text-[10px] text-faint">点击跳转</span>
+					</div>
+					<ol id="replay-moments-list" class="mt-2 max-h-48 space-y-1 overflow-y-auto pr-1"></ol>
+				</div>
+
+				<div class="rounded-xl border border-line bg-ink-2 p-3">
+					<p class="text-[11px] font-semibold text-cream">图例</p>
+					<div class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[10px] leading-4 text-faint">
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-[#4ade80] bg-ink"></i>天辉英雄</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-[#f87171] bg-ink"></i>夜魇英雄</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rotate-45 border border-[#4ade80] bg-[#4ade80]/30"></i>存活建筑</span>
+						<span class="flex items-center gap-1.5"><i class="text-[11px] not-italic text-muted">×</i>已被推掉</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[#38bdf8]"></i>真眼</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[#4ade80]"></i>假眼</span>
+					</div>
+					<p class="mt-2.5 border-t border-line pt-2 text-[10px] leading-4 text-faint">
+						底图为真实坐标示意图，不是游戏内贴图。点击地图头像或右侧名单可锁定高亮，再点一次取消。
+					</p>
+				</div>
+			</aside>
+		</div>
+
+		<noscript>
+			<p class="text-xs text-faint">地图回放需要 JavaScript：时间轴拖动与逐帧重绘都在浏览器里做。</p>
+		</noscript>
+	</div>
 </Panel>
 
 <script type="application/json" id="replay-meta" set:html={meta} is:inline />
 <script>
 	import '../../scripts/matchPlayback';
 </script>
+
+<style>
+	.replay-range {
+		appearance: none;
+		height: 6px;
+		border-radius: 999px;
+		background: linear-gradient(
+			to right,
+			var(--color-gold) 0%,
+			var(--color-gold) var(--replay-progress, 0%),
+			var(--color-surface-3) var(--replay-progress, 0%),
+			var(--color-surface-3) 100%
+		);
+		cursor: pointer;
+	}
+	.replay-range::-webkit-slider-thumb {
+		appearance: none;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		border: 3px solid var(--color-dota);
+		background: var(--color-cream);
+		box-shadow: 0 0 0 3px rgb(191 66 51 / 0.18);
+	}
+	.replay-range::-moz-range-thumb {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		border: 3px solid var(--color-dota);
+		background: var(--color-cream);
+		box-shadow: 0 0 0 3px rgb(191 66 51 / 0.18);
+	}
+	.replay-player[aria-pressed='true'] {
+		border-color: rgb(236 192 128 / 0.45);
+		background: rgb(236 192 128 / 0.08);
+	}
+	.replay-player[data-hover='true'] {
+		border-color: rgb(241 243 245 / 0.16);
+		background: rgb(32 39 46 / 0.75);
+	}
+</style>
