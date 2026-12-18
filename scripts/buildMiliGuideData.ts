@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MILI_ITEM_CATALOG } from '../src/data/miliItemCatalog.ts';
+import {
+	MILI_HERO_AUGMENT_ALIASES,
+	type RawHeroAugment,
+	type RawStats,
+	type RawTujian,
+} from './miliGuideFixtures.ts';
 
 /**
  * 从两份静态快照重建 `src/data/miliGuideData.ts`。
@@ -13,118 +19,6 @@ import { MILI_ITEM_CATALOG } from '../src/data/miliItemCatalog.ts';
  * - 纪念品与强化优先展示难 5+ 公开胜利构筑里的选取率，它不是胜率。
  * - 任何未登记装备、未映射强化或缺失图鉴条目都会抛错，不静默跳过。
  */
-
-interface RawBuild {
-	id: string;
-	diff: number;
-	sec: number;
-	items: string[];
-}
-
-interface RawHeroStats {
-	cn: string;
-	n: number;
-	wins: number;
-	share: number;
-	match_rate: number;
-	clear: number;
-	n5: number;
-	items: Record<string, [number, number, number]>;
-	souvenirs: Record<string, [number, number]>;
-	augments: Record<string, [number, number]>;
-	builds: RawBuild[];
-}
-
-interface RawStats {
-	meta: {
-		sampled: string;
-		steam: {
-			matches: number;
-			players: number;
-			win_players: number;
-			match_wins: number;
-			clear_rate: number;
-		};
-		community: {
-			builds: number;
-			all_builds: number;
-			min_difficulty: number;
-			heroes: number;
-			as_of: string;
-		};
-	};
-	heroes: Record<string, RawHeroStats>;
-	global: {
-		souvenirs: Record<string, [number, number, number]>;
-		generic_augments: Record<string, [number, number, number]>;
-	};
-}
-
-interface RawUpgradeRow {
-	label: string;
-	tiers: string[];
-}
-
-interface RawUpgrade {
-	id: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawAntique {
-	key: string;
-	name: string;
-	img: string;
-	cost: number;
-}
-
-interface RawSouvenir {
-	key: string;
-	name: string;
-	img: string;
-	cost: number;
-	effect?: string;
-	upgrades: RawUpgrade[];
-}
-
-interface RawHeroAugment {
-	id: string;
-	abilityId: string;
-	abilityName: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawGenericAugment {
-	id: string;
-	name: string;
-	effect: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawTujian {
-	meta: {
-		source: string;
-		built: string;
-		gameVersion: string;
-		counts: {
-			antiques: number;
-			souvenirs: number;
-			heroAugments: number;
-			genericAugments: number;
-		};
-	};
-	antiques: RawAntique[];
-	souvenirs: RawSouvenir[];
-	heroPools: Record<
-		string,
-		{
-			antiques: string[];
-			souvenirs: string[];
-			flexSouvenirs: string[];
-		}
-	>;
-	heroAugments: Record<string, { id: string; name: string; augments: RawHeroAugment[] }>;
-	genericAugments: RawGenericAugment[];
-}
 
 const HERO_IDENTITIES: Record<string, { id: number; img: string }> = {
 	npc_dota_hero_arc_warden: {
@@ -253,14 +147,6 @@ const HERO_IDENTITIES: Record<string, { id: number; img: string }> = {
 	},
 };
 
-/**
- * 12 月 17 日热修把熊战士的「重置时间」并进了「最大叠加层数」强化。
- * 原始统计仍按旧 key 聚合，这里只做明确的别名映射，不用模糊前缀猜测。
- */
-const HERO_AUGMENT_ALIASES: Record<string, string> = {
-	ursa_fury_swipes_dc_bonus_reset_time: 'item_dark_carnival_affix_ursa_fury_swipes_dc_max_swipe_stack',
-};
-
 const raw = JSON.parse(
 	readFileSync(new URL('./fixtures/midway-meta-stats-2026-12-18.json', import.meta.url), 'utf8'),
 ) as RawStats;
@@ -288,14 +174,32 @@ for (const [key, item] of souvenirByKey) {
 	}
 }
 
-function resolveHeroAugment(npc: string, rawKey: string): RawHeroAugment {
-	const record = tujian.heroAugments[npc];
-	if (!record) throw new Error(`图鉴缺少英雄强化数据：${npc}`);
-	const exactId = `item_dark_carnival_affix_${rawKey}`;
-	const targetId = HERO_AUGMENT_ALIASES[rawKey] ?? exactId;
-	const match = record.augments.find((augment) => augment.id === targetId);
-	if (!match) throw new Error(`${record.name} 的强化 ${rawKey} 未映射到图鉴（${targetId}）`);
-	return match;
+const HERO_AUGMENT_PREFIX = 'item_dark_carnival_affix_';
+
+function resolveAugmentStats(
+	heroName: string,
+	sourceAugments: readonly RawHeroAugment[],
+	stats: Record<string, [number, number]>,
+) {
+	const sourceIds = new Set(sourceAugments.map((augment) => augment.id));
+	const byId = new Map<
+		string,
+		{ key: string; pickRate: number; sample: number; direct: boolean }
+	>();
+	for (const [rawKey, [pickRate, sample]] of Object.entries(stats)) {
+		const exactId = `${HERO_AUGMENT_PREFIX}${rawKey}`;
+		const targetId = MILI_HERO_AUGMENT_ALIASES[rawKey] ?? exactId;
+		if (!sourceIds.has(targetId)) {
+			throw new Error(`${heroName} 的强化统计 ${rawKey} 未映射到图鉴（${targetId}）`);
+		}
+		const direct = exactId === targetId;
+		const existing = byId.get(targetId);
+		// 正式 key 与热修别名同时出现时，只采用正式 key，避免同一强化重复展示。
+		if (!existing || (direct && !existing.direct)) {
+			byId.set(targetId, { key: rawKey, pickRate, sample, direct });
+		}
+	}
+	return byId;
 }
 
 function topEntries<T>(
@@ -364,6 +268,13 @@ const heroes = Object.entries(raw.heroes)
 		if (!identity) throw new Error(`英雄身份表缺少 ${npc}`);
 		const pool = tujian.heroPools[npc];
 		if (!pool) throw new Error(`图鉴缺少英雄池：${npc}`);
+		const augmentRecord = tujian.heroAugments[npc];
+		if (!augmentRecord) throw new Error(`图鉴缺少英雄强化数据：${npc}`);
+		const augmentStats = resolveAugmentStats(
+			hero.cn,
+			augmentRecord.augments,
+			hero.augments,
+		);
 		for (const key of pool.antiques) {
 			if (!antiqueByKey.has(key)) throw new Error(`${hero.cn} 的古董池包含未知条目 ${key}`);
 		}
@@ -398,6 +309,8 @@ const heroes = Object.entries(raw.heroes)
 		)[0];
 		if (!selectedBuild) throw new Error(`${hero.cn} 缺少高难构筑`);
 
+		const primarySouvenirSet = new Set(pool.souvenirs);
+		const flexSouvenirSet = new Set(pool.flexSouvenirs);
 		const pickedSouvenirs = topEntries(
 			hero.souvenirs,
 			(left, right) =>
@@ -405,26 +318,52 @@ const heroes = Object.entries(raw.heroes)
 		)
 			.map(([key, [pickRate, sample]]) => {
 				if (!souvenirByKey.has(key)) throw new Error(`${hero.cn} 的纪念品统计包含未知条目 ${key}`);
-				return { key, pickRate, sample };
-			});
-
-		const topAugments = topEntries(
-			hero.augments,
-			(left, right) =>
-				right[1][0] - left[1][0] || right[1][1] - left[1][1] || left[0].localeCompare(right[0]),
-		)
-			.slice(0, 8)
-			.map(([key, [pickRate, sample]]) => {
-				const augment = resolveHeroAugment(npc, key);
 				return {
 					key,
-					id: augment.id,
-					abilityName: augment.abilityName || '英雄强化',
 					pickRate,
 					sample,
-					rows: augment.rows,
+					availability: primarySouvenirSet.has(key)
+						? 'primary'
+						: flexSouvenirSet.has(key)
+							? 'flex'
+							: 'outside',
 				};
 			});
+
+		const allAugments = augmentRecord.augments
+			.map((augment) => {
+				const stat = augmentStats.get(augment.id);
+				return {
+					key: stat?.key ?? augment.id.slice(HERO_AUGMENT_PREFIX.length),
+					id: augment.id,
+					abilityName: augment.abilityName || '英雄强化',
+					pickRate: stat?.pickRate ?? null,
+					sample: stat?.sample ?? null,
+					rows: augment.rows,
+				};
+			})
+			.sort((left, right) => {
+				const leftSampled = left.pickRate !== null;
+				const rightSampled = right.pickRate !== null;
+				if (leftSampled !== rightSampled) return leftSampled ? -1 : 1;
+				if (leftSampled && rightSampled) {
+					return (
+						right.pickRate! - left.pickRate! ||
+						right.sample! - left.sample! ||
+						left.key.localeCompare(right.key)
+					);
+				}
+				return (
+					left.abilityName.localeCompare(right.abilityName, 'zh-CN') ||
+					left.id.localeCompare(right.id)
+				);
+			});
+
+		const sortedPoolAntiques = [...pool.antiques].sort((leftKey, rightKey) => {
+			const left = antiqueByKey.get(leftKey)!;
+			const right = antiqueByKey.get(rightKey)!;
+			return right.cost - left.cost || left.name.localeCompare(right.name, 'zh-CN');
+		});
 
 		return {
 			rank: index + 1,
@@ -442,13 +381,13 @@ const heroes = Object.entries(raw.heroes)
 				seconds: selectedBuild.sec,
 				items: selectedBuild.items.map((key) => catalogItem(key)),
 			},
-			antiques: pool.antiques,
+			antiques: sortedPoolAntiques,
 			souvenirPool: {
 				primary: pool.souvenirs,
 				flex: pool.flexSouvenirs,
 			},
 			souvenirs: pickedSouvenirs,
-			augments: topAugments,
+			augments: allAugments,
 		};
 	});
 
@@ -479,6 +418,9 @@ const meta = {
 	antiqueCount: antiques.length,
 	souvenirCount: souvenirs.length,
 	heroAugmentCount: tujian.meta.counts.heroAugments,
+	heroAugmentSampledCount: heroes.flatMap((hero) => hero.augments).filter((augment) => augment.pickRate !== null).length,
+	heroAugmentUnsampledCount: heroes.flatMap((hero) => hero.augments).filter((augment) => augment.pickRate === null).length,
+	souvenirWithoutUpgradeCount: souvenirs.filter((item) => item.upgrades.length === 0).length,
 	genericAugmentCount: genericAugments.length,
 };
 
@@ -491,7 +433,7 @@ const output = `/**
  * 图鉴来源：https://miluantujian.com/ 的公开游戏资料，版本 7038，图鉴日期 2026-12-17。
  * - clear / matchRate 为 Steam 连续 5,000 局全模式通关率与每局出现率。
  * - items 的 carryRate 是该英雄通关局中携带该装备的比例，不是单件装备胜率。
- * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率。
+ * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率；null 表示暂无样本。
  * - build 是该英雄社区公开胜利构筑中难度最高的一套，diff / seconds 为原站标注的难度与用时。
  * - 活动专属装备、古董、纪念品与强化数值为图鉴整理，具体数值以游戏内为准。
  *
@@ -524,6 +466,8 @@ export type MiliUpgrade = {
 	rows: MiliUpgradeRow[];
 };
 
+export type MiliSouvenirAvailability = 'primary' | 'flex' | 'outside';
+
 export type MiliAntique = {
 	key: string;
 	name: string;
@@ -546,6 +490,7 @@ export type MiliSouvenirPick = {
 	key: string;
 	pickRate: number;
 	sample: number;
+	availability: MiliSouvenirAvailability;
 	total?: number;
 };
 
@@ -553,8 +498,8 @@ export type MiliHeroAugment = {
 	key: string;
 	id: string;
 	abilityName: string;
-	pickRate: number;
-	sample: number;
+	pickRate: number | null;
+	sample: number | null;
 	rows: MiliUpgradeRow[];
 };
 
@@ -588,9 +533,9 @@ export type MiliHero = {
 		primary: string[];
 		flex: string[];
 	};
-	/** 难 5+ 公开胜利构筑里出现过的纪念品，按选取率降序。 */
+	/** 难 5+ 公开胜利构筑里出现过的纪念品；availability 用于区分当前池外历史样本。 */
 	souvenirs: MiliSouvenirPick[];
-	/** 难 5+ 公开胜利构筑里最常选的 8 个英雄强化。 */
+	/** 图鉴收录的完整英雄强化；有公开样本的排在前，缺失样本保留 null。 */
 	augments: MiliHeroAugment[];
 };
 

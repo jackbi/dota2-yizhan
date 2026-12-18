@@ -117,13 +117,11 @@ const showcaseBuilds = [...MILI_HEROES]
 
 const antiqueRows = editorialHeroes.map((hero) => ({
 	hero,
-	antiques: hero.antiques
-		.map((key) => {
-			const item = antiqueByKey.get(key);
-			if (!item) throw new Error(`迷乱奇境古董池缺少 ${key}`);
-			return item;
-		})
-		.sort((left, right) => right.cost - left.cost || left.name.localeCompare(right.name, 'zh-CN')),
+	antiques: hero.antiques.map((key) => {
+		const item = antiqueByKey.get(key);
+		if (!item) throw new Error(`迷乱奇境古董池缺少 ${key}`);
+		return item;
+	}),
 }));
 
 const topSouvenirCards = MILI_TOP_SOUVENIRS.map((pick) => {
@@ -135,6 +133,7 @@ const topSouvenirCards = MILI_TOP_SOUVENIRS.map((pick) => {
 const genericAugments = [...MILI_GENERIC_AUGMENTS].sort(
 	(left, right) => right.pickRate - left.pickRate || left.name.localeCompare(right.name, 'zh-CN'),
 );
+const souvenirsWithoutUpgrade = MILI_SOUVENIRS.filter((item) => item.upgrades.length === 0);
 
 const souvenirDictionary = Object.fromEntries(
 	MILI_SOUVENIRS.map((item) => [
@@ -150,17 +149,32 @@ const souvenirDictionary = Object.fromEntries(
 );
 
 const heroSouvenirPayload = {
+	meta: {
+		communityBuilds: MILI_GUIDE_META.communityBuilds,
+		communityMinDifficulty: MILI_GUIDE_META.communityMinDifficulty,
+	},
 	souvenirs: souvenirDictionary,
 	heroes: editorialHeroes.map((hero) => {
 		const primarySet = new Set(hero.souvenirPool.primary);
 		const pickMap = new Map(hero.souvenirs.map((pick) => [pick.key, pick]));
 		const poolKeys = [...new Set([...hero.souvenirPool.primary, ...hero.souvenirPool.flex])];
-		const picks = hero.souvenirs.slice(0, 8).map((pick) => ({
-			key: pick.key,
-			group: primarySet.has(pick.key) ? 'primary' : 'flex',
-			pickRate: pick.pickRate,
-			sample: pick.sample,
-		}));
+		const picks = hero.souvenirs
+			.filter((pick) => pick.availability !== 'outside')
+			.slice(0, 8)
+			.map((pick) => ({
+				key: pick.key,
+				group: pick.availability,
+				pickRate: pick.pickRate,
+				sample: pick.sample,
+			}));
+		const historicalPicks = hero.souvenirs
+			.filter((pick) => pick.availability === 'outside')
+			.map((pick) => ({
+				key: pick.key,
+				group: pick.availability,
+				pickRate: pick.pickRate,
+				sample: pick.sample,
+			}));
 		const pool = poolKeys.map((key) => {
 			if (!souvenirByKey.has(key)) throw new Error(`${hero.name} 的纪念品池缺少 ${key}`);
 			return {
@@ -176,6 +190,7 @@ const heroSouvenirPayload = {
 			tier: tierFor(hero.id).key,
 			clear: hero.clear,
 			picks,
+			historicalPicks,
 			pool,
 			augments: hero.augments,
 		};
@@ -507,6 +522,10 @@ const resolvedSources = sources.map((source) => {
 					图鉴 <span class="text-cream">{MILI_GUIDE_META.souvenirCount}</span> 件 · 英雄强化 <span class="text-cream">{MILI_GUIDE_META.heroAugmentCount}</span> 个
 				</div>
 			</div>
+				<p class="mt-3 rounded-xl border border-line bg-ink/30 px-3.5 py-2.5 text-[11px] leading-5 text-faint">
+					{MILI_GUIDE_META.heroAugmentCount} 个英雄强化中，{MILI_GUIDE_META.heroAugmentSampledCount} 个有难 {MILI_GUIDE_META.communityMinDifficulty}+
+					公开胜利构筑样本，{MILI_GUIDE_META.heroAugmentUnsampledCount} 个暂时没有样本。没有样本的条目仍保留图鉴数值并标为“暂无样本”，不补成 0%。
+				</p>
 
 			<div class="mt-5">
 				<div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -596,10 +615,10 @@ const resolvedSources = sources.map((source) => {
 
 			<details class="group mt-5 rounded-2xl border border-line bg-surface/65 open:bg-surface/85">
 				<summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
-					<div>
-						<p class="text-sm font-semibold text-cream">完整纪念品图鉴与强化 · {MILI_GUIDE_META.souvenirCount} 件</p>
-						<p class="mt-1 text-[11px] text-faint">点开任意一件查看四档强化，或先搜索名称</p>
-					</div>
+						<span class="block min-w-0">
+							<span class="block text-sm font-semibold text-cream">完整纪念品图鉴与强化 · {MILI_GUIDE_META.souvenirCount} 件</span>
+							<span class="mt-1 block text-[11px] text-faint">点开任意一件查看四档强化，或先搜索名称</span>
+						</span>
 					<span class="rounded-md border border-line bg-ink/40 px-2 py-1 text-[10px] text-muted transition group-open:border-gold/40 group-open:text-gold">
 						展开全部
 					</span>
@@ -619,6 +638,14 @@ const resolvedSources = sources.map((source) => {
 							共 {MILI_SOUVENIRS.length} 件
 						</p>
 					</div>
+					{
+						souvenirsWithoutUpgrade.length > 0 && (
+							<p class="mt-3 rounded-lg border border-line/80 bg-ink/35 px-2.5 py-2 text-[10px] leading-4 text-faint">
+								图鉴来源未列出 {souvenirsWithoutUpgrade.map((item) => item.name).join('、')} 的强化档位。
+								这些条目按已知信息保留图标、名称与价格，不臆造四档数值。
+							</p>
+						)
+					}
 					<div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 						{
 							MILI_SOUVENIRS.map((item) => {
@@ -652,7 +679,7 @@ const resolvedSources = sources.map((source) => {
 											{upgradeRows.length > 0 ? (
 												<MiliUpgradeRows rows={upgradeRows} />
 											) : (
-												<p class="text-[10px] leading-4 text-faint">图鉴暂未列出强化档位。</p>
+												<p class="text-[10px] leading-4 text-faint">图鉴来源未列出强化档位，当前仅展示名称、图标与价格。</p>
 											)}
 										</div>
 									</details>

@@ -16,6 +16,16 @@ import {
 	MILI_STRENGTH_NOTES,
 	MILI_STRENGTH_TIERS,
 } from '../src/data/miliGuideStrength.ts';
+import {
+	formatMiliTierValue,
+	formatMiliTiers,
+	formatMiliUpgradeRows,
+} from '../src/lib/miliUpgradeFormat.ts';
+import {
+	MILI_HERO_AUGMENT_ALIASES,
+	type RawStats,
+	type RawTujian,
+} from './miliGuideFixtures.ts';
 
 /**
  * 迷乱奇境攻略的结构化数据自检。
@@ -24,116 +34,7 @@ import {
  * 防止缺图、错误排序、胜率混用或编辑梯队偷偷退化成通关率分桶。
  */
 
-interface RawBuild {
-	id: string;
-	diff: number;
-	sec: number;
-	items: string[];
-}
-
-interface RawHero {
-	cn: string;
-	n: number;
-	wins: number;
-	match_rate: number;
-	clear: number;
-	n5: number;
-	items: Record<string, [number, number, number]>;
-	souvenirs: Record<string, [number, number]>;
-	augments: Record<string, [number, number]>;
-	builds: RawBuild[];
-}
-
-interface RawStats {
-	meta: {
-		sampled: string;
-		steam: { matches: number; players: number; win_players: number; match_wins: number; clear_rate: number };
-		community: {
-			builds: number;
-			all_builds: number;
-			min_difficulty: number;
-			as_of: string;
-			heroes: number;
-		};
-	};
-	heroes: Record<string, RawHero>;
-	global: {
-		souvenirs: Record<string, [number, number, number]>;
-		generic_augments: Record<string, [number, number, number]>;
-	};
-}
-
-interface RawUpgradeRow {
-	label: string;
-	tiers: string[];
-}
-
-interface RawUpgrade {
-	id: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawAntique {
-	key: string;
-	name: string;
-	img: string;
-	cost: number;
-}
-
-interface RawSouvenir {
-	key: string;
-	name: string;
-	img: string;
-	cost: number;
-	effect?: string;
-	upgrades: RawUpgrade[];
-}
-
-interface RawHeroAugment {
-	id: string;
-	abilityId: string;
-	abilityName: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawGenericAugment {
-	id: string;
-	name: string;
-	effect: string;
-	rows: RawUpgradeRow[];
-}
-
-interface RawTujian {
-	meta: {
-		source: string;
-		built: string;
-		gameVersion: string;
-		counts: {
-			antiques: number;
-			souvenirs: number;
-			heroAugments: number;
-			genericAugments: number;
-		};
-	};
-	antiques: RawAntique[];
-	souvenirs: RawSouvenir[];
-	heroPools: Record<
-		string,
-		{
-			antiques: string[];
-			souvenirs: string[];
-			flexSouvenirs: string[];
-		}
-	>;
-	heroAugments: Record<string, { id: string; name: string; augments: RawHeroAugment[] }>;
-	genericAugments: RawGenericAugment[];
-}
-
 type CatalogKey = keyof typeof MILI_ITEM_CATALOG;
-
-const HERO_AUGMENT_ALIASES: Record<string, string> = {
-	ursa_fury_swipes_dc_bonus_reset_time: 'item_dark_carnival_affix_ursa_fury_swipes_dc_max_swipe_stack',
-};
 
 const catalogKeys = Object.keys(MILI_ITEM_CATALOG) as CatalogKey[];
 const catalog = MILI_ITEM_CATALOG;
@@ -195,8 +96,10 @@ function assertLocalIcon(path: string): void {
 }
 
 function expectedAugmentId(rawKey: string): string {
-	return HERO_AUGMENT_ALIASES[rawKey] ?? `item_dark_carnival_affix_${rawKey}`;
+	return MILI_HERO_AUGMENT_ALIASES[rawKey] ?? `item_dark_carnival_affix_${rawKey}`;
 }
+
+const HERO_AUGMENT_PREFIX = 'item_dark_carnival_affix_';
 
 assert.equal(MILI_HEROES.length, 31, '应覆盖全部 31 位可用英雄');
 assert.equal(MILI_GUIDE_META.sampled, raw.meta.sampled);
@@ -216,6 +119,14 @@ assert.equal(MILI_GUIDE_META.antiqueCount, tujian.meta.counts.antiques);
 assert.equal(MILI_GUIDE_META.souvenirCount, tujian.meta.counts.souvenirs);
 assert.equal(MILI_GUIDE_META.heroAugmentCount, tujian.meta.counts.heroAugments);
 assert.equal(MILI_GUIDE_META.genericAugmentCount, tujian.meta.counts.genericAugments);
+assert.deepEqual(
+	MILI_HERO_AUGMENT_ALIASES,
+	{
+		ursa_fury_swipes_dc_bonus_reset_time:
+			'item_dark_carnival_affix_ursa_fury_swipes_dc_max_swipe_stack',
+	},
+	'英雄强化别名表只允许保留已经确认的熊战士热修映射',
+);
 assert.ok(!('steamWins' in MILI_GUIDE_META), '通关人次不能继续用含义模糊的 steamWins');
 assert.equal(new Set(MILI_HEROES.map((hero) => hero.id)).size, 31, '英雄数字 id 不能重复');
 assert.equal(new Set(MILI_HEROES.map((hero) => hero.npc)).size, 31, '英雄 npc 不能重复');
@@ -351,6 +262,23 @@ for (const item of MILI_SOUVENIRS) {
 		}
 	}
 }
+const souvenirsWithoutUpgrade = MILI_SOUVENIRS.filter((item) => item.upgrades.length === 0);
+assert.deepEqual(
+	souvenirsWithoutUpgrade.map((item) => [item.key, item.name]).sort(([left], [right]) =>
+		left!.localeCompare(right!),
+	),
+	[
+		['item_dark_carnival_relic_monkeys_paw', '猴爪'],
+		['item_dark_carnival_relic_riftshadow_crystal', '影墟水晶'],
+		['item_dark_carnival_relic_warped_saw', '扭曲锯刃'],
+	].sort(([left], [right]) => left!.localeCompare(right!)),
+	'图鉴来源未列出强化档位的纪念品应明确登记为这 3 件，不能静默漏掉或臆造档位',
+);
+assert.equal(
+	MILI_GUIDE_META.souvenirWithoutUpgradeCount,
+	souvenirsWithoutUpgrade.length,
+	'无强化档位纪念品数量应写入数据口径',
+);
 assert.equal(
 	MILI_SOUVENIRS.filter((item) => item.globalPickRate !== null).length,
 	Object.keys(raw.global.souvenirs).length,
@@ -370,10 +298,20 @@ assert.deepEqual(MILI_TOP_SOUVENIRS, expectedTopSouvenirs, '前 12 件热门纪�
 ok('难 5+ 前 12 件热门纪念品顺序与原始选取率一致');
 
 const allPoolAntiqueKeys = new Set<string>();
+const rawAntiqueByKey = new Map(tujian.antiques.map((item) => [item.key, item]));
 for (const hero of MILI_HEROES) {
 	const pool = tujian.heroPools[hero.npc];
 	assert.ok(pool, `${hero.name} 缺少图鉴英雄池`);
-	assert.deepEqual(hero.antiques, pool.antiques, `${hero.name} 的古董池与图鉴不一致`);
+	const expectedHeroAntiques = [...pool.antiques].sort((leftKey, rightKey) => {
+		const left = rawAntiqueByKey.get(leftKey)!;
+		const right = rawAntiqueByKey.get(rightKey)!;
+		return right.cost - left.cost || left.name.localeCompare(right.name, 'zh-CN');
+	});
+	assert.deepEqual(
+		hero.antiques,
+		expectedHeroAntiques,
+		`${hero.name} 的古董池必须由数据生成层按价格降序、同价按名称排序`,
+	);
 	assert.deepEqual(
 		hero.souvenirPool,
 		{ primary: pool.souvenirs, flex: pool.flexSouvenirs },
@@ -384,39 +322,75 @@ for (const hero of MILI_HEROES) {
 	assert.ok(hero.souvenirPool.primary.length === 16, `${hero.name} 主纪念品池应为 16 件`);
 	assert.ok(hero.souvenirPool.flex.length >= 15 && hero.souvenirPool.flex.length <= 19, `${hero.name} 扩展池数量异常`);
 
+	const primarySet = new Set(pool.souvenirs);
+	const flexSet = new Set(pool.flexSouvenirs);
 	const expectedSouvenirPicks = Object.entries(raw.heroes[hero.npc]!.souvenirs)
 		.sort(
 			(left, right) =>
 				right[1][0] - left[1][0] || right[1][1] - left[1][1] || left[0].localeCompare(right[0]),
 		)
-		.map(([key, [pickRate, sample]]) => ({ key, pickRate, sample }));
-	assert.deepEqual(hero.souvenirs, expectedSouvenirPicks, `${hero.name} 的纪念品选取率应与统计快照一致`);
+		.map(([key, [pickRate, sample]]) => ({
+			key,
+			pickRate,
+			sample,
+			availability: primarySet.has(key) ? 'primary' : flexSet.has(key) ? 'flex' : 'outside',
+		}));
+	assert.deepEqual(hero.souvenirs, expectedSouvenirPicks, `${hero.name} 的纪念品选取率与当前池状态应匹配来源`);
 
-	const expectedAugmentKeys = Object.entries(raw.heroes[hero.npc]!.augments)
-		.sort(
-			(left, right) =>
-				right[1][0] - left[1][0] || right[1][1] - left[1][1] || left[0].localeCompare(right[0]),
-		)
-		.slice(0, 8);
-	assert.equal(hero.augments.length, 8, `${hero.name} 应展示 8 个高频英雄强化`);
-	for (let index = 0; index < expectedAugmentKeys.length; index += 1) {
-		const [rawKey, [pickRate, sample]] = expectedAugmentKeys[index]!;
-		const expectedId = expectedAugmentId(rawKey);
-		const sourceAugment = tujian.heroAugments[hero.npc]!.augments.find((augment) => augment.id === expectedId);
-		assert.ok(sourceAugment, `${hero.name} 的强化 ${rawKey} 缺少图鉴映射`);
-		assert.deepEqual(
-			hero.augments[index],
-			{
-				key: rawKey,
-				id: expectedId,
-				abilityName: sourceAugment.abilityName || '英雄强化',
-				pickRate,
-				sample,
-				rows: sourceAugment.rows,
-			},
-			`${hero.name} 的第 ${index + 1} 个强化映射或排序不一致`,
-		);
+	const sourceAugments = tujian.heroAugments[hero.npc]!.augments;
+	const sourceIds = new Set(sourceAugments.map((augment) => augment.id));
+	const statByCanonicalId = new Map<
+		string,
+		{ key: string; pickRate: number; sample: number; direct: boolean }
+	>();
+	for (const [rawKey, [pickRate, sample]] of Object.entries(raw.heroes[hero.npc]!.augments)) {
+		const exactId = `${HERO_AUGMENT_PREFIX}${rawKey}`;
+		const targetId = expectedAugmentId(rawKey);
+		assert.ok(sourceIds.has(targetId), `${hero.name} 的强化统计 ${rawKey} 缺少图鉴映射`);
+		const direct = exactId === targetId;
+		const existing = statByCanonicalId.get(targetId);
+		if (!existing || (direct && !existing.direct)) {
+			statByCanonicalId.set(targetId, { key: rawKey, pickRate, sample, direct });
+		}
 	}
+	const expectedAugments = sourceAugments
+		.map((augment) => {
+			const stat = statByCanonicalId.get(augment.id);
+			return {
+				key: stat?.key ?? augment.id.slice(HERO_AUGMENT_PREFIX.length),
+				id: augment.id,
+				abilityName: augment.abilityName || '英雄强化',
+				pickRate: stat?.pickRate ?? null,
+				sample: stat?.sample ?? null,
+				rows: augment.rows,
+			};
+		})
+		.sort((left, right) => {
+			const leftSampled = left.pickRate !== null;
+			const rightSampled = right.pickRate !== null;
+			if (leftSampled !== rightSampled) return leftSampled ? -1 : 1;
+			if (leftSampled && rightSampled) {
+				return (
+					right.pickRate! - left.pickRate! ||
+					right.sample! - left.sample! ||
+					left.key.localeCompare(right.key)
+				);
+			}
+			return (
+				left.abilityName.localeCompare(right.abilityName, 'zh-CN') ||
+				left.id.localeCompare(right.id)
+			);
+		});
+	assert.deepEqual(
+		hero.augments,
+		expectedAugments,
+		`${hero.name} 的完整英雄强化清单、映射、缺失样本与排序不一致`,
+	);
+	assert.equal(
+		new Set(hero.augments.map((augment) => `${augment.id}::${augment.abilityName}`)).size,
+		sourceAugments.length,
+		`${hero.name} 的完整强化清单不能丢失或重复同一形态的图鉴条目`,
+	);
 }
 assert.equal(allPoolAntiqueKeys.size, 25, '31 位英雄的古董池并集应覆盖全部 25 件古董');
 for (const hero of MILI_HEROES) {
@@ -424,7 +398,65 @@ for (const hero of MILI_HEROES) {
 		assert.ok(MILI_SOUVENIRS.some((item) => item.key === key), `${hero.name} 引用了不存在的纪念品 ${key}`);
 	}
 }
-ok('31 位英雄的古董池、主/扩展纪念品池、选取率与强化映射逐项匹配来源');
+const allAugments = MILI_HEROES.flatMap((hero) => hero.augments);
+const sampledAugments = allAugments.filter((augment) => augment.pickRate !== null);
+const unsampledAugments = allAugments.filter((augment) => augment.pickRate === null);
+assert.equal(allAugments.length, tujian.meta.counts.heroAugments, '应保留图鉴全部 569 个英雄强化');
+assert.equal(
+	new Set(
+		MILI_HEROES.flatMap((hero) =>
+			hero.augments.map((augment) => `${hero.npc}:${augment.id}::${augment.abilityName}`),
+		),
+	).size,
+	allAugments.length,
+	'跨英雄的完整强化映射必须唯一',
+);
+assert.equal(MILI_GUIDE_META.heroAugmentSampledCount, sampledAugments.length, '有样本英雄强化数量应写入元数据');
+assert.equal(MILI_GUIDE_META.heroAugmentUnsampledCount, unsampledAugments.length, '无样本英雄强化数量应写入元数据');
+assert.equal(
+	sampledAugments.length + unsampledAugments.length,
+	MILI_GUIDE_META.heroAugmentCount,
+	'有样本与无样本英雄强化数量之和必须等于全量',
+);
+assert.ok(
+	unsampledAugments.every((augment) => augment.pickRate === null && augment.sample === null),
+	'缺失样本必须保留 null，不能伪装成 0% 或 50%',
+);
+assert.ok(
+	sampledAugments.every((augment) => augment.pickRate !== null && augment.pickRate > 0 && (augment.sample ?? 0) > 0),
+	'有样本强化必须保留原始正选取率与样本数',
+);
+assert.equal(
+	sampledAugments.filter((augment) => augment.key === 'ursa_fury_swipes_dc_bonus_reset_time').length,
+	0,
+	'正式 key 同时存在时不能叠加展示熊战士热修旧 key',
+);
+assert.equal(
+	MILI_HEROES.find((hero) => hero.name === '熊战士')!.augments.filter(
+		(augment) =>
+			augment.id === 'item_dark_carnival_affix_ursa_fury_swipes_dc_max_swipe_stack',
+	).length,
+	1,
+	'熊战士合并后的强化只能保留一条',
+);
+const mars = MILI_HEROES.find((hero) => hero.name === '玛尔斯')!;
+const largo = MILI_HEROES.find((hero) => hero.name === '朗戈')!;
+assert.equal(
+	mars.souvenirs.find((pick) => pick.key === 'item_dark_carnival_relic_froglings')?.availability,
+	'outside',
+	'玛尔斯的青蛙铃铛只出现在历史构筑时，必须标成当前池外',
+);
+assert.equal(
+	largo.souvenirs.find((pick) => pick.key === 'item_dark_carnival_relic_death_ward')?.availability,
+	'outside',
+	'朗戈的巫毒法杖已被移出当前池，不能继续标成扩展池',
+);
+assert.equal(
+	MILI_HEROES.flatMap((hero) => hero.souvenirs).filter((pick) => pick.availability === 'outside').length,
+	2,
+	'当前快照只允许玛尔斯与朗戈各保留一条池外历史样本',
+);
+ok('31 位英雄的已排序古董池、当前/历史纪念品状态与 569 个英雄强化逐项匹配来源');
 
 const expectedGenericAugments = tujian.genericAugments
 	.map((item) => {
@@ -490,16 +522,31 @@ for (const role of MILI_ROLE_GROUPS) {
 }
 ok('四组阵容分工全部按稳定英雄 id 解析，没有静默缺失');
 
+assert.equal(formatMiliTierValue('0'), '—');
+assert.equal(formatMiliTierValue('0%'), '—');
+assert.equal(formatMiliTierValue('+25%'), '+25%');
+assert.equal(formatMiliTiers(['10', '0', '0%', '+20%']), '10 / — / — / +20%');
+assert.deepEqual(formatMiliUpgradeRows([{ label: '持续时间', tiers: ['1', '0', '0%', '2'] }]), [
+	{ label: '持续时间', value: '1 / — / — / 2' },
+]);
+ok('四档强化格式化由共享纯函数统一处理');
+
 {
 	const guide = readFileSync(new URL('../src/components/events/MiliGuide.astro', import.meta.url), 'utf8');
 	const data = readFileSync(new URL('../src/data/miliGuideData.ts', import.meta.url), 'utf8');
 	const strength = readFileSync(new URL('../src/data/miliGuideStrength.ts', import.meta.url), 'utf8');
 	const tile = readFileSync(new URL('../src/components/events/MiliItemTile.astro', import.meta.url), 'utf8');
+	const upgradeRows = readFileSync(
+		new URL('../src/components/events/MiliUpgradeRows.astro', import.meta.url),
+		'utf8',
+	);
 	const souvenirCard = readFileSync(
 		new URL('../src/components/events/MiliSouvenirCard.astro', import.meta.url),
 		'utf8',
 	);
 	const browser = readFileSync(new URL('../src/scripts/miliSouvenirBrowser.ts', import.meta.url), 'utf8');
+	const build = readFileSync(new URL('./buildMiliGuideData.ts', import.meta.url), 'utf8');
+	const check = readFileSync(new URL('./miliGuide.check.ts', import.meta.url), 'utf8');
 
 	assert.match(guide, /MILI_STRENGTH_TIERS/, '页面必须消费独立编辑梯队');
 	assert.match(guide, /MILI_STRENGTH_NOTES/, '页面必须输出每位英雄的强度说明');
@@ -518,14 +565,41 @@ ok('四组阵容分工全部按稳定英雄 id 解析，没有静默缺失');
 	assert.match(guide, /data-mili-hero-button/, '页面需提供英雄切换按钮供逐英雄查看');
 	assert.match(guide, /data-mili-hero-panel/, '页面需有英雄纪念品与强化面板');
 	assert.match(guide, /id="mili-hero-souvenir-data"/, '页面需内嵌逐英雄纪念品数据');
+	assert.match(guide, /augments: hero\.augments/, '英雄切换面板必须携带完整强化清单');
+	assert.match(guide, /souvenirsWithoutUpgrade/, '页面需明确说明无强化档位的来源缺口');
+	assert.match(guide, /图鉴来源未列出强化档位/, '空强化条目必须说明是来源未列出');
+	assert.match(guide, /当前池外|availability/, '页面需保留当前池外历史构筑状态');
 	assert.match(guide, /MiliSouvenirCard/, '热门纪念品需复用带图标的纪念品卡片');
 	assert.match(guide, /MiliUpgradeRows/, '强化数值需统一渲染四档');
+	assert.match(upgradeRows, /formatMiliUpgradeRows/, '服务端强化行必须使用共享格式化函数');
+	assert.doesNotMatch(upgradeRows, /function tierValue|row\.tiers\.map/, '服务端不能重复实现四档格式化');
 	assert.match(souvenirCard, /src=\{item\.img\}/, '纪念品卡片必须输出图片');
 	assert.match(souvenirCard, /alt=\{item\.name\}/, '纪念品图片必须有可读名称');
 	assert.match(browser, /renderHeroPanel/, '客户端脚本需渲染所选英雄面板');
+	assert.match(browser, /import type \{[\s\S]*MiliHeroAugment/, '客户端应复用生成数据的共享类型');
+	assert.match(browser, /formatMiliUpgradeRows/, '客户端强化行必须使用共享格式化函数');
+	assert.doesNotMatch(browser, /function tierLabel|row\.tiers\.map/, '客户端不能重复实现四档格式化');
+	assert.doesNotMatch(browser, /interface UpgradeRow|interface Upgrade\b|interface SouvenirCatalogItem/, '客户端不能复制图鉴类型');
+	assert.match(browser, /hero\.augments\.map\(/, '客户端需渲染该英雄全部强化条目');
+	assert.match(browser, /暂无样本/, '缺失英雄强化样本时必须显示暂无样本');
+	assert.doesNotMatch(browser, /1,745|1745/, '客户端不能写死公开胜利构筑样本数');
+	assert.match(browser, /payload\.meta/, '客户端样本口径必须从内嵌数据读取');
+	assert.match(browser, /当前池外/, '客户端需明确标识不在当前可刷池的历史构筑');
+	assert.match(browser, /历史胜利构筑出现，不在当前可刷池/, '当前池外纪念品需要解释原因');
+	assert.doesNotMatch(browser, /group === 'primary' \? '英雄池' : '扩展池'/, '池外条目不能落入扩展池标签');
 	assert.match(browser, /data-mili-souvenir-search/, '完整图鉴需支持名称搜索');
 	assert.match(tile, /src=\{item\.img\}/, '装备组件必须输出装备图片');
 	assert.match(tile, /alt=\{item\.name\}/, '装备图片必须有可读名称');
+	assert.match(build, /miliGuideFixtures/, '生成器应复用共享 fixture 类型');
+	assert.match(check, /miliGuideFixtures/, '自检应复用共享 fixture 类型');
+	assert.doesNotMatch(build, /^interface (?:RawStats|RawTujian)\b/m, '生成器不能复制原始 fixture 类型');
+	assert.doesNotMatch(check, /^interface (?:RawStats|RawTujian)\b/m, '自检不能复制原始 fixture 类型');
+	const antiqueRowsBlock = guide.match(/const antiqueRows = [\s\S]*?\n\}\);/)?.[0] ?? '';
+	assert.ok(antiqueRowsBlock, '页面应保留英雄古董池映射');
+	assert.doesNotMatch(antiqueRowsBlock, /\.sort\(/, '古董池排序必须由生成数据层完成');
+	for (const summary of guide.matchAll(/<summary\b[^>]*>([\s\S]*?)<\/summary>/g)) {
+		assert.doesNotMatch(summary[1]!, /<(?:div|p)\b/, 'summary 内不能直接放块级 div 或 p');
+	}
 	assert.match(guide, /Onyu1551\/dota2-midway_helper/, '页面来源区要注明统计来源');
 	assert.match(guide, /miluantujian\.com/, '页面来源区要注明图鉴来源');
 	assert.doesNotMatch(guide, /#[0-9a-f]{3,8}\b|rgba?\(/i, '攻略组件不能硬编码颜色');

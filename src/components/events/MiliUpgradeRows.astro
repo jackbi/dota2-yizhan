@@ -1,5 +1,6 @@
 ---
 import type { MiliUpgradeRow } from '../../data/miliGuideData';
+import { formatMiliUpgradeRows } from '../../lib/miliUpgradeFormat';
 
 interface Props {
 	rows: readonly MiliUpgradeRow[];
@@ -8,20 +9,17 @@ interface Props {
 
 const { rows, limit } = Astro.props;
 const visibleRows = limit === undefined ? rows : rows.slice(0, limit);
-
-function tierValue(value: string): string {
-	return value === '0' || value === '0%' ? '—' : value;
-}
+const displayRows = formatMiliUpgradeRows(visibleRows);
 ---
 
 {
-	visibleRows.length > 0 ? (
+	displayRows.length > 0 ? (
 		<div class="space-y-1">
-			{visibleRows.map((row) => (
+			{displayRows.map((row) => (
 				<div class="rounded-md border border-line/70 bg-ink/45 px-2 py-1.5">
 					<p class="text-[10px] leading-4 text-muted">{row.label}</p>
 					<p class="mt-0.5 text-[10px] font-medium leading-4 text-gold tabular-nums">
-						{row.tiers.map(tierValue).join(' / ')}
+						{row.value}
 					</p>
 				</div>
 			))}

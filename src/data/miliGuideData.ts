@@ -7,7 +7,7 @@
  * 图鉴来源：https://miluantujian.com/ 的公开游戏资料，版本 7038，图鉴日期 2026-12-17。
  * - clear / matchRate 为 Steam 连续 5,000 局全模式通关率与每局出现率。
  * - items 的 carryRate 是该英雄通关局中携带该装备的比例，不是单件装备胜率。
- * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率。
+ * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率；null 表示暂无样本。
  * - build 是该英雄社区公开胜利构筑中难度最高的一套，diff / seconds 为原站标注的难度与用时。
  * - 活动专属装备、古董、纪念品与强化数值为图鉴整理，具体数值以游戏内为准。
  *
@@ -40,6 +40,8 @@ export type MiliUpgrade = {
 	rows: MiliUpgradeRow[];
 };
 
+export type MiliSouvenirAvailability = 'primary' | 'flex' | 'outside';
+
 export type MiliAntique = {
 	key: string;
 	name: string;
@@ -62,6 +64,7 @@ export type MiliSouvenirPick = {
 	key: string;
 	pickRate: number;
 	sample: number;
+	availability: MiliSouvenirAvailability;
 	total?: number;
 };
 
@@ -69,8 +72,8 @@ export type MiliHeroAugment = {
 	key: string;
 	id: string;
 	abilityName: string;
-	pickRate: number;
-	sample: number;
+	pickRate: number | null;
+	sample: number | null;
 	rows: MiliUpgradeRow[];
 };
 
@@ -104,9 +107,9 @@ export type MiliHero = {
 		primary: string[];
 		flex: string[];
 	};
-	/** 难 5+ 公开胜利构筑里出现过的纪念品，按选取率降序。 */
+	/** 难 5+ 公开胜利构筑里出现过的纪念品；availability 用于区分当前池外历史样本。 */
 	souvenirs: MiliSouvenirPick[];
-	/** 难 5+ 公开胜利构筑里最常选的 8 个英雄强化。 */
+	/** 图鉴收录的完整英雄强化；有公开样本的排在前，缺失样本保留 null。 */
 	augments: MiliHeroAugment[];
 };
 
@@ -127,6 +130,9 @@ export const MILI_GUIDE_META = {
 	"antiqueCount": 25,
 	"souvenirCount": 186,
 	"heroAugmentCount": 569,
+	"heroAugmentSampledCount": 553,
+	"heroAugmentUnsampledCount": 16,
+	"souvenirWithoutUpgradeCount": 3,
 	"genericAugmentCount": 5
 } as const;
 
@@ -7102,18 +7108,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_necronomicon_4",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_dc_ballista",
-			"item_dc_timeless_relic",
-			"item_dc_force_boots",
-			"item_dc_princes_knife",
+			"item_necronomicon_4",
+			"item_watchers_gaze",
+			"item_treads_of_ermacor",
 			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
-			"item_dc_trident",
-			"item_dc_khanda",
-			"item_watchers_gaze",
-			"item_dc_apex"
+			"item_dc_force_boots",
+			"item_dc_princes_knife",
+			"item_dc_timeless_relic",
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -7157,97 +7163,116 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_blastfire_wraith",
 				"pickRate": 60.3,
-				"sample": 35
+				"sample": 35,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_double_bubble",
 				"pickRate": 19,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_attunement_core",
 				"pickRate": 15.5,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_flux_repulsor",
 				"pickRate": 12.1,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 10.3,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 8.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 5.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 5.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 5.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 5.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -7448,6 +7473,177 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "arc_warden_flux_dc_damage_per_second",
+				"id": "item_dark_carnival_affix_arc_warden_flux_dc_damage_per_second",
+				"abilityName": "乱流",
+				"pickRate": 36.2,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "每秒伤害/治疗",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_magnetic_field_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_arc_warden_magnetic_field_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "磁场",
+				"pickRate": 36.2,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_summon_runes_dc_rune_duration",
+				"id": "item_dark_carnival_affix_arc_warden_summon_runes_dc_rune_duration",
+				"abilityName": "神符灌注",
+				"pickRate": 34.5,
+				"sample": 20,
+				"rows": [
+					{
+						"label": "神符增益持续时间",
+						"tiers": [
+							"1.5",
+							"3",
+							"4.5",
+							"6"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_flux_dc_duration",
+				"id": "item_dark_carnival_affix_arc_warden_flux_dc_duration",
+				"abilityName": "乱流",
+				"pickRate": 31,
+				"sample": 18,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"1.5",
+							"3",
+							"4.5",
+							"6"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_spark_wraith_dc_level",
+				"id": "item_dark_carnival_affix_arc_warden_spark_wraith_dc_level",
+				"abilityName": "闪光幽魂",
+				"pickRate": 20.7,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_magnetic_field_dc_level",
+				"id": "item_dark_carnival_affix_arc_warden_magnetic_field_dc_level",
+				"abilityName": "磁场",
+				"pickRate": 15.5,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_spark_wraith_dc_maximum_targets",
+				"id": "item_dark_carnival_affix_arc_warden_spark_wraith_dc_maximum_targets",
+				"abilityName": "闪光幽魂",
+				"pickRate": 6.9,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "幽魂总数",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_flux_dc_level",
+				"id": "item_dark_carnival_affix_arc_warden_flux_dc_level",
+				"abilityName": "乱流",
+				"pickRate": 5.2,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "arc_warden_summon_runes_dc_num_runes",
+				"id": "item_dark_carnival_affix_arc_warden_summon_runes_dc_num_runes",
+				"abilityName": "神符灌注",
+				"pickRate": 1.7,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "神符数量",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -7540,18 +7736,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_force_boots",
 			"item_dc_telescope",
-			"item_dc_trident",
+			"item_wand_of_the_brine",
+			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
-			"item_dc_devils_will",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_force_boots",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -7597,82 +7793,98 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_wizards_staff",
 				"pickRate": 65.7,
-				"sample": 23
+				"sample": 23,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 17.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_prayer_beads",
 				"pickRate": 14.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_celestial_saddle",
 				"pickRate": 11.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_sanctified_shroud",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -7846,6 +8058,177 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "keeper_of_the_light_blinding_light_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_blinding_light_AbilityCooldown_AbilityManaCost",
+				"abilityName": "致盲之光",
+				"pickRate": 37.1,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_chakra_magic_mana_restore",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_chakra_magic_mana_restore",
+				"abilityName": "查克拉魔法",
+				"pickRate": 34.3,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "魔法回复",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_illuminate_range",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_illuminate_range",
+				"abilityName": "冲击波",
+				"pickRate": 34.3,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "距离",
+						"tiers": [
+							"200",
+							"300",
+							"400",
+							"500"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_blinding_light_duration",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_blinding_light_duration",
+				"abilityName": "致盲之光",
+				"pickRate": 31.4,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"1",
+							"1.5",
+							"2",
+							"2.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_blinding_light_damage",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_blinding_light_damage",
+				"abilityName": "致盲之光",
+				"pickRate": 25.7,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_chakra_magic_level",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_chakra_magic_level",
+				"abilityName": "查克拉魔法",
+				"pickRate": 14.3,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_will_o_wisp_wisp_damage",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_will_o_wisp_wisp_damage",
+				"abilityName": "灵光",
+				"pickRate": 11.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_blinding_light_level",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_blinding_light_level",
+				"abilityName": "致盲之光",
+				"pickRate": 5.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "keeper_of_the_light_spirit_form_level",
+				"id": "item_dark_carnival_affix_keeper_of_the_light_spirit_form_level",
+				"abilityName": "灵魂形态",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -7938,18 +8321,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_dc_trickster_cloak",
-			"item_dc_ballista",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_force_boots",
-			"item_dc_trident",
 			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_trident",
+			"item_dc_ballista",
+			"item_dc_vindicators_axe",
+			"item_dc_trickster_cloak",
+			"item_slippers_of_the_abyss",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_force_boots",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -7994,92 +8377,110 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_starcallers_sight",
 				"pickRate": 33.3,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_sunburst_quiver",
 				"pickRate": 28.6,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moonlit_fletching",
 				"pickRate": 14.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fire_remnant",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moonstrider_saddle",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 9.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 4.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 4.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 4.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 4.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -8271,6 +8672,150 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "mirana_solar_flare_max_attack_speed_increase_max_damage_increase",
+				"id": "item_dark_carnival_affix_mirana_solar_flare_max_attack_speed_increase_max_damage_increase",
+				"abilityName": "太阳金辉",
+				"pickRate": 47.6,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "最大攻击速度",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					},
+					{
+						"label": "最大伤害",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_starfall_radius",
+				"id": "item_dark_carnival_affix_mirana_starfall_radius",
+				"abilityName": "群星风暴",
+				"pickRate": 33.3,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"100",
+							"130",
+							"160",
+							"190"
+						]
+					},
+					{
+						"label": "starfall_secondary_radius",
+						"tiers": [
+							"100",
+							"130",
+							"160",
+							"190"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_leap_additional_charges",
+				"id": "item_dark_carnival_affix_mirana_leap_additional_charges",
+				"abilityName": "跳跃",
+				"pickRate": 14.3,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "充能次数",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_starfall_level",
+				"id": "item_dark_carnival_affix_mirana_starfall_level",
+				"abilityName": "群星风暴",
+				"pickRate": 14.3,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_leap_level",
+				"id": "item_dark_carnival_affix_mirana_leap_level",
+				"abilityName": "跳跃",
+				"pickRate": 9.5,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_arrow_level",
+				"id": "item_dark_carnival_affix_mirana_arrow_level",
+				"abilityName": "月神之箭",
+				"pickRate": 4.8,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mirana_solar_flare_level",
+				"id": "item_dark_carnival_affix_mirana_solar_flare_level",
+				"abilityName": "太阳金辉",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -8363,19 +8908,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_slippers_of_the_abyss",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_penta_edged_sword",
-			"item_dc_minotaur_horn",
-			"item_dc_princes_knife",
 			"item_dc_vermillion_robe",
-			"item_dc_apex",
 			"item_dc_arcanists_armor",
-			"item_dc_vindicators_axe"
+			"item_dc_apex",
+			"item_dc_penta_edged_sword",
+			"item_dc_vindicators_axe",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_princes_knife",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -8422,157 +8967,188 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_tempest_wraps",
 				"pickRate": 52,
-				"sample": 26
+				"sample": 26,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_springstep_boots",
 				"pickRate": 24,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_royal_escort_sash",
 				"pickRate": 18,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 14,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 14,
-				"sample": 7
+				"sample": 7,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 10,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 10,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 8,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_porters_gauntlets",
 				"pickRate": 8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_admirals_cutlass",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -8782,6 +9358,204 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "marci_companion_run_impact_damage_debuff_duration",
+				"id": "item_dark_carnival_affix_marci_companion_run_impact_damage_debuff_duration",
+				"abilityName": "回身踢",
+				"pickRate": 28,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "撞击伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					},
+					{
+						"label": "眩晕时间",
+						"tiers": [
+							"0.7",
+							"1",
+							"1.3",
+							"1.6"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_grapple_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_marci_grapple_AbilityCooldown_AbilityManaCost",
+				"abilityName": "过肩摔",
+				"pickRate": 26,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_grapple_impact_damage",
+				"id": "item_dark_carnival_affix_marci_grapple_impact_damage",
+				"abilityName": "过肩摔",
+				"pickRate": 26,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "冲击伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_companion_run_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_marci_companion_run_AbilityCooldown_AbilityManaCost",
+				"abilityName": "回身踢",
+				"pickRate": 22,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_unleash_level",
+				"id": "item_dark_carnival_affix_marci_unleash_level",
+				"abilityName": "怒拳破",
+				"pickRate": 20,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_bodyguard_level",
+				"id": "item_dark_carnival_affix_marci_bodyguard_level",
+				"abilityName": "护卫术",
+				"pickRate": 16,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_companion_run_AbilityCastRange",
+				"id": "item_dark_carnival_affix_marci_companion_run_AbilityCastRange",
+				"abilityName": "回身踢",
+				"pickRate": 14,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					},
+					{
+						"label": "施法 / 跳跃距离",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_companion_run_level",
+				"id": "item_dark_carnival_affix_marci_companion_run_level",
+				"abilityName": "回身踢",
+				"pickRate": 2,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "marci_grapple_level",
+				"id": "item_dark_carnival_affix_marci_grapple_level",
+				"abilityName": "过肩摔",
+				"pickRate": 2,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -8874,20 +9648,20 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_watchers_gaze",
-			"item_dc_penta_edged_sword",
-			"item_dc_havoc_hammer",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_minotaur_horn",
 			"item_dc_vermillion_robe",
-			"item_dc_apex",
 			"item_dc_arcanists_armor",
-			"item_dc_vindicators_axe"
+			"item_dc_apex",
+			"item_dc_penta_edged_sword",
+			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -8932,152 +9706,182 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_pyrebrand",
 				"pickRate": 31.8,
-				"sample": 34
+				"sample": 34,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_commanders_warhorn",
 				"pickRate": 27.1,
-				"sample": 29
+				"sample": 29,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_stonehall_gauntlet",
 				"pickRate": 24.3,
-				"sample": 26
+				"sample": 26,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bronze_legion_emblem",
 				"pickRate": 23.4,
-				"sample": 25
+				"sample": 25,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 10.3,
-				"sample": 11
+				"sample": 11,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 6.5,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.6,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 5.6,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 4.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_admirals_cutlass",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 3.7,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.8,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 1.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 1.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 0.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 0.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -9260,6 +10064,231 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "legion_commander_outfight_them_armor",
+				"id": "item_dark_carnival_affix_legion_commander_outfight_them_armor",
+				"abilityName": "迎难而战！",
+				"pickRate": 38.3,
+				"sample": 41,
+				"rows": [
+					{
+						"label": "护甲",
+						"tiers": [
+							"0.5",
+							"1",
+							"1.5",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_overwhelming_odds_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_legion_commander_overwhelming_odds_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "压倒性优势",
+				"pickRate": 31.8,
+				"sample": 34,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_press_the_attack_duration",
+				"id": "item_dark_carnival_affix_legion_commander_press_the_attack_duration",
+				"abilityName": "强攻",
+				"pickRate": 28,
+				"sample": 30,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"0",
+							"1",
+							"1.5",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_press_the_attack_radius",
+				"id": "item_dark_carnival_affix_legion_commander_press_the_attack_radius",
+				"abilityName": "强攻",
+				"pickRate": 24.3,
+				"sample": 26,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_overwhelming_odds_dc_shard_barrier_per_unit_shard_barrier_per_captain",
+				"id": "item_dark_carnival_affix_legion_commander_overwhelming_odds_dc_shard_barrier_per_unit_shard_barrier_per_captain",
+				"abilityName": "压倒性优势",
+				"pickRate": 22.4,
+				"sample": 24,
+				"rows": [
+					{
+						"label": "每个单位提供护盾",
+						"tiers": [
+							"6",
+							"9",
+							"12",
+							"15"
+						]
+					},
+					{
+						"label": "每个队长提供护盾",
+						"tiers": [
+							"30",
+							"50",
+							"70",
+							"90"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_overwhelming_odds_dc_damage_per_unit",
+				"id": "item_dark_carnival_affix_legion_commander_overwhelming_odds_dc_damage_per_unit",
+				"abilityName": "压倒性优势",
+				"pickRate": 21.5,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "每个小兵提供伤害",
+						"tiers": [
+							"6",
+							"8",
+							"10",
+							"12"
+						]
+					},
+					{
+						"label": "每个英雄提供伤害",
+						"tiers": [
+							"30",
+							"45",
+							"60",
+							"75"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_moment_of_courage_level",
+				"id": "item_dark_carnival_affix_legion_commander_moment_of_courage_level",
+				"abilityName": "勇气之霎",
+				"pickRate": 13.1,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_overwhelming_odds_dc_shield_duration",
+				"id": "item_dark_carnival_affix_legion_commander_overwhelming_odds_dc_shield_duration",
+				"abilityName": "压倒性优势",
+				"pickRate": 12.1,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "护盾持续时间",
+						"tiers": [
+							"0",
+							"1",
+							"2",
+							"3"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_press_the_attack_level",
+				"id": "item_dark_carnival_affix_legion_commander_press_the_attack_level",
+				"abilityName": "强攻",
+				"pickRate": 10.3,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_overwhelming_odds_dc_level",
+				"id": "item_dark_carnival_affix_legion_commander_overwhelming_odds_dc_level",
+				"abilityName": "压倒性优势",
+				"pickRate": 5.6,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "legion_commander_gladiators_unite_level",
+				"id": "item_dark_carnival_affix_legion_commander_gladiators_unite_level",
+				"abilityName": "格斗士集结！",
+				"pickRate": 3.7,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -9347,20 +10376,20 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_vermillion_robe",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
-			"item_dc_havoc_hammer",
-			"item_dc_telescope",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
 			"item_dc_giants_ring",
+			"item_dc_telescope",
+			"item_wand_of_the_brine",
 			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
 			"item_dc_force_boots",
-			"item_dc_khanda",
-			"item_dc_vermillion_robe",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_timeless_relic",
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -9405,97 +10434,116 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 28.6,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frogling_flippers",
 				"pickRate": 21.4,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_stomping_metronome",
 				"pickRate": 21.4,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 14.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bottomless_gullet",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "outside"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 7.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -9660,6 +10708,186 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "largo_frogstomp_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_largo_frogstomp_AbilityCooldown_AbilityManaCost",
+				"abilityName": "蛙力千钧",
+				"pickRate": 35.7,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_frogstomp_total_ticks",
+				"id": "item_dark_carnival_affix_largo_frogstomp_total_ticks",
+				"abilityName": "蛙力千钧",
+				"pickRate": 35.7,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "每次践踏伤害",
+						"tiers": [
+							"12",
+							"18",
+							"24",
+							"30"
+						]
+					},
+					{
+						"label": "践踏次数",
+						"tiers": [
+							"0",
+							"1",
+							"2",
+							"3"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_catchy_lick_pull_cast_range",
+				"id": "item_dark_carnival_affix_largo_catchy_lick_pull_cast_range",
+				"abilityName": "动人之舐",
+				"pickRate": 21.4,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					},
+					{
+						"label": "敌人拉回距离",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "友军拉回距离",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_frogstomp_level",
+				"id": "item_dark_carnival_affix_largo_frogstomp_level",
+				"abilityName": "蛙力千钧",
+				"pickRate": 21.4,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_frogstomp_radius",
+				"id": "item_dark_carnival_affix_largo_frogstomp_radius",
+				"abilityName": "蛙力千钧",
+				"pickRate": 21.4,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"25",
+							"50",
+							"75",
+							"100"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_amphibian_rhapsody_level",
+				"id": "item_dark_carnival_affix_largo_amphibian_rhapsody_level",
+				"abilityName": "两栖狂想曲",
+				"pickRate": 7.1,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_catchy_lick_level",
+				"id": "item_dark_carnival_affix_largo_catchy_lick_level",
+				"abilityName": "动人之舐",
+				"pickRate": 7.1,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "largo_croak_of_genius_level",
+				"id": "item_dark_carnival_affix_largo_croak_of_genius_level",
+				"abilityName": "灵呱一闪",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -9752,19 +10980,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
 			"item_necronomicon_4",
+			"item_dc_trickster_cloak",
+			"item_dc_giants_ring",
+			"item_wand_of_the_brine",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
 			"item_dc_havoc_hammer",
 			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_trickster_cloak",
 			"item_dc_force_boots",
-			"item_dc_minotaur_horn",
-			"item_dc_apex",
-			"item_dc_arcanists_armor",
-			"item_treads_of_ermacor"
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -9809,137 +11037,164 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_pocket_mirror",
 				"pickRate": 28.6,
-				"sample": 10
+				"sample": 10,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 25.7,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 22.9,
-				"sample": 8
+				"sample": 8,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_ishkafels_kaleidoscope",
 				"pickRate": 20,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 17.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 17.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 14.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 11.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_damathryx_belt",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_holy_persuasion",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_quantum_knuckles",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_runic_infusion",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -10104,6 +11359,303 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "dark_seer_surge_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dark_seer_surge_AbilityCooldown_AbilityManaCost",
+				"abilityName": "奔腾不息",
+				"pickRate": 40,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_vacuum_dc_damage",
+				"id": "item_dark_carnival_affix_dark_seer_vacuum_dc_damage",
+				"abilityName": "真空",
+				"pickRate": 37.1,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"125",
+							"175",
+							"225",
+							"275"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_surge_trail_damage",
+				"id": "item_dark_carnival_affix_dark_seer_surge_trail_damage",
+				"abilityName": "奔腾不息",
+				"pickRate": 34.3,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "路径每秒伤害",
+						"tiers": [
+							"30",
+							"45",
+							"60",
+							"75"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_surge_trail_radius_trail_move_slow",
+				"id": "item_dark_carnival_affix_dark_seer_surge_trail_radius_trail_move_slow",
+				"abilityName": "奔腾不息",
+				"pickRate": 34.3,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "路径作用范围",
+						"tiers": [
+							"30",
+							"45",
+							"60",
+							"75"
+						]
+					},
+					{
+						"label": "路径减速",
+						"tiers": [
+							"-10%",
+							"-15%",
+							"-20%",
+							"-25%"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_wall_of_replica_dc_wall_damage_slow_duration",
+				"id": "item_dark_carnival_affix_dark_seer_wall_of_replica_dc_wall_damage_slow_duration",
+				"abilityName": "复制之墙",
+				"pickRate": 34.3,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"30",
+							"45",
+							"60",
+							"75"
+						]
+					},
+					{
+						"label": "减速持续时间",
+						"tiers": [
+							"0.5",
+							"0.75",
+							"1",
+							"1.25"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_vacuum_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dark_seer_vacuum_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "真空",
+				"pickRate": 31.4,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_wall_of_replica_dc_duration",
+				"id": "item_dark_carnival_affix_dark_seer_wall_of_replica_dc_duration",
+				"abilityName": "复制之墙",
+				"pickRate": 25.7,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "replica_damage_outgoing",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "复制体攻击力",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					},
+					{
+						"label": "墙体持续时间",
+						"tiers": [
+							"3",
+							"4",
+							"5",
+							"6"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_normal_punch_dc_max_damage",
+				"id": "item_dark_carnival_affix_dark_seer_normal_punch_dc_max_damage",
+				"abilityName": "普通一拳",
+				"pickRate": 14.3,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "伤害上限",
+						"tiers": [
+							"100",
+							"175",
+							"250",
+							"325"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_normal_punch_dc_max_stun_knockback_distance",
+				"id": "item_dark_carnival_affix_dark_seer_normal_punch_dc_max_stun_knockback_distance",
+				"abilityName": "普通一拳",
+				"pickRate": 14.3,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "最大眩晕时间",
+						"tiers": [
+							"0.5",
+							"0.75",
+							"1",
+							"1.25"
+						]
+					},
+					{
+						"label": "最远击退距离",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_ion_shell_level",
+				"id": "item_dark_carnival_affix_dark_seer_ion_shell_level",
+				"abilityName": "离子外壳",
+				"pickRate": 11.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_vacuum_dc_level",
+				"id": "item_dark_carnival_affix_dark_seer_vacuum_dc_level",
+				"abilityName": "真空",
+				"pickRate": 11.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_surge_level",
+				"id": "item_dark_carnival_affix_dark_seer_surge_level",
+				"abilityName": "奔腾不息",
+				"pickRate": 5.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dark_seer_wall_of_replica_dc_level",
+				"id": "item_dark_carnival_affix_dark_seer_wall_of_replica_dc_level",
+				"abilityName": "复制之墙",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -10196,17 +11748,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_watchers_gaze",
-			"item_dc_penta_edged_sword",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_spell_prism",
-			"item_dc_princes_knife",
-			"item_dc_trident",
 			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_trident",
+			"item_dc_penta_edged_sword",
+			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_princes_knife"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -10253,142 +11805,170 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 34.9,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 16.3,
-				"sample": 7
+				"sample": 7,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_resonant_uchigatana",
 				"pickRate": 14,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_adepts_talon",
 				"pickRate": 11.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 11.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 11.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_juxtapose",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fire_remnant",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadowhawks_charm",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraws_old_faithful",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -10501,6 +12081,33 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				]
 			},
 			{
+				"key": "kez_echo_slash_falcon_rush_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kez_echo_slash_falcon_rush_AbilityCooldown_AbilityManaCost",
+				"abilityName": "天隼冲击",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
 				"key": "kez_grappling_claw_cast_range_speed",
 				"id": "item_dark_carnival_affix_kez_grappling_claw_cast_range_speed",
 				"abilityName": "制敌爪钩",
@@ -10555,6 +12162,33 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				]
 			},
 			{
+				"key": "kez_grappling_claw_talon_toss_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kez_grappling_claw_talon_toss_AbilityCooldown_AbilityManaCost",
+				"abilityName": "利爪飞掷",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
 				"key": "kez_kazurai_katana_shodo_sai_AbilityCooldown_AbilityManaCost",
 				"id": "item_dark_carnival_affix_kez_kazurai_katana_shodo_sai_AbilityCooldown_AbilityManaCost",
 				"abilityName": "影武长刀",
@@ -10577,6 +12211,393 @@ export const MILI_HEROES: readonly MiliHero[] = [
 							"6",
 							"8",
 							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_kazurai_katana_shodo_sai_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kez_kazurai_katana_shodo_sai_AbilityCooldown_AbilityManaCost",
+				"abilityName": "翔影之钗",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_shodo_sai_sai_proc_vuln_chance",
+				"id": "item_dark_carnival_affix_kez_shodo_sai_sai_proc_vuln_chance",
+				"abilityName": "翔影之钗",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "致命一击概率",
+						"tiers": [
+							"3%",
+							"5%",
+							"7%",
+							"9%"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_echo_slash_katana_echo_damage",
+				"id": "item_dark_carnival_affix_kez_echo_slash_katana_echo_damage",
+				"abilityName": "回音重斩",
+				"pickRate": 34.9,
+				"sample": 15,
+				"rows": [
+					{
+						"label": "攻击伤害",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_shodo_sai_base_crit_pct",
+				"id": "item_dark_carnival_affix_kez_shodo_sai_base_crit_pct",
+				"abilityName": "翔影之钗",
+				"pickRate": 34.9,
+				"sample": 15,
+				"rows": [
+					{
+						"label": "致命一击伤害",
+						"tiers": [
+							"20%",
+							"25%",
+							"30%",
+							"35%"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_talon_toss_bounces",
+				"id": "item_dark_carnival_affix_kez_talon_toss_bounces",
+				"abilityName": "利爪飞掷",
+				"pickRate": 32.6,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "弹射次数",
+						"tiers": [
+							"1",
+							"2",
+							"3",
+							"4"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_talon_toss_damage",
+				"id": "item_dark_carnival_affix_kez_talon_toss_damage",
+				"abilityName": "利爪飞掷",
+				"pickRate": 32.6,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_radius",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_radius",
+				"abilityName": "猛禽之舞",
+				"pickRate": 30.2,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"50",
+							"100",
+							"150",
+							"200"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_strikes",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_strikes",
+				"abilityName": "猛禽之舞",
+				"pickRate": 27.9,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "斩击次数",
+						"tiers": [
+							"1",
+							"2",
+							"3",
+							"4"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_ravens_veil_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_ravens_veil_AbilityCooldown_AbilityManaCost",
+				"abilityName": "猛禽之舞",
+				"pickRate": 23.3,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_ravens_veil_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_ravens_veil_AbilityCooldown_AbilityManaCost",
+				"abilityName": "渡鸦之纱",
+				"pickRate": 23.3,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_echo_slash_falcon_rush_level",
+				"id": "item_dark_carnival_affix_kez_echo_slash_falcon_rush_level",
+				"abilityName": "回音重斩",
+				"pickRate": 7,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_echo_slash_falcon_rush_level",
+				"id": "item_dark_carnival_affix_kez_echo_slash_falcon_rush_level",
+				"abilityName": "天隼冲击",
+				"pickRate": 7,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_grappling_claw_talon_toss_level",
+				"id": "item_dark_carnival_affix_kez_grappling_claw_talon_toss_level",
+				"abilityName": "制敌爪钩",
+				"pickRate": 4.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_grappling_claw_talon_toss_level",
+				"id": "item_dark_carnival_affix_kez_grappling_claw_talon_toss_level",
+				"abilityName": "利爪飞掷",
+				"pickRate": 4.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_kazurai_katana_shodo_sai_level",
+				"id": "item_dark_carnival_affix_kez_kazurai_katana_shodo_sai_level",
+				"abilityName": "影武长刀",
+				"pickRate": 4.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_kazurai_katana_shodo_sai_level",
+				"id": "item_dark_carnival_affix_kez_kazurai_katana_shodo_sai_level",
+				"abilityName": "翔影之钗",
+				"pickRate": 4.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_echo_slash_katana_strikes",
+				"id": "item_dark_carnival_affix_kez_echo_slash_katana_strikes",
+				"abilityName": "回音重斩",
+				"pickRate": 2.3,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "攻击次数",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_ravens_veil_level",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_ravens_veil_level",
+				"abilityName": "猛禽之舞",
+				"pickRate": 2.3,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_ravens_veil_level",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_ravens_veil_level",
+				"abilityName": "渡鸦之纱",
+				"pickRate": 2.3,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "kez_raptor_dance_damage",
+				"id": "item_dark_carnival_affix_kez_raptor_dance_damage",
+				"abilityName": "猛禽之舞",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "基础伤害",
+						"tiers": [
+							"60",
+							"80",
+							"100",
+							"120"
 						]
 					}
 				]
@@ -10672,19 +12693,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
-			"item_dc_havoc_hammer",
-			"item_dc_telescope",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_force_boots",
-			"item_dc_trident",
 			"item_dc_giants_ring",
-			"item_dc_devils_will",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_telescope",
+			"item_wand_of_the_brine",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_force_boots",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -10727,57 +12748,68 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_spare_coil",
 				"pickRate": 56,
-				"sample": 14
+				"sample": 14,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_cluster_charge",
 				"pickRate": 20,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 16,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 12,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 12,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 8,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 8,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bombastic_ordnance",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -10942,6 +12974,186 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "techies_suicide_damage",
+				"id": "item_dark_carnival_affix_techies_suicide_damage",
+				"abilityName": "爆破起飞！",
+				"pickRate": 32,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "全额伤害",
+						"tiers": [
+							"220",
+							"315",
+							"410",
+							"505"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_reactive_tazer_bonus_ms",
+				"id": "item_dark_carnival_affix_techies_reactive_tazer_bonus_ms",
+				"abilityName": "活性电击",
+				"pickRate": 28,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "移动速度加成",
+						"tiers": [
+							"6%",
+							"8%",
+							"10%",
+							"12%"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_suicide_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_techies_suicide_AbilityCooldown_AbilityManaCost",
+				"abilityName": "爆破起飞！",
+				"pickRate": 28,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_reactive_tazer_level",
+				"id": "item_dark_carnival_affix_techies_reactive_tazer_level",
+				"abilityName": "活性电击",
+				"pickRate": 24,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_suicide_radius",
+				"id": "item_dark_carnival_affix_techies_suicide_radius",
+				"abilityName": "爆破起飞！",
+				"pickRate": 24,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "爆炸范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_suicide_level",
+				"id": "item_dark_carnival_affix_techies_suicide_level",
+				"abilityName": "爆破起飞！",
+				"pickRate": 12,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_land_mines_AbilityCharges_AbilityManaCost",
+				"id": "item_dark_carnival_affix_techies_land_mines_AbilityCharges_AbilityManaCost",
+				"abilityName": "感应地雷",
+				"pickRate": 8,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "充能次数",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"0",
+							"0",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_sticky_bomb_level",
+				"id": "item_dark_carnival_affix_techies_sticky_bomb_level",
+				"abilityName": "粘性炸弹",
+				"pickRate": 8,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "techies_land_mines_level",
+				"id": "item_dark_carnival_affix_techies_land_mines_level",
+				"abilityName": "感应地雷",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -11029,19 +13241,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_force_boots",
 			"item_dc_telescope",
-			"item_dc_trident",
-			"item_dc_khanda",
+			"item_wand_of_the_brine",
+			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
-			"item_dc_devils_will",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_force_boots",
+			"item_dc_timeless_relic",
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -11085,82 +13297,98 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_false_prophets_manuscripts",
 				"pickRate": 48,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 40,
-				"sample": 10
+				"sample": 10,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatespinners_threads",
 				"pickRate": 20,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_pyromancers_flint",
 				"pickRate": 16,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 12,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wheel_of_fortune",
 				"pickRate": 12,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 8,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_froglings",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -11334,6 +13562,267 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "oracle_rain_of_destiny_dc_damage_duration_radius",
+				"id": "item_dark_carnival_affix_oracle_rain_of_destiny_dc_damage_duration_radius",
+				"abilityName": "天命之雨",
+				"pickRate": 36,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "每秒伤害/治疗",
+						"tiers": [
+							"5",
+							"10",
+							"15",
+							"20"
+						]
+					},
+					{
+						"label": "持续时间",
+						"tiers": [
+							"0.5",
+							"1",
+							"1.5",
+							"2"
+						]
+					},
+					{
+						"label": "范围",
+						"tiers": [
+							"50",
+							"100",
+							"150",
+							"200"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fates_edict_dc_duration",
+				"id": "item_dark_carnival_affix_oracle_fates_edict_dc_duration",
+				"abilityName": "命运敕令",
+				"pickRate": 32,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"0.5",
+							"1",
+							"1.5",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_purifying_flames_dc_heal_per_second",
+				"id": "item_dark_carnival_affix_oracle_purifying_flames_dc_heal_per_second",
+				"abilityName": "涤罪之焰",
+				"pickRate": 32,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "每秒治疗量",
+						"tiers": [
+							"15",
+							"20",
+							"25",
+							"30"
+						]
+					},
+					{
+						"label": "治疗生命值总量",
+						"tiers": [
+							"150",
+							"200",
+							"250",
+							"300"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fortunes_end_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_oracle_fortunes_end_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "气运之末",
+				"pickRate": 28,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fates_edict_dc_AbilityCastRange_AbilityManaCost",
+				"id": "item_dark_carnival_affix_oracle_fates_edict_dc_AbilityCastRange_AbilityManaCost",
+				"abilityName": "命运敕令",
+				"pickRate": 24,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fortunes_end_dc_damage",
+				"id": "item_dark_carnival_affix_oracle_fortunes_end_dc_damage",
+				"abilityName": "气运之末",
+				"pickRate": 24,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"65",
+							"130",
+							"195",
+							"260"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_purifying_flames_dc_damage",
+				"id": "item_dark_carnival_affix_oracle_purifying_flames_dc_damage",
+				"abilityName": "涤罪之焰",
+				"pickRate": 20,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fortunes_end_dc_purge_duration_radius",
+				"id": "item_dark_carnival_affix_oracle_fortunes_end_dc_purge_duration_radius",
+				"abilityName": "气运之末",
+				"pickRate": 16,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "最短缠绕时间",
+						"tiers": [
+							"0.35",
+							"0.65",
+							"0.95",
+							"1.25"
+						]
+					},
+					{
+						"label": "最长缠绕时间",
+						"tiers": [
+							"0.35",
+							"0.65",
+							"0.95",
+							"1.25"
+						]
+					},
+					{
+						"label": "范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_fortunes_end_dc_level",
+				"id": "item_dark_carnival_affix_oracle_fortunes_end_dc_level",
+				"abilityName": "气运之末",
+				"pickRate": 12,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_purifying_flames_dc_level",
+				"id": "item_dark_carnival_affix_oracle_purifying_flames_dc_level",
+				"abilityName": "涤罪之焰",
+				"pickRate": 8,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "oracle_false_promise_dc_level",
+				"id": "item_dark_carnival_affix_oracle_false_promise_dc_level",
+				"abilityName": "虚妄之诺",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -11416,19 +13905,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_necronomicon_4",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_princes_knife",
-			"item_dc_trident",
 			"item_dc_devils_will",
 			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_trident",
+			"item_necronomicon_4",
+			"item_dc_vindicators_axe",
+			"item_slippers_of_the_abyss",
+			"item_wand_of_the_brine",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_princes_knife",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -11474,112 +13963,134 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_dimensional_blade",
 				"pickRate": 50.8,
-				"sample": 30
+				"sample": 30,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fire_remnant",
 				"pickRate": 25.4,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aether_echoes",
 				"pickRate": 20.3,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 20.3,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_rift_aid_kit",
 				"pickRate": 11.9,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_reverberating_gloves",
 				"pickRate": 8.5,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 8.5,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 6.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 6.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 5.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 5.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_admirals_cutlass",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 3.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -11780,6 +14291,231 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 37.3,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_damage",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_damage",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 33.9,
+				"sample": 20,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_barrier",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_barrier",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 32.2,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "基础伤害护盾",
+						"tiers": [
+							"80",
+							"120",
+							"160",
+							"200"
+						]
+					},
+					{
+						"label": "每个击中队长提供护盾",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					},
+					{
+						"label": "每个击中单位提供护盾",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_aether_remnant_dc_pull_duration",
+				"id": "item_dark_carnival_affix_void_spirit_aether_remnant_dc_pull_duration",
+				"abilityName": "残阴",
+				"pickRate": 28.8,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "牵引持续时间",
+						"tiers": [
+							"0.6",
+							"0.8",
+							"1",
+							"1.2"
+						]
+					},
+					{
+						"label": "观察距离",
+						"tiers": [
+							"60",
+							"90",
+							"120",
+							"150"
+						]
+					},
+					{
+						"label": "观察范围",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_scepter_mark_pct",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_scepter_mark_pct",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 13.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "印记威力",
+						"tiers": [
+							"5%",
+							"10%",
+							"15%",
+							"20%"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_level",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_level",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 11.9,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_aether_remnant_dc_level",
+				"id": "item_dark_carnival_affix_void_spirit_aether_remnant_dc_level",
+				"abilityName": "残阴",
+				"pickRate": 8.5,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_dissimilate_level",
+				"id": "item_dark_carnival_affix_void_spirit_dissimilate_level",
+				"abilityName": "异化",
+				"pickRate": 8.5,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_astral_step_level",
+				"id": "item_dark_carnival_affix_void_spirit_astral_step_level",
+				"abilityName": "太虚之径",
+				"pickRate": 5.1,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "void_spirit_resonant_pulse_dc_max_charges",
+				"id": "item_dark_carnival_affix_void_spirit_resonant_pulse_dc_max_charges",
+				"abilityName": "共鸣脉冲",
+				"pickRate": 1.7,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "最大能量点数",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -11872,18 +14608,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_necronomicon_4",
+			"item_watchers_gaze",
 			"item_dc_trickster_cloak",
-			"item_dc_timeless_relic",
+			"item_dc_telescope",
+			"item_wand_of_the_brine",
+			"item_treads_of_ermacor",
 			"item_dc_spell_prism",
 			"item_dc_force_boots",
-			"item_dc_telescope",
-			"item_dc_trident",
-			"item_watchers_gaze",
-			"item_treads_of_ermacor",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -11930,117 +14666,140 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_hexbloom_orchid",
 				"pickRate": 37.9,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nothl_sigil",
 				"pickRate": 20.7,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 13.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_dezun_charm",
 				"pickRate": 13.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_froglings",
 				"pickRate": 13.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 10.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 10.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_sun_beam",
 				"pickRate": 10.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gravediggers_cloak",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -12214,6 +14973,186 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "dazzle_poison_touch_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dazzle_poison_touch_AbilityCooldown_AbilityManaCost",
+				"abilityName": "剧毒之触",
+				"pickRate": 31,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_poison_touch_targets",
+				"id": "item_dark_carnival_affix_dazzle_poison_touch_targets",
+				"abilityName": "剧毒之触",
+				"pickRate": 31,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "目标数",
+						"tiers": [
+							"6",
+							"9",
+							"12",
+							"15"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_shallow_grave_heal_amplify",
+				"id": "item_dark_carnival_affix_dazzle_shallow_grave_heal_amplify",
+				"abilityName": "薄葬",
+				"pickRate": 31,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "每缺失10%生命增强治疗",
+						"tiers": [
+							"6%",
+							"9%",
+							"12%",
+							"15%"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_nothl_projection_AbilityCastRange_leash_start",
+				"id": "item_dark_carnival_affix_dazzle_nothl_projection_AbilityCastRange_leash_start",
+				"abilityName": "虚无投影",
+				"pickRate": 27.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_nothl_projection_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dazzle_nothl_projection_AbilityCooldown_AbilityManaCost",
+				"abilityName": "虚无投影",
+				"pickRate": 27.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_shallow_grave_level",
+				"id": "item_dark_carnival_affix_dazzle_shallow_grave_level",
+				"abilityName": "薄葬",
+				"pickRate": 27.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_shadow_wave_level",
+				"id": "item_dark_carnival_affix_dazzle_shadow_wave_level",
+				"abilityName": "暗影波",
+				"pickRate": 24.1,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_nothl_projection_level",
+				"id": "item_dark_carnival_affix_dazzle_nothl_projection_level",
+				"abilityName": "虚无投影",
+				"pickRate": 6.9,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "dazzle_poison_touch_level",
+				"id": "item_dark_carnival_affix_dazzle_poison_touch_level",
+				"abilityName": "剧毒之触",
+				"pickRate": 6.9,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -12306,19 +15245,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
+			"item_dc_vermillion_robe",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
-			"item_dc_havoc_hammer",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
 			"item_dc_giants_ring",
 			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
 			"item_dc_force_boots",
-			"item_dc_minotaur_horn",
-			"item_dc_devils_will",
-			"item_dc_vermillion_robe",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -12363,127 +15302,152 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_barbed_plate",
 				"pickRate": 27.8,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_warped_saw",
 				"pickRate": 20.4,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 18.5,
-				"sample": 10
+				"sample": 10,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 14.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 14.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 14.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 9.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 7.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 7.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 7.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 5.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 5.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 5.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirlwind_rig",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 3.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 1.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 1.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lifeline_chain",
 				"pickRate": 1.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 1.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -12666,6 +15630,240 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "shredder_reactive_armor_bonus_armor_bonus_hp_regen",
+				"id": "item_dark_carnival_affix_shredder_reactive_armor_bonus_armor_bonus_hp_regen",
+				"abilityName": "活性护甲",
+				"pickRate": 33.3,
+				"sample": 18,
+				"rows": [
+					{
+						"label": "额外护甲",
+						"tiers": [
+							"0.15",
+							"0.25",
+							"0.35",
+							"0.45"
+						]
+					},
+					{
+						"label": "额外生命恢复",
+						"tiers": [
+							"0.15",
+							"0.25",
+							"0.35",
+							"0.45"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_timber_chain_AbilityCastRange_speed",
+				"id": "item_dark_carnival_affix_shredder_timber_chain_AbilityCastRange_speed",
+				"abilityName": "伐木锯链",
+				"pickRate": 29.6,
+				"sample": 16,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"190",
+							"285",
+							"380",
+							"475"
+						]
+					},
+					{
+						"label": "速度",
+						"tiers": [
+							"375",
+							"565",
+							"755",
+							"945"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_timber_chain_radius_damage",
+				"id": "item_dark_carnival_affix_shredder_timber_chain_radius_damage",
+				"abilityName": "伐木锯链",
+				"pickRate": 29.6,
+				"sample": 16,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					},
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_whirling_death_radius",
+				"id": "item_dark_carnival_affix_shredder_whirling_death_radius",
+				"abilityName": "死亡旋风",
+				"pickRate": 29.6,
+				"sample": 16,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "每个击中单位提供属性",
+						"tiers": [
+							"0.35",
+							"0.65",
+							"0.95",
+							"1.25"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_flamethrower_duration",
+				"id": "item_dark_carnival_affix_shredder_flamethrower_duration",
+				"abilityName": "喷火装置",
+				"pickRate": 18.5,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"1.5",
+							"2",
+							"2.5",
+							"3"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_flamethrower_damage_per_second_width_length",
+				"id": "item_dark_carnival_affix_shredder_flamethrower_damage_per_second_width_length",
+				"abilityName": "喷火装置",
+				"pickRate": 16.7,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "每秒伤害",
+						"tiers": [
+							"24",
+							"36",
+							"48",
+							"60"
+						]
+					},
+					{
+						"label": "宽度",
+						"tiers": [
+							"30",
+							"45",
+							"60",
+							"75"
+						]
+					},
+					{
+						"label": "距离",
+						"tiers": [
+							"40",
+							"60",
+							"80",
+							"100"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_whirling_death_level",
+				"id": "item_dark_carnival_affix_shredder_whirling_death_level",
+				"abilityName": "死亡旋风",
+				"pickRate": 16.7,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_reactive_armor_level",
+				"id": "item_dark_carnival_affix_shredder_reactive_armor_level",
+				"abilityName": "活性护甲",
+				"pickRate": 9.3,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_chakram_level",
+				"id": "item_dark_carnival_affix_shredder_chakram_level",
+				"abilityName": "锯齿飞轮",
+				"pickRate": 5.6,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "shredder_timber_chain_level",
+				"id": "item_dark_carnival_affix_shredder_timber_chain_level",
+				"abilityName": "伐木锯链",
+				"pickRate": 1.9,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -12753,19 +15951,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
-			"item_treads_of_ermacor",
+			"item_dc_apex",
+			"item_dc_ballista",
 			"item_necronomicon_4",
 			"item_watchers_gaze",
 			"item_dc_trickster_cloak",
 			"item_dc_telescope",
-			"item_dc_ballista",
-			"item_dc_timeless_relic",
+			"item_wand_of_the_brine",
+			"item_treads_of_ermacor",
 			"item_dc_spell_prism",
 			"item_dc_force_boots",
 			"item_dc_princes_knife",
-			"item_dc_khanda",
-			"item_dc_apex"
+			"item_dc_timeless_relic",
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -12810,102 +16008,122 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_seed_repeater",
 				"pickRate": 66.2,
-				"sample": 47
+				"sample": 47,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_conifer_caltrops",
 				"pickRate": 28.2,
-				"sample": 20
+				"sample": 20,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bandits_net",
 				"pickRate": 9.9,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 9.9,
-				"sample": 7
+				"sample": 7,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 7,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 5.6,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 4.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 4.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 4.2,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 2.8,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 2.8,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 2.8,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_squirrel_scope",
 				"pickRate": 2.8,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -13079,6 +16297,249 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "hoodwink_bushwack_trap_radius",
+				"id": "item_dark_carnival_affix_hoodwink_bushwack_trap_radius",
+				"abilityName": "野地奇袭",
+				"pickRate": 36.6,
+				"sample": 26,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_bushwack_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_hoodwink_bushwack_AbilityCooldown_AbilityManaCost",
+				"abilityName": "野地奇袭",
+				"pickRate": 32.4,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_bushwack_total_damage",
+				"id": "item_dark_carnival_affix_hoodwink_bushwack_total_damage",
+				"abilityName": "野地奇袭",
+				"pickRate": 31,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "总伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_acorn_shot_level",
+				"id": "item_dark_carnival_affix_hoodwink_acorn_shot_level",
+				"abilityName": "爆栗出击",
+				"pickRate": 23.9,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_scurry_level",
+				"id": "item_dark_carnival_affix_hoodwink_scurry_level",
+				"abilityName": "密林奔走",
+				"pickRate": 12.7,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_hunters_boomerang_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_hoodwink_hunters_boomerang_AbilityCooldown_AbilityManaCost",
+				"abilityName": "猎手旋镖",
+				"pickRate": 2.8,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_hunters_boomerang_damage_spell_amp",
+				"id": "item_dark_carnival_affix_hoodwink_hunters_boomerang_damage_spell_amp",
+				"abilityName": "猎手旋镖",
+				"pickRate": 2.8,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "技能伤害提升",
+						"tiers": [
+							"2%",
+							"3%",
+							"4%",
+							"5%"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_bushwhack_level",
+				"id": "item_dark_carnival_affix_hoodwink_bushwhack_level",
+				"abilityName": "野地奇袭",
+				"pickRate": 1.4,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_sharpshooter_level",
+				"id": "item_dark_carnival_affix_hoodwink_sharpshooter_level",
+				"abilityName": "一箭穿心",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_decoy_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_hoodwink_decoy_AbilityCooldown_AbilityManaCost",
+				"abilityName": "诱敌奇术",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "hoodwink_decoy_sharpshooter_damage_pct_detonate_radius",
+				"id": "item_dark_carnival_affix_hoodwink_decoy_sharpshooter_damage_pct_detonate_radius",
+				"abilityName": "诱敌奇术",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "一箭穿心伤害",
+						"tiers": [
+							"26%",
+							"32%",
+							"38%",
+							"44%"
+						]
+					},
+					{
+						"label": "野地奇袭作用范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -13171,16 +16632,16 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_penta_edged_sword",
-			"item_dc_paladin_sword",
-			"item_dc_spell_prism",
-			"item_dc_giants_ring",
-			"item_slippers_of_the_abyss",
-			"item_dc_elven_tunic",
-			"item_watchers_gaze",
 			"item_dc_apex",
+			"item_dc_penta_edged_sword",
 			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
 			"item_dc_princes_knife"
 		],
 		"souvenirPool": {
@@ -13227,107 +16688,128 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_bear_scouts_sash",
 				"pickRate": 28.6,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_rampage_paws",
 				"pickRate": 25,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 21.4,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_sharp_shredders",
 				"pickRate": 17.9,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 17.9,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 14.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 14.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 10.7,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 10.7,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_dirty_claws",
 				"pickRate": 7.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_juxtapose",
 				"pickRate": 7.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 7.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 7.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 3.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -13458,42 +16940,6 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				]
 			},
 			{
-				"key": "ursa_fury_swipes_dc_bonus_reset_time",
-				"id": "item_dark_carnival_affix_ursa_fury_swipes_dc_max_swipe_stack",
-				"abilityName": "怒意狂击",
-				"pickRate": 39.3,
-				"sample": 11,
-				"rows": [
-					{
-						"label": "最大叠加层数",
-						"tiers": [
-							"1",
-							"2",
-							"3",
-							"4"
-						]
-					},
-					{
-						"label": "重置时间",
-						"tiers": [
-							"1",
-							"1.5",
-							"2",
-							"2.5"
-						]
-					},
-					{
-						"label": "重置时间（首领）",
-						"tiers": [
-							"1",
-							"1.5",
-							"2",
-							"2.5"
-						]
-					}
-				]
-			},
-			{
 				"key": "ursa_maul_health_as_damage_pct",
 				"id": "item_dark_carnival_affix_ursa_maul_health_as_damage_pct",
 				"abilityName": "暴烈之爪",
@@ -13507,6 +16953,132 @@ export const MILI_HEROES: readonly MiliHero[] = [
 							"0.3%",
 							"0.4%",
 							"0.5%"
+						]
+					}
+				]
+			},
+			{
+				"key": "ursa_overpower_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_ursa_overpower_AbilityCooldown_AbilityManaCost",
+				"abilityName": "超强力量",
+				"pickRate": 35.7,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "ursa_earthshock_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_ursa_earthshock_AbilityCooldown_AbilityManaCost",
+				"abilityName": "震撼大地",
+				"pickRate": 32.1,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "ursa_overpower_attack_speed_bonus_pct",
+				"id": "item_dark_carnival_affix_ursa_overpower_attack_speed_bonus_pct",
+				"abilityName": "超强力量",
+				"pickRate": 32.1,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "攻击速度提升",
+						"tiers": [
+							"40",
+							"60",
+							"80",
+							"100"
+						]
+					}
+				]
+			},
+			{
+				"key": "ursa_overpower_max_attacks",
+				"id": "item_dark_carnival_affix_ursa_overpower_max_attacks",
+				"abilityName": "超强力量",
+				"pickRate": 32.1,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "攻击次数",
+						"tiers": [
+							"0",
+							"1",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "ursa_earthshock_shock_radius_hop_distance",
+				"id": "item_dark_carnival_affix_ursa_earthshock_shock_radius_hop_distance",
+				"abilityName": "震撼大地",
+				"pickRate": 28.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "跳跃距离",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "移动速度减缓",
+						"tiers": [
+							"-5%",
+							"-8%",
+							"-11%",
+							"-14%"
 						]
 					}
 				]
@@ -13602,22 +17174,22 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
-			"item_necronomicon_4",
-			"item_dc_trickster_cloak",
-			"item_dc_telescope",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_giants_ring",
-			"item_slippers_of_the_abyss",
-			"item_dc_ballista",
-			"item_dc_force_boots",
-			"item_dc_trident",
 			"item_dc_vermillion_robe",
 			"item_dc_apex",
+			"item_dc_trident",
+			"item_dc_ballista",
+			"item_necronomicon_4",
 			"item_dc_vindicators_axe",
-			"item_dc_princes_knife"
+			"item_dc_trickster_cloak",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_telescope",
+			"item_wand_of_the_brine",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_force_boots",
+			"item_dc_princes_knife",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -13662,107 +17234,128 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_serpent_locket",
 				"pickRate": 37.9,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 27.6,
-				"sample": 8
+				"sample": 8,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 20.7,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_spiteblood_gland",
 				"pickRate": 20.7,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 17.2,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 13.8,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_miasma_fang",
 				"pickRate": 10.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 10.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_froglings",
 				"pickRate": 6.9,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 3.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -13963,6 +17556,177 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "venomancer_snakekiss_heal",
+				"id": "item_dark_carnival_affix_venomancer_snakekiss_heal",
+				"abilityName": "蛇吻",
+				"pickRate": 41.4,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "初始治疗",
+						"tiers": [
+							"20",
+							"25",
+							"30",
+							"35"
+						]
+					},
+					{
+						"label": "每秒治疗量",
+						"tiers": [
+							"6",
+							"8",
+							"10",
+							"12"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_venomous_gale_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_venomancer_venomous_gale_AbilityCooldown_AbilityManaCost",
+				"abilityName": "瘴气",
+				"pickRate": 41.4,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_venomous_gale_cast_range_speed",
+				"id": "item_dark_carnival_affix_venomancer_venomous_gale_cast_range_speed",
+				"abilityName": "瘴气",
+				"pickRate": 31,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"315",
+							"380",
+							"445",
+							"510"
+						]
+					},
+					{
+						"label": "弹道速度",
+						"tiers": [
+							"410",
+							"565",
+							"660",
+							"750"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_snakekiss_level",
+				"id": "item_dark_carnival_affix_venomancer_snakekiss_level",
+				"abilityName": "蛇吻",
+				"pickRate": 17.2,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_plague_ward_level",
+				"id": "item_dark_carnival_affix_venomancer_plague_ward_level",
+				"abilityName": "瘟疫守卫",
+				"pickRate": 13.8,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_noxious_plague_spread_count",
+				"id": "item_dark_carnival_affix_venomancer_noxious_plague_spread_count",
+				"abilityName": "恶性瘟疫",
+				"pickRate": 3.4,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "扩散次数",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_venomous_gale_level",
+				"id": "item_dark_carnival_affix_venomancer_venomous_gale_level",
+				"abilityName": "瘴气",
+				"pickRate": 3.4,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "venomancer_noxious_plague_level",
+				"id": "item_dark_carnival_affix_venomancer_noxious_plague_level",
+				"abilityName": "恶性瘟疫",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -14055,18 +17819,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_penta_edged_sword",
-			"item_dc_havoc_hammer",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_timeless_relic",
-			"item_dc_minotaur_horn",
 			"item_dc_vermillion_robe",
+			"item_dc_arcanists_armor",
 			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_penta_edged_sword",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -14113,127 +17877,152 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_raging_rotor",
 				"pickRate": 73,
-				"sample": 54
+				"sample": 54,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 25.7,
-				"sample": 19
+				"sample": 19,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 20.3,
-				"sample": 15
+				"sample": 15,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 8.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 8.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_executioners_whetstone",
 				"pickRate": 6.8,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_red_mist_war_drum",
 				"pickRate": 6.8,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 6.8,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 6.8,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 5.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 5.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 4.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_juxtapose",
 				"pickRate": 4.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 4.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bloody_stew",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 1.4,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -14407,6 +18196,204 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "axe_battle_hunger_dc_lifesteal_percent",
+				"id": "item_dark_carnival_affix_axe_battle_hunger_dc_lifesteal_percent",
+				"abilityName": "战斗饥渴",
+				"pickRate": 36.5,
+				"sample": 27,
+				"rows": [
+					{
+						"label": "吸血",
+						"tiers": [
+							"3%",
+							"5%",
+							"7%",
+							"9%"
+						]
+					},
+					{
+						"label": "每秒治疗",
+						"tiers": [
+							"6",
+							"9",
+							"12",
+							"15"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_culling_blade_dc_damage",
+				"id": "item_dark_carnival_affix_axe_culling_blade_dc_damage",
+				"abilityName": "淘汰之刃",
+				"pickRate": 36.5,
+				"sample": 27,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_battle_hunger_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_axe_battle_hunger_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "战斗饥渴",
+				"pickRate": 35.1,
+				"sample": 26,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_battle_hunger_dc_duration",
+				"id": "item_dark_carnival_affix_axe_battle_hunger_dc_duration",
+				"abilityName": "战斗饥渴",
+				"pickRate": 31.1,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"2",
+							"3",
+							"4",
+							"5"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_berserkers_call_radius",
+				"id": "item_dark_carnival_affix_axe_berserkers_call_radius",
+				"abilityName": "狂战士之吼",
+				"pickRate": 31.1,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "护甲提升",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "额外攻击速度",
+						"tiers": [
+							"20",
+							"40",
+							"60",
+							"80"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_berserkers_call_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_axe_berserkers_call_AbilityCooldown_AbilityManaCost",
+				"abilityName": "狂战士之吼",
+				"pickRate": 29.7,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_berserkers_call_level",
+				"id": "item_dark_carnival_affix_axe_berserkers_call_level",
+				"abilityName": "狂战士之吼",
+				"pickRate": 5.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_battle_hunger_dc_level",
+				"id": "item_dark_carnival_affix_axe_battle_hunger_dc_level",
+				"abilityName": "战斗饥渴",
+				"pickRate": 2.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "axe_culling_blade_dc_level",
+				"id": "item_dark_carnival_affix_axe_culling_blade_dc_level",
+				"abilityName": "淘汰之刃",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -14494,17 +18481,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_dc_ballista",
+			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
 			"item_dc_trickster_cloak",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
 			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
-			"item_watchers_gaze",
-			"item_dc_trident",
-			"item_dc_princes_knife",
-			"item_dc_apex",
-			"item_dc_vindicators_axe",
-			"item_dc_elven_tunic"
+			"item_dc_princes_knife"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -14548,127 +18535,152 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_bladed_fletchettes",
 				"pickRate": 34.8,
-				"sample": 23
+				"sample": 23,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_scattering_prism",
 				"pickRate": 34.8,
-				"sample": 23
+				"sample": 23,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_behemoths_sinew",
 				"pickRate": 10.6,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 10.6,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 9.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 9.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 7.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_sunbreeze_twine",
 				"pickRate": 7.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 6.1,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 6.1,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_holy_persuasion",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -14842,6 +18854,222 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "windrunner_shackleshot_dc_stun_duration",
+				"id": "item_dark_carnival_affix_windrunner_shackleshot_dc_stun_duration",
+				"abilityName": "束缚击",
+				"pickRate": 30.3,
+				"sample": 20,
+				"rows": [
+					{
+						"label": "束缚时间",
+						"tiers": [
+							"1",
+							"1.5",
+							"2",
+							"2.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_shackleshot_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_windrunner_shackleshot_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "束缚击",
+				"pickRate": 28.8,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_tailwind_dc_movespeed_bonus_max_movespeed",
+				"id": "item_dark_carnival_affix_windrunner_tailwind_dc_movespeed_bonus_max_movespeed",
+				"abilityName": "一路顺风",
+				"pickRate": 28.8,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "每层叠加移动速度加成",
+						"tiers": [
+							"4%",
+							"6%",
+							"8%",
+							"10%"
+						]
+					},
+					{
+						"label": "最大移动速度",
+						"tiers": [
+							"40",
+							"60",
+							"80",
+							"100"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_windrun_dc_movespeed_bonus_pct",
+				"id": "item_dark_carnival_affix_windrunner_windrun_dc_movespeed_bonus_pct",
+				"abilityName": "风行",
+				"pickRate": 28.8,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "移动速度加成",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_powershot_dc_arrow_width_arrow_range_AbilityCastRange",
+				"id": "item_dark_carnival_affix_windrunner_powershot_dc_arrow_width_arrow_range_AbilityCastRange",
+				"abilityName": "强力击",
+				"pickRate": 25.8,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "弩箭宽度",
+						"tiers": [
+							"13",
+							"26",
+							"39",
+							"52"
+						]
+					},
+					{
+						"label": "移动速度减缓",
+						"tiers": [
+							"13%",
+							"20%",
+							"27%",
+							"34%"
+						]
+					},
+					{
+						"label": "减速持续时间",
+						"tiers": [
+							"1.25",
+							"2",
+							"2.75",
+							"3.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_tailwind_dc_duration",
+				"id": "item_dark_carnival_affix_windrunner_tailwind_dc_duration",
+				"abilityName": "一路顺风",
+				"pickRate": 25.8,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"0.5",
+							"0.75",
+							"1",
+							"1.25"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_windrun_dc_level",
+				"id": "item_dark_carnival_affix_windrunner_windrun_dc_level",
+				"abilityName": "风行",
+				"pickRate": 15.2,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_powershot_dc_level",
+				"id": "item_dark_carnival_affix_windrunner_powershot_dc_level",
+				"abilityName": "强力击",
+				"pickRate": 7.6,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_focusfire_dc_level",
+				"id": "item_dark_carnival_affix_windrunner_focusfire_dc_level",
+				"abilityName": "集中火力",
+				"pickRate": 6.1,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "windrunner_shackleshot_dc_level",
+				"id": "item_dark_carnival_affix_windrunner_shackleshot_dc_level",
+				"abilityName": "束缚击",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -14934,20 +19162,20 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_vermillion_robe",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_trident",
 			"item_necronomicon_4",
+			"item_dc_trickster_cloak",
+			"item_wand_of_the_brine",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
 			"item_dc_havoc_hammer",
 			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_trickster_cloak",
 			"item_dc_force_boots",
-			"item_dc_apex",
-			"item_dc_arcanists_armor",
-			"item_treads_of_ermacor",
-			"item_dc_devils_will",
-			"item_dc_trident",
-			"item_dc_vermillion_robe"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -14992,107 +19220,128 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_bloated_bilesac",
 				"pickRate": 54.3,
-				"sample": 19
+				"sample": 19,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_engorgers_orb",
 				"pickRate": 22.9,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fertile_wraps",
 				"pickRate": 17.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curse_whistle",
 				"pickRate": 14.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 14.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 11.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 8.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 5.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_holy_persuasion",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 2.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -15268,6 +19517,24 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				]
 			},
 			{
+				"key": "bex_howling_mass_damage",
+				"id": "item_dark_carnival_affix_bex_howling_mass_damage",
+				"abilityName": "鲸吞",
+				"pickRate": 51.4,
+				"sample": 18,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
 				"key": "bex_howling_mass_horror_release_threshold",
 				"id": "item_dark_carnival_affix_bex_howling_mass_horror_release_threshold",
 				"abilityName": "神嚎之沌",
@@ -15289,6 +19556,33 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "bex_howling_mass_AbilityCooldown_AbilityManaCost",
 				"id": "item_dark_carnival_affix_bex_howling_mass_AbilityCooldown_AbilityManaCost",
 				"abilityName": "神嚎之沌",
+				"pickRate": 48.6,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_howling_mass_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_bex_howling_mass_AbilityCooldown_AbilityManaCost",
+				"abilityName": "鲸吞",
 				"pickRate": 48.6,
 				"sample": 17,
 				"rows": [
@@ -15335,6 +19629,312 @@ export const MILI_HEROES: readonly MiliHero[] = [
 							"6",
 							"8",
 							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_madness_damage",
+				"id": "item_dark_carnival_affix_bex_madness_damage",
+				"abilityName": "疯狂之渊",
+				"pickRate": 42.9,
+				"sample": 15,
+				"rows": [
+					{
+						"label": "额外魔法伤害",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					},
+					{
+						"label": "爆发伤害",
+						"tiers": [
+							"80",
+							"120",
+							"160",
+							"200"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_shriek_damage_instances",
+				"id": "item_dark_carnival_affix_bex_shriek_damage_instances",
+				"abilityName": "舒格斯尖啸",
+				"pickRate": 37.1,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "每次伤害",
+						"tiers": [
+							"12",
+							"18",
+							"24",
+							"30"
+						]
+					},
+					{
+						"label": "伤害次数",
+						"tiers": [
+							"4",
+							"5",
+							"6",
+							"7"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_eldritch_grasp_radius_slow_snap",
+				"id": "item_dark_carnival_affix_bex_eldritch_grasp_radius_slow_snap",
+				"abilityName": "邪异之握",
+				"pickRate": 31.4,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "抓取范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					},
+					{
+						"label": "移动速度减缓",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					},
+					{
+						"label": "挣脱距离",
+						"tiers": [
+							"65",
+							"220",
+							"125",
+							"160"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_shriek_radius",
+				"id": "item_dark_carnival_affix_bex_shriek_radius",
+				"abilityName": "舒格斯尖啸",
+				"pickRate": 31.4,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"30",
+							"60",
+							"90",
+							"120"
+						]
+					},
+					{
+						"label": "神嚎之沌作用范围",
+						"tiers": [
+							"30",
+							"60",
+							"90",
+							"120"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_eldritch_grasp_damage",
+				"id": "item_dark_carnival_affix_bex_eldritch_grasp_damage",
+				"abilityName": "邪异之握",
+				"pickRate": 28.6,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "每秒伤害",
+						"tiers": [
+							"13",
+							"20",
+							"27",
+							"34"
+						]
+					},
+					{
+						"label": "拉拽伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_eldritch_grasp_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_bex_eldritch_grasp_AbilityCooldown_AbilityManaCost",
+				"abilityName": "邪异之握",
+				"pickRate": 22.9,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_shriek_level",
+				"id": "item_dark_carnival_affix_bex_shriek_level",
+				"abilityName": "舒格斯尖啸",
+				"pickRate": 14.3,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_cosmic_horrors_level",
+				"id": "item_dark_carnival_affix_bex_cosmic_horrors_level",
+				"abilityName": "寰宇魔物",
+				"pickRate": 11.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_tendril_attack_range_slow",
+				"id": "item_dark_carnival_affix_bex_tendril_attack_range_slow",
+				"abilityName": "彼端触须",
+				"pickRate": 11.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "攻击距离",
+						"tiers": [
+							"75",
+							"125",
+							"175",
+							"200"
+						]
+					},
+					{
+						"label": "减速持续时间",
+						"tiers": [
+							"0.2",
+							"0.3",
+							"0.4",
+							"0.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_tendril_damage_attack_rate",
+				"id": "item_dark_carnival_affix_bex_tendril_damage_attack_rate",
+				"abilityName": "彼端触须",
+				"pickRate": 8.6,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "攻击频率",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_eldritch_grasp_level",
+				"id": "item_dark_carnival_affix_bex_eldritch_grasp_level",
+				"abilityName": "邪异之握",
+				"pickRate": 2.9,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "bex_howling_mass_level",
+				"id": "item_dark_carnival_affix_bex_howling_mass_level",
+				"abilityName": "神嚎之沌",
+				"pickRate": 2.9,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
 						]
 					}
 				]
@@ -15430,20 +20030,20 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_penta_edged_sword",
-			"item_dc_havoc_hammer",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_timeless_relic",
-			"item_dc_minotaur_horn",
 			"item_dc_vermillion_robe",
-			"item_dc_apex",
 			"item_dc_arcanists_armor",
+			"item_dc_apex",
+			"item_dc_penta_edged_sword",
 			"item_dc_vindicators_axe",
-			"item_watchers_gaze"
+			"item_watchers_gaze",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -15490,117 +20090,140 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_sunward_armor",
 				"pickRate": 44.7,
-				"sample": 17
+				"sample": 17,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gleaming_hammer",
 				"pickRate": 31.6,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_solar_battery",
 				"pickRate": 28.9,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_pulsar_explosion",
 				"pickRate": 10.5,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_admirals_cutlass",
 				"pickRate": 5.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fire_remnant",
 				"pickRate": 5.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 5.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 5.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 5.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_runic_infusion",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 2.6,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -15828,6 +20451,213 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "dawnbreaker_celestial_hammer_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dawnbreaker_celestial_hammer_AbilityCooldown_AbilityManaCost",
+				"abilityName": "上界重锤",
+				"pickRate": 36.8,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_fire_wreath_radius_stun",
+				"id": "item_dark_carnival_affix_dawnbreaker_fire_wreath_radius_stun",
+				"abilityName": "星破天惊",
+				"pickRate": 36.8,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "挥击/撞击范围",
+						"tiers": [
+							"40",
+							"60",
+							"80",
+							"100"
+						]
+					},
+					{
+						"label": "smash_radius",
+						"tiers": [
+							"40",
+							"60",
+							"80",
+							"100"
+						]
+					},
+					{
+						"label": "撞击眩晕时间",
+						"tiers": [
+							"0.2",
+							"0.3",
+							"0.4",
+							"0.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_fire_wreath_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_dawnbreaker_fire_wreath_AbilityCooldown_AbilityManaCost",
+				"abilityName": "星破天惊",
+				"pickRate": 34.2,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_celestial_hammer_range_radius",
+				"id": "item_dark_carnival_affix_dawnbreaker_celestial_hammer_range_radius",
+				"abilityName": "上界重锤",
+				"pickRate": 31.6,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"190",
+							"285",
+							"380",
+							"475"
+						]
+					},
+					{
+						"label": "炽烈之径作用范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_luminosity_level",
+				"id": "item_dark_carnival_affix_dawnbreaker_luminosity_level",
+				"abilityName": "熠熠生辉",
+				"pickRate": 18.4,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_solar_guardian_scepter_aura_duration",
+				"id": "item_dark_carnival_affix_dawnbreaker_solar_guardian_scepter_aura_duration",
+				"abilityName": "天光现世",
+				"pickRate": 18.4,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "神杖升级光环持续时间",
+						"tiers": [
+							"1",
+							"1.5",
+							"2",
+							"2.5"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_solar_guardian_level",
+				"id": "item_dark_carnival_affix_dawnbreaker_solar_guardian_level",
+				"abilityName": "天光现世",
+				"pickRate": 10.5,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_fire_wreath_level",
+				"id": "item_dark_carnival_affix_dawnbreaker_fire_wreath_level",
+				"abilityName": "星破天惊",
+				"pickRate": 7.9,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "dawnbreaker_celestial_hammer_level",
+				"id": "item_dark_carnival_affix_dawnbreaker_celestial_hammer_level",
+				"abilityName": "上界重锤",
+				"pickRate": 5.3,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -15920,18 +20750,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_penta_edged_sword",
-			"item_dc_havoc_hammer",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_dc_timeless_relic",
-			"item_dc_minotaur_horn",
 			"item_dc_vermillion_robe",
+			"item_dc_arcanists_armor",
 			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_penta_edged_sword",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -15977,152 +20807,182 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_colosseum",
 				"pickRate": 62.6,
-				"sample": 57
+				"sample": 57,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_legion_standard",
 				"pickRate": 14.3,
-				"sample": 13
+				"sample": 13,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_boomstick",
 				"pickRate": 12.1,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_froglings",
 				"pickRate": 11,
-				"sample": 10
+				"sample": 10,
+				"availability": "outside"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 9.9,
-				"sample": 9
+				"sample": 9,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_total_rebuke",
 				"pickRate": 9.9,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 7.7,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_purification",
 				"pickRate": 5.5,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 3.3,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 2.2,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 2.2,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 2.2,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 2.2,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 2.2,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_juxtapose",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -16323,6 +21183,222 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "mars_gods_rebuke_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_mars_gods_rebuke_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "神之谴戒",
+				"pickRate": 30.8,
+				"sample": 28,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_gods_rebuke_dc_radius",
+				"id": "item_dark_carnival_affix_mars_gods_rebuke_dc_radius",
+				"abilityName": "神之谴戒",
+				"pickRate": 28.6,
+				"sample": 26,
+				"rows": [
+					{
+						"label": "对队长和首领的额外伤害",
+						"tiers": [
+							"35",
+							"65",
+							"95",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_gods_rebuke_dc_crit_mult",
+				"id": "item_dark_carnival_affix_mars_gods_rebuke_dc_crit_mult",
+				"abilityName": "神之谴戒",
+				"pickRate": 26.4,
+				"sample": 24,
+				"rows": [
+					{
+						"label": "致命一击伤害",
+						"tiers": [
+							"50%",
+							"75%",
+							"100%",
+							"125%"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_spear_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_mars_spear_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "战神迅矛",
+				"pickRate": 25.3,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_spear_dc_stun_duration",
+				"id": "item_dark_carnival_affix_mars_spear_dc_stun_duration",
+				"abilityName": "战神迅矛",
+				"pickRate": 24.2,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "眩晕时间",
+						"tiers": [
+							"0.4",
+							"0.6",
+							"0.8",
+							"1"
+						]
+					},
+					{
+						"label": "长矛宽度",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_spear_dc_shard_dps",
+				"id": "item_dark_carnival_affix_mars_spear_dc_shard_dps",
+				"abilityName": "战神迅矛",
+				"pickRate": 23.1,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "长矛每秒伤害",
+						"tiers": [
+							"6%",
+							"9%",
+							"12%",
+							"15%"
+						]
+					},
+					{
+						"label": "最多刺中队长数量",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_arena_of_blood_dc_level",
+				"id": "item_dark_carnival_affix_mars_arena_of_blood_dc_level",
+				"abilityName": "热血竞技场",
+				"pickRate": 8.8,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_bulwark_dc_level",
+				"id": "item_dark_carnival_affix_mars_bulwark_dc_level",
+				"abilityName": "护身甲盾",
+				"pickRate": 6.6,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_gods_rebuke_dc_level",
+				"id": "item_dark_carnival_affix_mars_gods_rebuke_dc_level",
+				"abilityName": "神之谴戒",
+				"pickRate": 5.5,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "mars_spear_dc_level",
+				"id": "item_dark_carnival_affix_mars_spear_dc_level",
+				"abilityName": "战神迅矛",
+				"pickRate": 4.4,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -16415,18 +21491,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
+			"item_dc_apex",
+			"item_dc_ballista",
+			"item_necronomicon_4",
+			"item_dc_vindicators_axe",
+			"item_slippers_of_the_abyss",
+			"item_dc_telescope",
 			"item_wand_of_the_brine",
 			"item_treads_of_ermacor",
-			"item_necronomicon_4",
-			"item_dc_telescope",
-			"item_dc_ballista",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
 			"item_dc_spell_prism",
-			"item_slippers_of_the_abyss",
+			"item_dc_paladin_sword",
 			"item_dc_princes_knife",
-			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -16470,142 +21546,170 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 27.6,
-				"sample": 24
+				"sample": 24,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veilwalkers_shroud",
 				"pickRate": 26.4,
-				"sample": 23
+				"sample": 23,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 19.5,
-				"sample": 17
+				"sample": 17,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deadeye_flintlocks",
 				"pickRate": 18.4,
-				"sample": 16
+				"sample": 16,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 17.2,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 13.8,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 12.6,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_revenant_charm",
 				"pickRate": 12.6,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 11.5,
-				"sample": 10
+				"sample": 10,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 10.3,
-				"sample": 9
+				"sample": 9,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_restless_round",
 				"pickRate": 9.2,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 8,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 6.9,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 4.6,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 3.4,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 3.4,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 3.4,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_holy_persuasion",
 				"pickRate": 2.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 2.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 2.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2.3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 1.1,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -16770,6 +21874,276 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "muerta_dead_shot_damage",
+				"id": "item_dark_carnival_affix_muerta_dead_shot_damage",
+				"abilityName": "弹无虚发",
+				"pickRate": 27.6,
+				"sample": 24,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_dead_shot_radius",
+				"id": "item_dark_carnival_affix_muerta_dead_shot_radius",
+				"abilityName": "弹无虚发",
+				"pickRate": 26.4,
+				"sample": 23,
+				"rows": [
+					{
+						"label": "radius",
+						"tiers": [
+							"25",
+							"50",
+							"75",
+							"100"
+						]
+					},
+					{
+						"label": "范围",
+						"tiers": [
+							"25",
+							"50",
+							"75",
+							"100"
+						]
+					},
+					{
+						"label": "ricochet_radius_end",
+						"tiers": [
+							"25",
+							"50",
+							"75",
+							"100"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_dead_shot_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_muerta_dead_shot_AbilityCooldown_AbilityManaCost",
+				"abilityName": "弹无虚发",
+				"pickRate": 24.1,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_gunslinger_level",
+				"id": "item_dark_carnival_affix_muerta_gunslinger_level",
+				"abilityName": "神枪在手",
+				"pickRate": 23,
+				"sample": 20,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_the_calling_dead_zone_distance",
+				"id": "item_dark_carnival_affix_muerta_the_calling_dead_zone_distance",
+				"abilityName": "唤魂",
+				"pickRate": 19.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_the_calling_num_revenants",
+				"id": "item_dark_carnival_affix_muerta_the_calling_num_revenants",
+				"abilityName": "唤魂",
+				"pickRate": 16.1,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "亡魂数量",
+						"tiers": [
+							"0",
+							"1",
+							"2",
+							"3"
+						]
+					},
+					{
+						"label": "最大速度",
+						"tiers": [
+							"0",
+							"0.2",
+							"0.3",
+							"0.4"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_the_calling_level",
+				"id": "item_dark_carnival_affix_muerta_the_calling_level",
+				"abilityName": "唤魂",
+				"pickRate": 9.2,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_pierce_the_veil_level",
+				"id": "item_dark_carnival_affix_muerta_pierce_the_veil_level",
+				"abilityName": "越界",
+				"pickRate": 5.7,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_spectral_blast_damage_knockback_distance",
+				"id": "item_dark_carnival_affix_muerta_spectral_blast_damage_knockback_distance",
+				"abilityName": "幽魂爆弹",
+				"pickRate": 5.7,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "最远击退距离",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_dead_shot_level",
+				"id": "item_dark_carnival_affix_muerta_dead_shot_level",
+				"abilityName": "弹无虚发",
+				"pickRate": 2.3,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_dead_shot_ricochet_radius_expansion_per_second",
+				"id": "item_dark_carnival_affix_muerta_dead_shot_ricochet_radius_expansion_per_second",
+				"abilityName": "弹无虚发",
+				"pickRate": 1.1,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "每秒跳弹扩展范围",
+						"tiers": [
+							"75",
+							"100",
+							"125",
+							"150"
+						]
+					}
+				]
+			},
+			{
+				"key": "muerta_spectral_blast_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_muerta_spectral_blast_AbilityCooldown_AbilityManaCost",
+				"abilityName": "幽魂爆弹",
+				"pickRate": 1.1,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -16862,17 +22236,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
+			"item_dc_devils_will",
+			"item_dc_arcanists_armor",
+			"item_dc_apex",
 			"item_necronomicon_4",
 			"item_dc_trickster_cloak",
 			"item_dc_telescope",
-			"item_dc_timeless_relic",
+			"item_wand_of_the_brine",
 			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
 			"item_dc_force_boots",
-			"item_dc_devils_will",
-			"item_dc_apex",
-			"item_dc_arcanists_armor"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -16916,122 +22290,146 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 44.2,
-				"sample": 19
+				"sample": 19,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 20.9,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arctic_coat",
 				"pickRate": 18.6,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_miniature_igloo",
 				"pickRate": 18.6,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 16.3,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 11.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 11.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_froglings",
 				"pickRate": 9.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_chilling_cane",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 7,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frosty_locket",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tether",
 				"pickRate": 4.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_ward",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shukuchi",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.3,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -17232,6 +22630,168 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "crystal_maiden_crystal_nova_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_crystal_maiden_crystal_nova_AbilityCooldown_AbilityManaCost",
+				"abilityName": "冰霜新星",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_glacial_guard_mana_multiplier_barrier_duration",
+				"id": "item_dark_carnival_affix_crystal_maiden_glacial_guard_mana_multiplier_barrier_duration",
+				"abilityName": "冰川护体",
+				"pickRate": 39.5,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "魔法转为护盾",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_frostbite_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_crystal_maiden_frostbite_AbilityCooldown_AbilityManaCost",
+				"abilityName": "冰封禁制",
+				"pickRate": 37.2,
+				"sample": 16,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_crystal_nova_damage",
+				"id": "item_dark_carnival_affix_crystal_maiden_crystal_nova_damage",
+				"abilityName": "冰霜新星",
+				"pickRate": 23.3,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_crystal_nova_level",
+				"id": "item_dark_carnival_affix_crystal_maiden_crystal_nova_level",
+				"abilityName": "冰霜新星",
+				"pickRate": 14,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_freezing_field_level",
+				"id": "item_dark_carnival_affix_crystal_maiden_freezing_field_level",
+				"abilityName": "极寒领域",
+				"pickRate": 14,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_brilliance_aura_level",
+				"id": "item_dark_carnival_affix_crystal_maiden_brilliance_aura_level",
+				"abilityName": "奥术光环",
+				"pickRate": 9.3,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "crystal_maiden_frostbite_level",
+				"id": "item_dark_carnival_affix_crystal_maiden_frostbite_level",
+				"abilityName": "冰封禁制",
+				"pickRate": 7,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -17314,17 +22874,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_penta_edged_sword",
-			"item_dc_paladin_sword",
-			"item_dc_spell_prism",
-			"item_dc_giants_ring",
-			"item_slippers_of_the_abyss",
-			"item_dc_elven_tunic",
-			"item_watchers_gaze",
-			"item_dc_ballista",
 			"item_dc_apex",
+			"item_dc_ballista",
+			"item_dc_penta_edged_sword",
 			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
 			"item_dc_princes_knife"
 		],
 		"souvenirPool": {
@@ -17372,172 +22932,206 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 29.7,
-				"sample": 35
+				"sample": 35,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 16.9,
-				"sample": 20
+				"sample": 20,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_kit",
 				"pickRate": 14.4,
-				"sample": 17
+				"sample": 17,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 12.7,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_hypnotic_salts",
 				"pickRate": 10.2,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_counter_helix",
 				"pickRate": 8.5,
-				"sample": 10
+				"sample": 10,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 8.5,
-				"sample": 10
+				"sample": 10,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trick_hatchets",
 				"pickRate": 8.5,
-				"sample": 10
+				"sample": 10,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 7.6,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_dark_rift_scythe",
 				"pickRate": 7.6,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 7.6,
-				"sample": 9
+				"sample": 9,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_rage_band",
 				"pickRate": 7.6,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 6.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 6.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 6.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 6.8,
-				"sample": 8
+				"sample": 8,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 5.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 5.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 5.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 5.1,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 4.2,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 3.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 3.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 2.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 2.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shadow_wave",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_admirals_cutlass",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -17560,9 +23154,54 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				]
 			},
 			{
+				"key": "troll_warlord_whirling_axes_damage",
+				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_damage",
+				"abilityName": "旋风飞斧（近战）",
+				"pickRate": 86.4,
+				"sample": 102,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
 				"key": "troll_warlord_whirling_axes_AbilityCooldown_AbilityManaCost",
 				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_AbilityCooldown_AbilityManaCost",
 				"abilityName": "旋风飞斧（远程）",
+				"pickRate": 83.1,
+				"sample": 98,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_whirling_axes_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_AbilityCooldown_AbilityManaCost",
+				"abilityName": "旋风飞斧（近战）",
 				"pickRate": 83.1,
 				"sample": 98,
 				"rows": [
@@ -17604,6 +23243,33 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					},
 					{
 						"label": "减速持续时间",
+						"tiers": [
+							"1.5",
+							"2",
+							"2.5",
+							"3"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_whirling_axes_range_radius",
+				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_range_radius",
+				"abilityName": "旋风飞斧（近战）",
+				"pickRate": 53.4,
+				"sample": 63,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					},
+					{
+						"label": "攻击落空持续时间",
 						"tiers": [
 							"1.5",
 							"2",
@@ -17729,6 +23395,213 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "troll_warlord_battle_trance_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_troll_warlord_battle_trance_AbilityCooldown_AbilityManaCost",
+				"abilityName": "战斗专注",
+				"pickRate": 25.4,
+				"sample": 30,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_berserkers_rage_bonus_move_speed",
+				"id": "item_dark_carnival_affix_troll_warlord_berserkers_rage_bonus_move_speed",
+				"abilityName": "狂战士之怒",
+				"pickRate": 24.6,
+				"sample": 29,
+				"rows": [
+					{
+						"label": "移动速度加成",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_berserkers_rage_maim",
+				"id": "item_dark_carnival_affix_troll_warlord_berserkers_rage_maim",
+				"abilityName": "狂战士之怒",
+				"pickRate": 24.6,
+				"sample": 29,
+				"rows": [
+					{
+						"label": "残废伤害",
+						"tiers": [
+							"6",
+							"9",
+							"12",
+							"15"
+						]
+					},
+					{
+						"label": "残废攻击速度降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "残废移动速度减缓",
+						"tiers": [
+							"8%",
+							"12%",
+							"16%",
+							"20%"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_whirling_axes_level",
+				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_level",
+				"abilityName": "旋风飞斧（远程）",
+				"pickRate": 18.6,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_whirling_axes_level",
+				"id": "item_dark_carnival_affix_troll_warlord_whirling_axes_level",
+				"abilityName": "旋风飞斧（近战）",
+				"pickRate": 18.6,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_fervor_level",
+				"id": "item_dark_carnival_affix_troll_warlord_fervor_level",
+				"abilityName": "热血战魂",
+				"pickRate": 7.6,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_fervor_max_stacks",
+				"id": "item_dark_carnival_affix_troll_warlord_fervor_max_stacks",
+				"abilityName": "热血战魂",
+				"pickRate": 5.1,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "最大叠加层数",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_berserkers_rage_level",
+				"id": "item_dark_carnival_affix_troll_warlord_berserkers_rage_level",
+				"abilityName": "狂战士之怒",
+				"pickRate": 2.5,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_battle_trance_trance_duration",
+				"id": "item_dark_carnival_affix_troll_warlord_battle_trance_trance_duration",
+				"abilityName": "战斗专注",
+				"pickRate": 1.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "专注持续时间",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "troll_warlord_battle_trance_level",
+				"id": "item_dark_carnival_affix_troll_warlord_battle_trance_level",
+				"abilityName": "战斗专注",
+				"pickRate": 0.8,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -17816,18 +23689,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
+			"item_dc_vermillion_robe",
+			"item_dc_apex",
 			"item_dc_penta_edged_sword",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
 			"item_dc_havoc_hammer",
 			"item_dc_paladin_sword",
 			"item_dc_timeless_relic",
-			"item_dc_giants_ring",
-			"item_dc_spell_prism",
-			"item_slippers_of_the_abyss",
-			"item_watchers_gaze",
-			"item_dc_minotaur_horn",
-			"item_dc_vermillion_robe",
-			"item_dc_apex"
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -17872,112 +23745,134 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_captains_wheel",
 				"pickRate": 56.1,
-				"sample": 37
+				"sample": 37,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_claddish_cutlass",
 				"pickRate": 30.3,
-				"sample": 20
+				"sample": 20,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tiny_boat",
 				"pickRate": 12.1,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 7.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_sea_legs",
 				"pickRate": 7.6,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 6.1,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 6.1,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kraken_shell",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 4.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 3,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_blade_dance",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -18169,6 +24064,258 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "kunkka_tidebringer_cleave_distance",
+				"id": "item_dark_carnival_affix_kunkka_tidebringer_cleave_distance",
+				"abilityName": "潮汐使者",
+				"pickRate": 39.4,
+				"sample": 26,
+				"rows": [
+					{
+						"label": "分裂距离",
+						"tiers": [
+							"125",
+							"150",
+							"175",
+							"200"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_admirals_rum_ghostship_absorb_AbilityCooldown",
+				"id": "item_dark_carnival_affix_kunkka_admirals_rum_ghostship_absorb_AbilityCooldown",
+				"abilityName": "统帅朗姆酒",
+				"pickRate": 37.9,
+				"sample": 25,
+				"rows": [
+					{
+						"label": "延后结算伤害",
+						"tiers": [
+							"3%",
+							"5%",
+							"7%",
+							"9%"
+						]
+					},
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_torrent_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_kunkka_torrent_AbilityCooldown_AbilityManaCost",
+				"abilityName": "洪流",
+				"pickRate": 37.9,
+				"sample": 25,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_x_marks_the_spot_ally_ms_armor",
+				"id": "item_dark_carnival_affix_kunkka_x_marks_the_spot_ally_ms_armor",
+				"abilityName": "X标记",
+				"pickRate": 28.8,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "移动速度加成",
+						"tiers": [
+							"8%",
+							"12%",
+							"16%",
+							"20%"
+						]
+					},
+					{
+						"label": "护甲加成",
+						"tiers": [
+							"5",
+							"6",
+							"7",
+							"8"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_tidebringer_level",
+				"id": "item_dark_carnival_affix_kunkka_tidebringer_level",
+				"abilityName": "潮汐使者",
+				"pickRate": 25.8,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_x_marks_the_spot_return_damage",
+				"id": "item_dark_carnival_affix_kunkka_x_marks_the_spot_return_damage",
+				"abilityName": "X标记",
+				"pickRate": 21.2,
+				"sample": 14,
+				"rows": [
+					{
+						"label": "返回伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_torrent_level",
+				"id": "item_dark_carnival_affix_kunkka_torrent_level",
+				"abilityName": "洪流",
+				"pickRate": 16.7,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_ghostship_level",
+				"id": "item_dark_carnival_affix_kunkka_ghostship_level",
+				"abilityName": "幽灵船",
+				"pickRate": 9.1,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_ghostship_fleet_count",
+				"id": "item_dark_carnival_affix_kunkka_ghostship_fleet_count",
+				"abilityName": "幽灵船",
+				"pickRate": 6.1,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外舰船数量",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_tidal_wave_damage",
+				"id": "item_dark_carnival_affix_kunkka_tidal_wave_damage",
+				"abilityName": "潮汐波",
+				"pickRate": 6.1,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_tidal_wave_radius_duration",
+				"id": "item_dark_carnival_affix_kunkka_tidal_wave_radius_duration",
+				"abilityName": "潮汐波",
+				"pickRate": 4.5,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"75",
+							"100",
+							"125",
+							"150"
+						]
+					},
+					{
+						"label": "拖拽持续时间",
+						"tiers": [
+							"0.25",
+							"0.5",
+							"0.75",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "kunkka_x_marks_the_spot_level",
+				"id": "item_dark_carnival_affix_kunkka_x_marks_the_spot_level",
+				"abilityName": "X标记",
+				"pickRate": 1.5,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -18261,22 +24408,22 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
+			"item_dc_apex",
+			"item_dc_ballista",
 			"item_necronomicon_4",
+			"item_dc_vindicators_axe",
 			"item_watchers_gaze",
 			"item_dc_trickster_cloak",
-			"item_dc_havoc_hammer",
-			"item_dc_telescope",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
+			"item_slippers_of_the_abyss",
 			"item_dc_giants_ring",
-			"item_dc_spell_prism",
+			"item_dc_telescope",
 			"item_wand_of_the_brine",
-			"item_dc_ballista",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
 			"item_dc_force_boots",
-			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -18320,147 +24467,176 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_spread_shooter",
 				"pickRate": 65,
-				"sample": 78
+				"sample": 78,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 15,
-				"sample": 18
+				"sample": 18,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_autocannon",
 				"pickRate": 9.2,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_dragon_shells",
 				"pickRate": 9.2,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 6.7,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 6.7,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 6.7,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 5.8,
-				"sample": 7
+				"sample": 7,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 5,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 5,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 3.3,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 2.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_sugarsnaps",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_whirling_death",
 				"pickRate": 0.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -18652,6 +24828,222 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "snapfire_mortimer_kisses_projectile_count",
+				"id": "item_dark_carnival_affix_snapfire_mortimer_kisses_projectile_count",
+				"abilityName": "蜥蜴绝吻",
+				"pickRate": 16.7,
+				"sample": 20,
+				"rows": [
+					{
+						"label": "火团数量",
+						"tiers": [
+							"2",
+							"3",
+							"4",
+							"5"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_firesnap_cookie_impact_damage_target_heal",
+				"id": "item_dark_carnival_affix_snapfire_firesnap_cookie_impact_damage_target_heal",
+				"abilityName": "龙炎饼干",
+				"pickRate": 15.8,
+				"sample": 19,
+				"rows": [
+					{
+						"label": "撞击伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_firesnap_cookie_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_snapfire_firesnap_cookie_AbilityCooldown_AbilityManaCost",
+				"abilityName": "龙炎饼干",
+				"pickRate": 14.2,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_mortimer_kisses_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_snapfire_mortimer_kisses_AbilityCooldown_AbilityManaCost",
+				"abilityName": "蜥蜴绝吻",
+				"pickRate": 14.2,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"7",
+							"10",
+							"13",
+							"16"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_mortimer_kisses_burn_ground_duration_impact_radius",
+				"id": "item_dark_carnival_affix_snapfire_mortimer_kisses_burn_ground_duration_impact_radius",
+				"abilityName": "蜥蜴绝吻",
+				"pickRate": 14.2,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "炎洼持续时间",
+						"tiers": [
+							"1.75",
+							"2",
+							"2.25",
+							"2.5"
+						]
+					},
+					{
+						"label": "冲击范围",
+						"tiers": [
+							"40",
+							"80",
+							"120",
+							"160"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_mortimer_kisses_damage_per_impact_burn_damage",
+				"id": "item_dark_carnival_affix_snapfire_mortimer_kisses_damage_per_impact_burn_damage",
+				"abilityName": "蜥蜴绝吻",
+				"pickRate": 14.2,
+				"sample": 17,
+				"rows": [
+					{
+						"label": "火团伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "每秒烧灼",
+						"tiers": [
+							"45",
+							"65",
+							"85",
+							"105"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_firesnap_cookie_impact_radius",
+				"id": "item_dark_carnival_affix_snapfire_firesnap_cookie_impact_radius",
+				"abilityName": "龙炎饼干",
+				"pickRate": 12.5,
+				"sample": 15,
+				"rows": [
+					{
+						"label": "撞击范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_scatterblast_level",
+				"id": "item_dark_carnival_affix_snapfire_scatterblast_level",
+				"abilityName": "电光石火",
+				"pickRate": 1.7,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_mortimer_kisses_level",
+				"id": "item_dark_carnival_affix_snapfire_mortimer_kisses_level",
+				"abilityName": "蜥蜴绝吻",
+				"pickRate": 0.8,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "snapfire_firesnap_cookie_level",
+				"id": "item_dark_carnival_affix_snapfire_firesnap_cookie_level",
+				"abilityName": "龙炎饼干",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -18744,18 +25136,18 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_watchers_gaze",
+			"item_dc_apex",
 			"item_dc_ballista",
+			"item_dc_vindicators_axe",
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_telescope",
 			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
 			"item_dc_paladin_sword",
 			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_telescope",
-			"item_dc_khanda",
-			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -18799,127 +25191,152 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_training_scope",
 				"pickRate": 30.4,
-				"sample": 35
+				"sample": 35,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_drum_magazine",
 				"pickRate": 25.2,
-				"sample": 29
+				"sample": 29,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 18.3,
-				"sample": 21
+				"sample": 21,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_flak_bombs",
 				"pickRate": 16.5,
-				"sample": 19
+				"sample": 19,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 14.8,
-				"sample": 17
+				"sample": 17,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 13,
-				"sample": 15
+				"sample": 15,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 10.4,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 10.4,
-				"sample": 12
+				"sample": 12,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 8.7,
-				"sample": 10
+				"sample": 10,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 7,
-				"sample": 8
+				"sample": 8,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 7,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_sawed_off_barrel",
 				"pickRate": 6.1,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 5.2,
-				"sample": 6
+				"sample": 6,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 4.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 4.3,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 3.5,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 3.5,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 2.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 2.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 2.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wisp_spirits",
 				"pickRate": 1.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 0.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 0.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 0.9,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -19102,6 +25519,177 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "sniper_shrapnel_damage",
+				"id": "item_dark_carnival_affix_sniper_shrapnel_damage",
+				"abilityName": "榴霰弹",
+				"pickRate": 34.8,
+				"sample": 40,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"25",
+							"45",
+							"65",
+							"85"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_shrapnel_radius",
+				"id": "item_dark_carnival_affix_sniper_shrapnel_radius",
+				"abilityName": "榴霰弹",
+				"pickRate": 25.2,
+				"sample": 29,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"65",
+							"100",
+							"135",
+							"170"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_concussive_grenade_damage_knockback_distance",
+				"id": "item_dark_carnival_affix_sniper_concussive_grenade_damage_knockback_distance",
+				"abilityName": "震荡手雷",
+				"pickRate": 9.6,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "击退距离",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_take_aim_level",
+				"id": "item_dark_carnival_affix_sniper_take_aim_level",
+				"abilityName": "瞄准",
+				"pickRate": 8.7,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_concussive_grenade_radius_slow_debuff_duration",
+				"id": "item_dark_carnival_affix_sniper_concussive_grenade_radius_slow_debuff_duration",
+				"abilityName": "震荡手雷",
+				"pickRate": 6.1,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					},
+					{
+						"label": "移动速度减缓",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					},
+					{
+						"label": "减速持续时间",
+						"tiers": [
+							"1.25",
+							"1.5",
+							"1.75",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_headshot_level",
+				"id": "item_dark_carnival_affix_sniper_headshot_level",
+				"abilityName": "爆头",
+				"pickRate": 6.1,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_assassinate_level",
+				"id": "item_dark_carnival_affix_sniper_assassinate_level",
+				"abilityName": "暗杀",
+				"pickRate": 3.5,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "sniper_shrapnel_level",
+				"id": "item_dark_carnival_affix_sniper_shrapnel_level",
+				"abilityName": "榴霰弹",
+				"pickRate": 2.6,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -19194,21 +25782,21 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_wand_of_the_brine",
-			"item_slippers_of_the_abyss",
-			"item_treads_of_ermacor",
-			"item_necronomicon_4",
-			"item_dc_telescope",
-			"item_dc_ballista",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_force_boots",
-			"item_dc_khanda",
 			"item_dc_devils_will",
 			"item_dc_apex",
-			"item_dc_vindicators_axe"
+			"item_dc_ballista",
+			"item_necronomicon_4",
+			"item_dc_vindicators_axe",
+			"item_slippers_of_the_abyss",
+			"item_dc_telescope",
+			"item_wand_of_the_brine",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_force_boots",
+			"item_dc_timeless_relic",
+			"item_dc_khanda"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -19253,117 +25841,140 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_dancing_dragon",
 				"pickRate": 53.1,
-				"sample": 43
+				"sample": 43,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_splintered_bolt",
 				"pickRate": 27.2,
-				"sample": 22
+				"sample": 22,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_brightest_core",
 				"pickRate": 11.1,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_smoldering_soul",
 				"pickRate": 9.9,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 7.4,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 6.2,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 4.9,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 4.9,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 3.7,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 2.5,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_healing_hammer",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_kazurai_katana",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 1.2,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -19546,6 +26157,195 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "lina_slow_burn_burn_damage_pct",
+				"id": "item_dark_carnival_affix_lina_slow_burn_burn_damage_pct",
+				"abilityName": "慢热",
+				"pickRate": 38.3,
+				"sample": 31,
+				"rows": [
+					{
+						"label": "燃烧伤害",
+						"tiers": [
+							"3%",
+							"4%",
+							"5%",
+							"6%"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_light_strike_array_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_lina_light_strike_array_AbilityCooldown_AbilityManaCost",
+				"abilityName": "光击阵",
+				"pickRate": 35.8,
+				"sample": 29,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_dragon_slave_width",
+				"id": "item_dark_carnival_affix_lina_dragon_slave_width",
+				"abilityName": "龙破斩",
+				"pickRate": 33.3,
+				"sample": 27,
+				"rows": [
+					{
+						"label": "宽度",
+						"tiers": [
+							"40",
+							"80",
+							"120",
+							"160"
+						]
+					},
+					{
+						"label": "dragon_slave_width_end",
+						"tiers": [
+							"40",
+							"80",
+							"120",
+							"160"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_light_strike_array_level",
+				"id": "item_dark_carnival_affix_lina_light_strike_array_level",
+				"abilityName": "光击阵",
+				"pickRate": 16,
+				"sample": 13,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_flame_cloak_spell_amp_magic_resistance",
+				"id": "item_dark_carnival_affix_lina_flame_cloak_spell_amp_magic_resistance",
+				"abilityName": "腾焰斗篷",
+				"pickRate": 13.6,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "技能增强",
+						"tiers": [
+							"3%",
+							"5%",
+							"7%",
+							"9%"
+						]
+					},
+					{
+						"label": "魔法抗性",
+						"tiers": [
+							"6%",
+							"8%",
+							"10%",
+							"12%"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_dragon_slave_level",
+				"id": "item_dark_carnival_affix_lina_dragon_slave_level",
+				"abilityName": "龙破斩",
+				"pickRate": 9.9,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_laguna_blade_level",
+				"id": "item_dark_carnival_affix_lina_laguna_blade_level",
+				"abilityName": "神灭斩",
+				"pickRate": 7.4,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_fiery_soul_level",
+				"id": "item_dark_carnival_affix_lina_fiery_soul_level",
+				"abilityName": "炽魂",
+				"pickRate": 6.2,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "lina_flame_cloak_flame_cloak_duration",
+				"id": "item_dark_carnival_affix_lina_flame_cloak_flame_cloak_duration",
+				"abilityName": "腾焰斗篷",
+				"pickRate": 4.9,
+				"sample": 4,
+				"rows": [
+					{
+						"label": "持续时间",
+						"tiers": [
+							"0",
+							"1",
+							"2",
+							"3"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -19638,17 +26438,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
-			"item_dc_ballista",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
-			"item_dc_spell_prism",
-			"item_dc_elven_tunic",
-			"item_slippers_of_the_abyss",
-			"item_dc_princes_knife",
 			"item_dc_apex",
+			"item_dc_ballista",
 			"item_dc_vindicators_axe",
-			"item_watchers_gaze"
+			"item_watchers_gaze",
+			"item_slippers_of_the_abyss",
+			"item_dc_elven_tunic",
+			"item_treads_of_ermacor",
+			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
+			"item_dc_princes_knife",
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -19694,137 +26494,164 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_wingmans_badge",
 				"pickRate": 53.8,
-				"sample": 35
+				"sample": 35,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_napalm_array",
 				"pickRate": 24.6,
-				"sample": 16
+				"sample": 16,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 7.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aviators_radio",
 				"pickRate": 7.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_eldwurms_heart",
 				"pickRate": 7.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_jaw_of_the_vile",
 				"pickRate": 7.7,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_bone_guard",
 				"pickRate": 6.2,
-				"sample": 4
+				"sample": 4,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 4.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_mark",
 				"pickRate": 4.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_moon_glaive",
 				"pickRate": 4.6,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_deploy_turrets",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_gatling_core",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_goblins_greed",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 3.1,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_berserkers_blood",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_chaotic_sacrifice",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gummy_vitamin",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_rocket_rig",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_tailwind",
 				"pickRate": 1.5,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -20007,6 +26834,240 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "gyrocopter_rocket_barrage_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_gyrocopter_rocket_barrage_AbilityCooldown_AbilityManaCost",
+				"abilityName": "火箭弹幕",
+				"pickRate": 36.9,
+				"sample": 24,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_homing_missile_AbilityChargeRestoreTime_AbilityManaCost",
+				"id": "item_dark_carnival_affix_gyrocopter_homing_missile_AbilityChargeRestoreTime_AbilityManaCost",
+				"abilityName": "追踪导弹",
+				"pickRate": 33.8,
+				"sample": 22,
+				"rows": [
+					{
+						"label": "AbilityChargeRestoreTime",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_call_down_radius_slow",
+				"id": "item_dark_carnival_affix_gyrocopter_call_down_radius_slow",
+				"abilityName": "召唤飞弹",
+				"pickRate": 32.3,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "作用范围",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					},
+					{
+						"label": "导弹减速",
+						"tiers": [
+							"15%",
+							"20%",
+							"25%",
+							"30%"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_homing_missile_damage",
+				"id": "item_dark_carnival_affix_gyrocopter_homing_missile_damage",
+				"abilityName": "追踪导弹",
+				"pickRate": 32.3,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "伤害",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_homing_missile_damage_amplification",
+				"id": "item_dark_carnival_affix_gyrocopter_homing_missile_damage_amplification",
+				"abilityName": "追踪导弹",
+				"pickRate": 32.3,
+				"sample": 21,
+				"rows": [
+					{
+						"label": "伤害加深",
+						"tiers": [
+							"3%",
+							"4%",
+							"5%",
+							"6%"
+						]
+					},
+					{
+						"label": "伤害加深持续时间",
+						"tiers": [
+							"1.5",
+							"2",
+							"2.5",
+							"3"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_rocket_barrage_level",
+				"id": "item_dark_carnival_affix_gyrocopter_rocket_barrage_level",
+				"abilityName": "火箭弹幕",
+				"pickRate": 27.7,
+				"sample": 18,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_flak_cannon_level",
+				"id": "item_dark_carnival_affix_gyrocopter_flak_cannon_level",
+				"abilityName": "高射火炮",
+				"pickRate": 13.8,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_side_gunner_spawn_ability_dc_sidegunner_fire_rate",
+				"id": "item_dark_carnival_affix_gyrocopter_side_gunner_spawn_ability_dc_sidegunner_fire_rate",
+				"abilityName": "侧翼机枪",
+				"pickRate": 10.8,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "攻击间隔",
+						"tiers": [
+							"0",
+							"10",
+							"15",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_homing_missile_level",
+				"id": "item_dark_carnival_affix_gyrocopter_homing_missile_level",
+				"abilityName": "追踪导弹",
+				"pickRate": 7.7,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_side_gunner_spawn_ability_dc_num_sidegunners",
+				"id": "item_dark_carnival_affix_gyrocopter_side_gunner_spawn_ability_dc_num_sidegunners",
+				"abilityName": "侧翼机枪",
+				"pickRate": 4.6,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "侧翼机枪数量",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "gyrocopter_call_down_level",
+				"id": "item_dark_carnival_affix_gyrocopter_call_down_level",
+				"abilityName": "召唤飞弹",
+				"pickRate": 3.1,
+				"sample": 2,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -20089,17 +27150,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_treads_of_ermacor",
+			"item_dc_devils_will",
+			"item_dc_apex",
+			"item_dc_trident",
+			"item_dc_ballista",
 			"item_necronomicon_4",
 			"item_dc_telescope",
-			"item_dc_ballista",
-			"item_dc_paladin_sword",
-			"item_dc_timeless_relic",
+			"item_treads_of_ermacor",
 			"item_dc_spell_prism",
+			"item_dc_paladin_sword",
 			"item_dc_force_boots",
-			"item_dc_trident",
-			"item_dc_devils_will",
-			"item_dc_apex"
+			"item_dc_timeless_relic"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -20143,127 +27204,152 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_emberfall_gauntlets",
 				"pickRate": 29.7,
-				"sample": 11
+				"sample": 11,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbound_compass",
 				"pickRate": 21.6,
-				"sample": 8
+				"sample": 8,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_resounding_gong",
 				"pickRate": 18.9,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_solar_mirror",
 				"pickRate": 18.9,
-				"sample": 7
+				"sample": 7,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_arcane_bolt",
 				"pickRate": 16.2,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_lightning_hands",
 				"pickRate": 16.2,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_meteoric_lodestone",
 				"pickRate": 16.2,
-				"sample": 6
+				"sample": 6,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_fatal_bonds",
 				"pickRate": 13.5,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 8.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frostbite_skull",
 				"pickRate": 8.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_gorgons_gem",
 				"pickRate": 8.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_side_gunner",
 				"pickRate": 8.1,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_holy_persuasion",
 				"pickRate": 5.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_overload",
 				"pickRate": 5.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 5.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 5.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shukuchi",
 				"pickRate": 5.4,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_curiosity",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_nishai_totem",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_stormcrafters_armor",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_sun_beam",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_wild_raptors",
 				"pickRate": 2.7,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			}
 		],
 		"augments": [
@@ -20482,6 +27568,456 @@ export const MILI_HEROES: readonly MiliHero[] = [
 						]
 					}
 				]
+			},
+			{
+				"key": "invoker_wex_level",
+				"id": "item_dark_carnival_affix_invoker_wex_level",
+				"abilityName": "雷",
+				"pickRate": 32.4,
+				"sample": 12,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_forge_spirit_spirit_damage_spirit_hp",
+				"id": "item_dark_carnival_affix_invoker_forge_spirit_spirit_damage_spirit_hp",
+				"abilityName": "熔炉精灵",
+				"pickRate": 29.7,
+				"sample": 11,
+				"rows": [
+					{
+						"label": "攻击力（火）",
+						"tiers": [
+							"16",
+							"24",
+							"32",
+							"40"
+						]
+					},
+					{
+						"label": "生命值（冰）",
+						"tiers": [
+							"200",
+							"300",
+							"400",
+							"500"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_ice_wall_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_ice_wall_AbilityCooldown_AbilityManaCost",
+				"abilityName": "寒冰之墙",
+				"pickRate": 27,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_tornado_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_tornado_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "飓风",
+				"pickRate": 27,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_tornado_dc_base_damage_travel_distance",
+				"id": "item_dark_carnival_affix_invoker_tornado_dc_base_damage_travel_distance",
+				"abilityName": "飓风",
+				"pickRate": 27,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "基础伤害",
+						"tiers": [
+							"125",
+							"190",
+							"255",
+							"320"
+						]
+					},
+					{
+						"label": "行进距离（雷）",
+						"tiers": [
+							"170",
+							"320",
+							"470",
+							"620"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_alacrity_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_alacrity_AbilityCooldown_AbilityManaCost",
+				"abilityName": "灵动迅捷",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_cold_snap_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_cold_snap_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "急速冷却",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_cold_snap_dc_freeze_damage_duration",
+				"id": "item_dark_carnival_affix_invoker_cold_snap_dc_freeze_damage_duration",
+				"abilityName": "急速冷却",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却伤害（冰）",
+						"tiers": [
+							"10",
+							"20",
+							"30",
+							"40"
+						]
+					},
+					{
+						"label": "急速冷却持续时间（冰）",
+						"tiers": [
+							"0.5",
+							"1",
+							"1.5",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_emp_dc_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_emp_dc_AbilityCooldown_AbilityManaCost",
+				"abilityName": "电磁脉冲",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_emp_dc_mana_restore_damage",
+				"id": "item_dark_carnival_affix_invoker_emp_dc_mana_restore_damage",
+				"abilityName": "电磁脉冲",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "每个击中单位恢复魔法",
+						"tiers": [
+							"2",
+							"3",
+							"4",
+							"5"
+						]
+					},
+					{
+						"label": "每个击中队长恢复魔法",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					},
+					{
+						"label": "伤害（雷）",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_ice_wall_damage_per_second_duration",
+				"id": "item_dark_carnival_affix_invoker_ice_wall_damage_per_second_duration",
+				"abilityName": "寒冰之墙",
+				"pickRate": 24.3,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "每秒伤害（火）",
+						"tiers": [
+							"20",
+							"30",
+							"40",
+							"50"
+						]
+					},
+					{
+						"label": "持续时间（冰）",
+						"tiers": [
+							"3.5",
+							"4",
+							"4.5",
+							"5"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_deafening_blast_damage_knockback_duration",
+				"id": "item_dark_carnival_affix_invoker_deafening_blast_damage_knockback_duration",
+				"abilityName": "超震声波",
+				"pickRate": 21.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "伤害（火）",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					},
+					{
+						"label": "击退持续时间（冰）",
+						"tiers": [
+							"0.4",
+							"0.6",
+							"0.8",
+							"1"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_ghost_walk_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_ghost_walk_AbilityCooldown_AbilityManaCost",
+				"abilityName": "幽灵漫步",
+				"pickRate": 21.6,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"10",
+							"15",
+							"20",
+							"25"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_forge_spirit_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_forge_spirit_AbilityCooldown_AbilityManaCost",
+				"abilityName": "熔炉精灵",
+				"pickRate": 16.2,
+				"sample": 6,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_deafening_blast_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_invoker_deafening_blast_AbilityCooldown_AbilityManaCost",
+				"abilityName": "超震声波",
+				"pickRate": 13.5,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_emp_dc_area_of_effect",
+				"id": "item_dark_carnival_affix_invoker_emp_dc_area_of_effect",
+				"abilityName": "电磁脉冲",
+				"pickRate": 8.1,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "范围",
+						"tiers": [
+							"100",
+							"125",
+							"150",
+							"175"
+						]
+					}
+				]
+			},
+			{
+				"key": "invoker_forge_spirit_spirit_count",
+				"id": "item_dark_carnival_affix_invoker_forge_spirit_spirit_count",
+				"abilityName": "熔炉精灵",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "精灵数量（冰）",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					},
+					{
+						"label": "精灵数量（火）",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
+						]
+					}
+				]
 			}
 		]
 	},
@@ -20569,21 +28105,21 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			]
 		},
 		"antiques": [
-			"item_slippers_of_the_abyss",
-			"item_dc_elven_tunic",
-			"item_dc_paladin_sword",
-			"item_dc_giants_ring",
-			"item_dc_minotaur_horn",
-			"item_dc_princes_knife",
-			"item_dc_spell_prism",
-			"item_dc_trickster_cloak",
-			"item_dc_havoc_hammer",
-			"item_dc_timeless_relic",
-			"item_dc_trident",
 			"item_dc_vermillion_robe",
-			"item_dc_apex",
 			"item_dc_arcanists_armor",
-			"item_dc_vindicators_axe"
+			"item_dc_apex",
+			"item_dc_trident",
+			"item_dc_vindicators_axe",
+			"item_dc_trickster_cloak",
+			"item_slippers_of_the_abyss",
+			"item_dc_giants_ring",
+			"item_dc_elven_tunic",
+			"item_dc_spell_prism",
+			"item_dc_havoc_hammer",
+			"item_dc_paladin_sword",
+			"item_dc_princes_knife",
+			"item_dc_timeless_relic",
+			"item_dc_minotaur_horn"
 		],
 		"souvenirPool": {
 			"primary": [
@@ -20626,107 +28162,128 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			{
 				"key": "item_dark_carnival_relic_imperators_regalia",
 				"pickRate": 53.8,
-				"sample": 14
+				"sample": 14,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_frenzied_whistle",
 				"pickRate": 34.6,
-				"sample": 9
+				"sample": 9,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_spectral_prowlers",
 				"pickRate": 19.2,
-				"sample": 5
+				"sample": 5,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_trample_hooves",
 				"pickRate": 19.2,
-				"sample": 5
+				"sample": 5,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_heavy_dice",
 				"pickRate": 15.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_planeshifting_gauntlets",
 				"pickRate": 15.4,
-				"sample": 4
+				"sample": 4,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_clasureme_cloak",
 				"pickRate": 11.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_death_ward",
 				"pickRate": 11.5,
-				"sample": 3
+				"sample": 3,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_aggrons_lucky_tibia",
 				"pickRate": 7.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_caustic_finale",
 				"pickRate": 7.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_old_pebble",
 				"pickRate": 7.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_proximity_mine",
 				"pickRate": 7.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_tag_team",
 				"pickRate": 7.7,
-				"sample": 2
+				"sample": 2,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_bristleback",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_oyo_malt_draught",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			},
 			{
 				"key": "item_dark_carnival_relic_runic_infusion",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_shopkeepers_favor",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_strygwyrs_tooth",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_supernova",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_unicycle",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "flex"
 			},
 			{
 				"key": "item_dark_carnival_relic_veil_of_avernus",
 				"pickRate": 3.8,
-				"sample": 1
+				"sample": 1,
+				"availability": "primary"
 			}
 		],
 		"augments": [
@@ -20897,6 +28454,177 @@ export const MILI_HEROES: readonly MiliHero[] = [
 							"3%",
 							"4%",
 							"5%"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_nether_strike_AbilityCooldown_AbilityManaCost",
+				"id": "item_dark_carnival_affix_spirit_breaker_nether_strike_AbilityCooldown_AbilityManaCost",
+				"abilityName": "幽冥一击",
+				"pickRate": 38.5,
+				"sample": 10,
+				"rows": [
+					{
+						"label": "冷却时间降低",
+						"tiers": [
+							"8",
+							"12",
+							"16",
+							"20"
+						]
+					},
+					{
+						"label": "魔法消耗降低",
+						"tiers": [
+							"4",
+							"6",
+							"8",
+							"10"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_nether_strike_AbilityCastRange",
+				"id": "item_dark_carnival_affix_spirit_breaker_nether_strike_AbilityCastRange",
+				"abilityName": "幽冥一击",
+				"pickRate": 34.6,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "施法距离",
+						"tiers": [
+							"100",
+							"150",
+							"200",
+							"250"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_nether_strike_damage",
+				"id": "item_dark_carnival_affix_spirit_breaker_nether_strike_damage",
+				"abilityName": "幽冥一击",
+				"pickRate": 34.6,
+				"sample": 9,
+				"rows": [
+					{
+						"label": "额外伤害",
+						"tiers": [
+							"150",
+							"200",
+							"250",
+							"300"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_greater_bash_debuff_immune_bonus_damage_pct",
+				"id": "item_dark_carnival_affix_spirit_breaker_greater_bash_debuff_immune_bonus_damage_pct",
+				"abilityName": "巨力重击",
+				"pickRate": 30.8,
+				"sample": 8,
+				"rows": [
+					{
+						"label": "对减益免疫的额外伤害",
+						"tiers": [
+							"10%",
+							"15%",
+							"20%",
+							"25%"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_charge_of_darkness_level",
+				"id": "item_dark_carnival_affix_spirit_breaker_charge_of_darkness_level",
+				"abilityName": "暗影冲刺",
+				"pickRate": 26.9,
+				"sample": 7,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_bulldoze_damage_barrier",
+				"id": "item_dark_carnival_affix_spirit_breaker_bulldoze_damage_barrier",
+				"abilityName": "威吓",
+				"pickRate": 19.2,
+				"sample": 5,
+				"rows": [
+					{
+						"label": "全伤害护盾",
+						"tiers": [
+							"50",
+							"75",
+							"100",
+							"125"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_bulldoze_level",
+				"id": "item_dark_carnival_affix_spirit_breaker_bulldoze_level",
+				"abilityName": "威吓",
+				"pickRate": 11.5,
+				"sample": 3,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_greater_bash_level",
+				"id": "item_dark_carnival_affix_spirit_breaker_greater_bash_level",
+				"abilityName": "巨力重击",
+				"pickRate": 3.8,
+				"sample": 1,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"1",
+							"2"
+						]
+					}
+				]
+			},
+			{
+				"key": "spirit_breaker_nether_strike_level",
+				"id": "item_dark_carnival_affix_spirit_breaker_nether_strike_level",
+				"abilityName": "幽冥一击",
+				"pickRate": null,
+				"sample": null,
+				"rows": [
+					{
+						"label": "额外技能等级",
+						"tiers": [
+							"0",
+							"0",
+							"0",
+							"1"
 						]
 					}
 				]
