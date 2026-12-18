@@ -1,11 +1,14 @@
 /**
- * 迷乱奇境攻略的静态结构化快照。
+ * 迷乱奇境攻略的静态结构化快照（生成文件，勿手改）。
+ *
+ * 运行 `node --experimental-strip-types scripts/buildMiliGuideData.ts` 从
+ * `scripts/fixtures/midway-meta-stats-2026-12-18.json` 重建。
  *
  * 数据来源：Onyu1551/dota2-midway_helper（MIT）的 meta_stats.json，采集日 2026-12-18。
  * - clear / matchRate 为 Steam 连续 5,000 局全模式通关率与每局出现率。
  * - items 的 carryRate 是该英雄通关局中携带该装备的比例，不是单件装备胜率。
- * - build 是社区公开的高难胜利构筑示例，diff / seconds 为原站标注的难度与用时。
- * - 17 件迷乱奇境专属装备的图标托管在 public/events/mili/items/，其余装备走官方装备库。
+ * - build 是该英雄社区公开胜利构筑中难度最高的一套，diff / seconds 为原站标注的难度与用时。
+ * - 活动专属装备图标托管在 public/events/mili/items/，其余装备走官方装备库。
  *
  * 活动下线后随路由一起从构建产物移除；更新数据时同步核对日期、样本量与来源说明。
  */
@@ -35,28 +38,26 @@ export type MiliHero = {
 	clear: number;
 	matchRate: number;
 	slots: number;
-	n5: number;
+	/** 社区公开的难 5+ 胜利构筑条数，不是 Steam 对局数。 */
+	hardWinBuilds: number;
 	items: MiliItem[];
-	build: MiliBuild | null;
+	build: MiliBuild;
 };
 
 export type MiliTierKey = '夯' | '强' | '稳' | '弱' | '拉';
 
 export type MiliTier = {
 	key: MiliTierKey;
-	label: string;
 	range: string;
 	description: string;
 	min: number;
-	color: string;
-	soft: string;
 };
 
 export const MILI_GUIDE_META = {
 	"sampled": "2026-12-18",
 	"steamMatches": 5000,
 	"steamPlayers": 19995,
-	"steamWins": 7739,
+	"steamClearPlayers": 7739,
 	"steamMatchWins": 1935,
 	"overallClearRate": 38.7,
 	"communityBuilds": 1745,
@@ -67,11 +68,36 @@ export const MILI_GUIDE_META = {
 } as const;
 
 export const MILI_TIERS: readonly MiliTier[] = [
-	{ key: '夯', label: '夯', range: '通关率 ≥ 44%', description: '明显高于全服均值，优先熟悉', min: 44, color: '#ecc080', soft: 'rgba(236,192,128,.16)' },
-	{ key: '强', label: '强', range: '41% – 43.9%', description: '高于全服均值，适合作为主力', min: 41, color: '#ff8875', soft: 'rgba(255,136,117,.14)' },
-	{ key: '稳', label: '稳', range: '38% – 40.9%', description: '接近全服均值，看阵容与遗物', min: 38, color: '#70c9c3', soft: 'rgba(112,201,195,.13)' },
-	{ key: '弱', label: '弱', range: '35% – 37.9%', description: '低于均值，更吃熟练度和构筑', min: 35, color: '#a8b4c0', soft: 'rgba(168,180,192,.11)' },
-	{ key: '拉', label: '拉', range: '低于 35%', description: '当前样本表现垫底，谨慎选择', min: 0, color: '#c0847c', soft: 'rgba(192,132,124,.11)' },
+	{
+		"key": "夯",
+		"range": "通关率 ≥ 44%",
+		"description": "明显高于全服均值，优先熟悉",
+		"min": 44
+	},
+	{
+		"key": "强",
+		"range": "41% – 43.9%",
+		"description": "高于全服均值，适合作为主力",
+		"min": 41
+	},
+	{
+		"key": "稳",
+		"range": "38% – 40.9%",
+		"description": "接近全服均值，看阵容与遗物",
+		"min": 38
+	},
+	{
+		"key": "弱",
+		"range": "35% – 37.9%",
+		"description": "低于均值，更吃熟练度和构筑",
+		"min": 35
+	},
+	{
+		"key": "拉",
+		"range": "低于 35%",
+		"description": "当前样本表现垫底，谨慎选择",
+		"min": 0
+	}
 ];
 
 export const MILI_HEROES: readonly MiliHero[] = [
@@ -84,13 +110,13 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 48.8,
 		"matchRate": 6.1,
 		"slots": 303,
-		"n5": 58,
+		"hardWinBuilds": 58,
 		"items": [
 			{
 				"key": "greater_crit",
 				"name": "代达罗斯之殇",
 				"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png",
-				"carryRate": 73.0,
+				"carryRate": 73,
 				"pickRate": 49.8,
 				"sample": 151
 			},
@@ -107,7 +133,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "怪蛇之息",
 				"img": "https://www.dota2.com.cn/items/png/hydras_breath_png.png",
 				"carryRate": 50.7,
-				"pickRate": 38.0,
+				"pickRate": 38,
 				"sample": 115
 			},
 			{
@@ -168,7 +194,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 46.4,
 		"matchRate": 5.3,
 		"slots": 265,
-		"n5": 35,
+		"hardWinBuilds": 35,
 		"items": [
 			{
 				"key": "octarine_core",
@@ -182,7 +208,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "wind_waker",
 				"name": "风之杖",
 				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
-				"carryRate": 48.0,
+				"carryRate": 48,
 				"pickRate": 35.5,
 				"sample": 94
 			},
@@ -195,23 +221,58 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"sample": 84
 			},
 			{
+				"key": "dc_boots_of_bearing",
+				"name": "宽容之靴",
+				"img": "/events/mili/items/dc_boots_of_bearing.png",
+				"carryRate": 37.4,
+				"pickRate": 27.5,
+				"sample": 73
+			},
+			{
 				"key": "dc_spell_prism",
 				"name": "法术棱镜",
 				"img": "/events/mili/items/dc_spell_prism.png",
-				"carryRate": 35.0,
+				"carryRate": 35,
 				"pickRate": 19.6,
 				"sample": 52
-			},
-			{
-				"key": "ristuls_devotion",
-				"name": "瑞斯图尔的奉献",
-				"img": "https://www.dota2.com.cn/items/png/ristuls_devotion_png.png",
-				"carryRate": 30.9,
-				"pickRate": 22.3,
-				"sample": 59
 			}
 		],
-		"build": null
+		"build": {
+			"difficulty": 14,
+			"seconds": 2619,
+			"items": [
+				{
+					"key": "wand_of_the_brine",
+					"name": "苍洋魔杖",
+					"img": "/events/mili/items/wand_of_the_brine.png"
+				},
+				{
+					"key": "dc_spell_prism",
+					"name": "法术棱镜",
+					"img": "/events/mili/items/dc_spell_prism.png"
+				},
+				{
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+				},
+				{
+					"key": "ristuls_devotion",
+					"name": "瑞斯图尔的奉献",
+					"img": "https://www.dota2.com.cn/items/png/ristuls_devotion_png.png"
+				},
+				{
+					"key": "blink",
+					"name": "闪烁匕首",
+					"img": "https://www.dota2.com.cn/items/png/blink_png.png"
+				},
+				{
+					"key": "dc_tranquil_boots",
+					"name": "静谧之鞋",
+					"img": "/events/mili/items/dc_tranquil_boots.png"
+				}
+			]
+		}
 	},
 	{
 		"rank": 3,
@@ -222,7 +283,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 45.6,
 		"matchRate": 6.6,
 		"slots": 329,
-		"n5": 21,
+		"hardWinBuilds": 21,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -260,7 +321,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "satanic",
 				"name": "撒旦之邪力",
 				"img": "https://www.dota2.com.cn/items/png/satanic_png.png",
-				"carryRate": 30.0,
+				"carryRate": 30,
 				"pickRate": 20.4,
 				"sample": 67
 			}
@@ -311,7 +372,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 45.1,
 		"matchRate": 7.9,
 		"slots": 395,
-		"n5": 50,
+		"hardWinBuilds": 50,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -400,7 +461,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 44.8,
 		"matchRate": 28.7,
 		"slots": 1433,
-		"n5": 107,
+		"hardWinBuilds": 107,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -489,7 +550,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 43.7,
 		"matchRate": 5.5,
 		"slots": 277,
-		"n5": 14,
+		"hardWinBuilds": 14,
 		"items": [
 			{
 				"key": "ultimate_scepter",
@@ -533,23 +594,23 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			}
 		],
 		"build": {
-			"difficulty": 9,
-			"seconds": 2850,
+			"difficulty": 10,
+			"seconds": 2780,
 			"items": [
 				{
-					"key": "assault",
-					"name": "强袭胸甲",
-					"img": "https://www.dota2.com.cn/items/png/assault_png.png"
+					"key": "dc_vermillion_robe",
+					"name": "朱红长袍",
+					"img": "/events/mili/items/dc_vermillion_robe.png"
 				},
 				{
-					"key": "octarine_core",
-					"name": "玲珑心",
-					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+					"key": "dc_arcanists_armor",
+					"name": "秘术师铠甲",
+					"img": "/events/mili/items/dc_arcanists_armor.png"
 				},
 				{
-					"key": "shivas_guard",
-					"name": "希瓦的守护",
-					"img": "https://www.dota2.com.cn/items/png/shivas_guard_png.png"
+					"key": "wand_of_the_brine",
+					"name": "苍洋魔杖",
+					"img": "/events/mili/items/wand_of_the_brine.png"
 				},
 				{
 					"key": "guardian_greaves",
@@ -557,14 +618,9 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"img": "https://www.dota2.com.cn/items/png/guardian_greaves_png.png"
 				},
 				{
-					"key": "ultimate_scepter",
-					"name": "阿哈利姆神杖",
-					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
-				},
-				{
-					"key": "kaya_and_sange",
-					"name": "散慧对剑",
-					"img": "https://www.dota2.com.cn/items/png/kaya_and_sange_png.png"
+					"key": "ristuls_devotion",
+					"name": "瑞斯图尔的奉献",
+					"img": "https://www.dota2.com.cn/items/png/ristuls_devotion_png.png"
 				}
 			]
 		}
@@ -578,14 +634,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 43.2,
 		"matchRate": 10.6,
 		"slots": 530,
-		"n5": 35,
+		"hardWinBuilds": 35,
 		"items": [
 			{
 				"key": "ultimate_scepter",
 				"name": "阿哈利姆神杖",
 				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
 				"carryRate": 55.9,
-				"pickRate": 43.0,
+				"pickRate": 43,
 				"sample": 228
 			},
 			{
@@ -608,20 +664,55 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "wind_waker",
 				"name": "风之杖",
 				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
-				"carryRate": 31.0,
+				"carryRate": 31,
 				"pickRate": 20.8,
 				"sample": 110
 			},
 			{
-				"key": "shivas_guard",
-				"name": "希瓦的守护",
-				"img": "https://www.dota2.com.cn/items/png/shivas_guard_png.png",
-				"carryRate": 26.6,
-				"pickRate": 21.1,
-				"sample": 112
+				"key": "dc_arcanists_armor",
+				"name": "秘术师铠甲",
+				"img": "/events/mili/items/dc_arcanists_armor.png",
+				"carryRate": 28.8,
+				"pickRate": 18.3,
+				"sample": 97
 			}
 		],
-		"build": null
+		"build": {
+			"difficulty": 10,
+			"seconds": 2632,
+			"items": [
+				{
+					"key": "dc_arcanists_armor",
+					"name": "秘术师铠甲",
+					"img": "/events/mili/items/dc_arcanists_armor.png"
+				},
+				{
+					"key": "dc_paladin_sword",
+					"name": "骑士剑",
+					"img": "/events/mili/items/dc_paladin_sword.png"
+				},
+				{
+					"key": "dc_timeless_relic",
+					"name": "永恒遗物",
+					"img": "/events/mili/items/dc_timeless_relic.png"
+				},
+				{
+					"key": "starforge",
+					"name": "锻星炉",
+					"img": "https://www.dota2.com.cn/items/png/starforge_png.png"
+				},
+				{
+					"key": "dc_boots_of_bearing",
+					"name": "宽容之靴",
+					"img": "/events/mili/items/dc_boots_of_bearing.png"
+				},
+				{
+					"key": "ultimate_scepter",
+					"name": "阿哈利姆神杖",
+					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
+				}
+			]
+		}
 	},
 	{
 		"rank": 8,
@@ -630,9 +721,9 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"name": "凯",
 		"img": "https://static.pwesports.cn/esportsadmin/DOTA2/2025-12-5/1e36f49d-5b85-4445-8f42-c35c83d438c5.png",
 		"clear": 42.3,
-		"matchRate": 7.0,
+		"matchRate": 7,
 		"slots": 352,
-		"n5": 43,
+		"hardWinBuilds": 43,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -646,7 +737,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "satanic",
 				"name": "撒旦之邪力",
 				"img": "https://www.dota2.com.cn/items/png/satanic_png.png",
-				"carryRate": 51.0,
+				"carryRate": 51,
 				"pickRate": 33.2,
 				"sample": 117
 			},
@@ -721,14 +812,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 42.1,
 		"matchRate": 6.1,
 		"slots": 304,
-		"n5": 25,
+		"hardWinBuilds": 25,
 		"items": [
 			{
 				"key": "octarine_core",
 				"name": "玲珑心",
 				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
 				"carryRate": 66.4,
-				"pickRate": 47.0,
+				"pickRate": 47,
 				"sample": 143
 			},
 			{
@@ -759,44 +850,44 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "dc_spell_prism",
 				"name": "法术棱镜",
 				"img": "/events/mili/items/dc_spell_prism.png",
-				"carryRate": 32.0,
+				"carryRate": 32,
 				"pickRate": 19.1,
 				"sample": 58
 			}
 		],
 		"build": {
 			"difficulty": 6,
-			"seconds": 2696,
+			"seconds": 2950,
 			"items": [
 				{
-					"key": "dc_force_boots",
-					"name": "原力鞋",
-					"img": "/events/mili/items/dc_force_boots.webp"
+					"key": "dc_trident",
+					"name": "三叉戟",
+					"img": "/events/mili/items/dc_trident.png"
 				},
 				{
-					"key": "dc_quickening_charm",
-					"name": "加速护符",
-					"img": "/events/mili/items/dc_quickening_charm.png"
+					"key": "dc_telescope",
+					"name": "望远镜",
+					"img": "/events/mili/items/dc_telescope.png"
 				},
 				{
-					"key": "wind_waker",
-					"name": "风之杖",
-					"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png"
+					"key": "dc_spell_prism",
+					"name": "法术棱镜",
+					"img": "/events/mili/items/dc_spell_prism.png"
 				},
 				{
-					"key": "octarine_core",
-					"name": "玲珑心",
-					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+					"key": "bloodstone",
+					"name": "血精石",
+					"img": "https://www.dota2.com.cn/items/png/bloodstone_png.png"
 				},
 				{
-					"key": "pipe",
-					"name": "洞察烟斗",
-					"img": "https://www.dota2.com.cn/items/png/pipe_png.png"
+					"key": "dc_boots_of_bearing",
+					"name": "宽容之靴",
+					"img": "/events/mili/items/dc_boots_of_bearing.png"
 				},
 				{
-					"key": "veil_of_discord",
-					"name": "纷争面纱",
-					"img": "https://www.dota2.com.cn/items/png/veil_of_discord_png.png"
+					"key": "cyclone",
+					"name": "Eul的神圣法杖",
+					"img": "https://www.dota2.com.cn/items/png/cyclone_png.png"
 				}
 			]
 		}
@@ -810,14 +901,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 41.4,
 		"matchRate": 4.9,
 		"slots": 244,
-		"n5": 25,
+		"hardWinBuilds": 25,
 		"items": [
 			{
 				"key": "octarine_core",
 				"name": "玲珑心",
 				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
 				"carryRate": 59.4,
-				"pickRate": 43.0,
+				"pickRate": 43,
 				"sample": 105
 			},
 			{
@@ -853,7 +944,37 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"sample": 53
 			}
 		],
-		"build": null
+		"build": {
+			"difficulty": 34,
+			"seconds": 2606,
+			"items": [
+				{
+					"key": "dc_arcanists_armor",
+					"name": "秘术师铠甲",
+					"img": "/events/mili/items/dc_arcanists_armor.png"
+				},
+				{
+					"key": "wand_of_the_brine",
+					"name": "苍洋魔杖",
+					"img": "/events/mili/items/wand_of_the_brine.png"
+				},
+				{
+					"key": "dc_spell_prism",
+					"name": "法术棱镜",
+					"img": "/events/mili/items/dc_spell_prism.png"
+				},
+				{
+					"key": "necronomicon",
+					"name": "死灵书",
+					"img": "https://www.dota2.com.cn/items/png/necronomicon_png.png"
+				},
+				{
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+				}
+			]
+		}
 	},
 	{
 		"rank": 11,
@@ -864,7 +985,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 40.3,
 		"matchRate": 9.1,
 		"slots": 457,
-		"n5": 59,
+		"hardWinBuilds": 59,
 		"items": [
 			{
 				"key": "dc_trident",
@@ -894,7 +1015,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "octarine_core",
 				"name": "玲珑心",
 				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
-				"carryRate": 44.0,
+				"carryRate": 44,
 				"pickRate": 32.4,
 				"sample": 148
 			},
@@ -936,6 +1057,95 @@ export const MILI_HEROES: readonly MiliHero[] = [
 	},
 	{
 		"rank": 12,
+		"id": 50,
+		"npc": "npc_dota_hero_dazzle",
+		"name": "戴泽",
+		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_dazzle.png",
+		"clear": 39.9,
+		"matchRate": 7.6,
+		"slots": 378,
+		"hardWinBuilds": 29,
+		"items": [
+			{
+				"key": "octarine_core",
+				"name": "玲珑心",
+				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
+				"carryRate": 67.5,
+				"pickRate": 45.8,
+				"sample": 173
+			},
+			{
+				"key": "ultimate_scepter",
+				"name": "阿哈利姆神杖",
+				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
+				"carryRate": 53,
+				"pickRate": 39.7,
+				"sample": 150
+			},
+			{
+				"key": "dc_spell_prism",
+				"name": "法术棱镜",
+				"img": "/events/mili/items/dc_spell_prism.png",
+				"carryRate": 35.1,
+				"pickRate": 22.8,
+				"sample": 86
+			},
+			{
+				"key": "guardian_greaves",
+				"name": "卫士胫甲",
+				"img": "https://www.dota2.com.cn/items/png/guardian_greaves_png.png",
+				"carryRate": 33.8,
+				"pickRate": 23.8,
+				"sample": 90
+			},
+			{
+				"key": "wind_waker",
+				"name": "风之杖",
+				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
+				"carryRate": 33.8,
+				"pickRate": 22.5,
+				"sample": 85
+			}
+		],
+		"build": {
+			"difficulty": 23,
+			"seconds": 2282,
+			"items": [
+				{
+					"key": "dc_trident",
+					"name": "三叉戟",
+					"img": "/events/mili/items/dc_trident.png"
+				},
+				{
+					"key": "watchers_gaze",
+					"name": "守卫之眼",
+					"img": "/events/mili/items/watchers_gaze.webp"
+				},
+				{
+					"key": "greater_crit",
+					"name": "代达罗斯之殇",
+					"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png"
+				},
+				{
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+				},
+				{
+					"key": "ultimate_scepter",
+					"name": "阿哈利姆神杖",
+					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
+				},
+				{
+					"key": "moon_shard",
+					"name": "银月之晶",
+					"img": "https://www.dota2.com.cn/items/png/moon_shard_png.png"
+				}
+			]
+		}
+	},
+	{
+		"rank": 13,
 		"id": 98,
 		"npc": "npc_dota_hero_shredder",
 		"name": "伐木机",
@@ -943,7 +1153,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 39.9,
 		"matchRate": 15.5,
 		"slots": 777,
-		"n5": 54,
+		"hardWinBuilds": 54,
 		"items": [
 			{
 				"key": "kaya_and_sange",
@@ -1024,104 +1234,15 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		}
 	},
 	{
-		"rank": 13,
-		"id": 50,
-		"npc": "npc_dota_hero_dazzle",
-		"name": "戴泽",
-		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_dazzle.png",
-		"clear": 39.9,
-		"matchRate": 7.6,
-		"slots": 378,
-		"n5": 29,
-		"items": [
-			{
-				"key": "octarine_core",
-				"name": "玲珑心",
-				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
-				"carryRate": 67.5,
-				"pickRate": 45.8,
-				"sample": 173
-			},
-			{
-				"key": "ultimate_scepter",
-				"name": "阿哈利姆神杖",
-				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
-				"carryRate": 53.0,
-				"pickRate": 39.7,
-				"sample": 150
-			},
-			{
-				"key": "dc_spell_prism",
-				"name": "法术棱镜",
-				"img": "/events/mili/items/dc_spell_prism.png",
-				"carryRate": 35.1,
-				"pickRate": 22.8,
-				"sample": 86
-			},
-			{
-				"key": "guardian_greaves",
-				"name": "卫士胫甲",
-				"img": "https://www.dota2.com.cn/items/png/guardian_greaves_png.png",
-				"carryRate": 33.8,
-				"pickRate": 23.8,
-				"sample": 90
-			},
-			{
-				"key": "wind_waker",
-				"name": "风之杖",
-				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
-				"carryRate": 33.8,
-				"pickRate": 22.5,
-				"sample": 85
-			}
-		],
-		"build": {
-			"difficulty": 23,
-			"seconds": 2282,
-			"items": [
-				{
-					"key": "dc_trident",
-					"name": "三叉戟",
-					"img": "/events/mili/items/dc_trident.png"
-				},
-				{
-					"key": "watchers_gaze",
-					"name": "守卫之眼",
-					"img": "/events/mili/items/watchers_gaze.webp"
-				},
-				{
-					"key": "greater_crit",
-					"name": "代达罗斯之殇",
-					"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png"
-				},
-				{
-					"key": "octarine_core",
-					"name": "玲珑心",
-					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
-				},
-				{
-					"key": "ultimate_scepter",
-					"name": "阿哈利姆神杖",
-					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
-				},
-				{
-					"key": "moon_shard",
-					"name": "银月之晶",
-					"img": "https://www.dota2.com.cn/items/png/moon_shard_png.png"
-				}
-			]
-		}
-	},
-	{
 		"rank": 14,
 		"id": 123,
 		"npc": "npc_dota_hero_hoodwink",
 		"name": "森海飞霞",
 		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_hoodwink.png",
 		"clear": 39.4,
-		"matchRate": 18.0,
+		"matchRate": 18,
 		"slots": 901,
-		"n5": 71,
+		"hardWinBuilds": 71,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -1152,7 +1273,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "动力鞋",
 				"img": "https://www.dota2.com.cn/items/png/power_treads_png.png",
 				"carryRate": 40.3,
-				"pickRate": 42.0,
+				"pickRate": 42,
 				"sample": 378
 			},
 			{
@@ -1165,28 +1286,23 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			}
 		],
 		"build": {
-			"difficulty": 8,
-			"seconds": 2831,
+			"difficulty": 10,
+			"seconds": 2919,
 			"items": [
 				{
-					"key": "dc_ballista",
-					"name": "弩炮",
-					"img": "/events/mili/items/dc_ballista.webp"
+					"key": "watchers_gaze",
+					"name": "守卫之眼",
+					"img": "/events/mili/items/watchers_gaze.webp"
 				},
 				{
-					"key": "treads_of_ermacor",
-					"name": "艾莫克之鞋",
-					"img": "/events/mili/items/treads_of_ermacor.webp"
+					"key": "dc_force_boots",
+					"name": "原力鞋",
+					"img": "/events/mili/items/dc_force_boots.webp"
 				},
 				{
-					"key": "hydras_breath",
-					"name": "怪蛇之息",
-					"img": "https://www.dota2.com.cn/items/png/hydras_breath_png.png"
-				},
-				{
-					"key": "mjollnir",
-					"name": "雷神之锤",
-					"img": "https://www.dota2.com.cn/items/png/mjollnir_png.png"
+					"key": "dc_enchanted_quiver",
+					"name": "魔力箭袋",
+					"img": "/events/mili/items/dc_enchanted_quiver.png"
 				},
 				{
 					"key": "greater_crit",
@@ -1194,9 +1310,9 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png"
 				},
 				{
-					"key": "cyclone",
-					"name": "Eul的神圣法杖",
-					"img": "https://www.dota2.com.cn/items/png/cyclone_png.png"
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
 				}
 			]
 		}
@@ -1210,7 +1326,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 39.2,
 		"matchRate": 9.2,
 		"slots": 459,
-		"n5": 28,
+		"hardWinBuilds": 28,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -1249,7 +1365,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "艾莫克之鞋",
 				"img": "/events/mili/items/treads_of_ermacor.webp",
 				"carryRate": 26.7,
-				"pickRate": 15.0,
+				"pickRate": 15,
 				"sample": 69
 			}
 		],
@@ -1299,7 +1415,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 39.1,
 		"matchRate": 10.1,
 		"slots": 504,
-		"n5": 29,
+		"hardWinBuilds": 29,
 		"items": [
 			{
 				"key": "octarine_core",
@@ -1321,9 +1437,17 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "dc_trident",
 				"name": "三叉戟",
 				"img": "/events/mili/items/dc_trident.png",
-				"carryRate": 34.0,
+				"carryRate": 34,
 				"pickRate": 19.2,
 				"sample": 97
+			},
+			{
+				"key": "dc_boots_of_bearing",
+				"name": "宽容之靴",
+				"img": "/events/mili/items/dc_boots_of_bearing.png",
+				"carryRate": 32,
+				"pickRate": 21.6,
+				"sample": 109
 			},
 			{
 				"key": "wind_waker",
@@ -1332,34 +1456,26 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"carryRate": 26.4,
 				"pickRate": 18.5,
 				"sample": 93
-			},
-			{
-				"key": "dc_spell_prism",
-				"name": "法术棱镜",
-				"img": "/events/mili/items/dc_spell_prism.png",
-				"carryRate": 22.8,
-				"pickRate": 13.7,
-				"sample": 69
 			}
 		],
 		"build": {
-			"difficulty": 7,
-			"seconds": 2653,
+			"difficulty": 44,
+			"seconds": 2799,
 			"items": [
-				{
-					"key": "dc_apex",
-					"name": "极",
-					"img": "/events/mili/items/dc_apex.webp"
-				},
 				{
 					"key": "dc_trident",
 					"name": "三叉戟",
 					"img": "/events/mili/items/dc_trident.png"
 				},
 				{
-					"key": "slippers_of_the_abyss",
-					"name": "深渊便鞋",
-					"img": "/events/mili/items/slippers_of_the_abyss.webp"
+					"key": "dc_trickster_cloak",
+					"name": "欺诈师斗篷",
+					"img": "/events/mili/items/dc_trickster_cloak.png"
+				},
+				{
+					"key": "dc_vambrace",
+					"name": "臂甲",
+					"img": "/events/mili/items/dc_vambrace.png"
 				},
 				{
 					"key": "octarine_core",
@@ -1367,14 +1483,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
 				},
 				{
-					"key": "ristuls_devotion",
-					"name": "瑞斯图尔的奉献",
-					"img": "https://www.dota2.com.cn/items/png/ristuls_devotion_png.png"
+					"key": "dc_boots_of_bearing",
+					"name": "宽容之靴",
+					"img": "/events/mili/items/dc_boots_of_bearing.png"
 				},
 				{
-					"key": "force_staff",
-					"name": "原力法杖",
-					"img": "https://www.dota2.com.cn/items/png/force_staff_png.png"
+					"key": "pers",
+					"name": "坚韧球",
+					"img": "https://www.dota2.com.cn/items/png/pers_png.png"
 				}
 			]
 		}
@@ -1385,10 +1501,10 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"npc": "npc_dota_hero_axe",
 		"name": "斧王",
 		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_axe.png",
-		"clear": 39.0,
+		"clear": 39,
 		"matchRate": 17.8,
 		"slots": 888,
-		"n5": 74,
+		"hardWinBuilds": 74,
 		"items": [
 			{
 				"key": "ultimate_scepter",
@@ -1477,13 +1593,13 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 38.8,
 		"matchRate": 15.8,
 		"slots": 789,
-		"n5": 66,
+		"hardWinBuilds": 66,
 		"items": [
 			{
 				"key": "greater_crit",
 				"name": "代达罗斯之殇",
 				"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png",
-				"carryRate": 83.0,
+				"carryRate": 83,
 				"pickRate": 58.7,
 				"sample": 463
 			},
@@ -1492,7 +1608,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "怪蛇之息",
 				"img": "https://www.dota2.com.cn/items/png/hydras_breath_png.png",
 				"carryRate": 62.1,
-				"pickRate": 43.0,
+				"pickRate": 43,
 				"sample": 339
 			},
 			{
@@ -1500,7 +1616,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "动力鞋",
 				"img": "https://www.dota2.com.cn/items/png/power_treads_png.png",
 				"carryRate": 58.5,
-				"pickRate": 51.0,
+				"pickRate": 51,
 				"sample": 402
 			},
 			{
@@ -1561,7 +1677,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 38.6,
 		"matchRate": 9.4,
 		"slots": 471,
-		"n5": 35,
+		"hardWinBuilds": 35,
 		"items": [
 			{
 				"key": "octarine_core",
@@ -1596,15 +1712,50 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"sample": 103
 			},
 			{
-				"key": "guardian_greaves",
-				"name": "卫士胫甲",
-				"img": "https://www.dota2.com.cn/items/png/guardian_greaves_png.png",
-				"carryRate": 23.1,
-				"pickRate": 14.6,
-				"sample": 69
+				"key": "dc_boots_of_bearing",
+				"name": "宽容之靴",
+				"img": "/events/mili/items/dc_boots_of_bearing.png",
+				"carryRate": 26.4,
+				"pickRate": 16.6,
+				"sample": 78
 			}
 		],
-		"build": null
+		"build": {
+			"difficulty": 7,
+			"seconds": 2779,
+			"items": [
+				{
+					"key": "dc_trickster_cloak",
+					"name": "欺诈师斗篷",
+					"img": "/events/mili/items/dc_trickster_cloak.png"
+				},
+				{
+					"key": "dc_fairy_trinket",
+					"name": "仙灵饰品",
+					"img": "/events/mili/items/dc_fairy_trinket.png"
+				},
+				{
+					"key": "wind_waker",
+					"name": "风之杖",
+					"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png"
+				},
+				{
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+				},
+				{
+					"key": "dc_boots_of_bearing",
+					"name": "宽容之靴",
+					"img": "/events/mili/items/dc_boots_of_bearing.png"
+				},
+				{
+					"key": "ultimate_scepter",
+					"name": "阿哈利姆神杖",
+					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
+				}
+			]
+		}
 	},
 	{
 		"rank": 20,
@@ -1615,7 +1766,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 38.3,
 		"matchRate": 9.9,
 		"slots": 496,
-		"n5": 38,
+		"hardWinBuilds": 38,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -1701,10 +1852,10 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"npc": "npc_dota_hero_mars",
 		"name": "玛尔斯",
 		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_mars.png",
-		"clear": 38.0,
-		"matchRate": 13.0,
+		"clear": 38,
+		"matchRate": 13,
 		"slots": 652,
-		"n5": 91,
+		"hardWinBuilds": 91,
 		"items": [
 			{
 				"key": "ultimate_scepter",
@@ -1719,7 +1870,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "瑞斯图尔的奉献",
 				"img": "https://www.dota2.com.cn/items/png/ristuls_devotion_png.png",
 				"carryRate": 58.5,
-				"pickRate": 42.0,
+				"pickRate": 42,
 				"sample": 274
 			},
 			{
@@ -1735,41 +1886,31 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "法术棱镜",
 				"img": "/events/mili/items/dc_spell_prism.png",
 				"carryRate": 33.5,
-				"pickRate": 21.0,
+				"pickRate": 21,
 				"sample": 137
 			},
 			{
-				"key": "wind_waker",
-				"name": "风之杖",
-				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
-				"carryRate": 27.0,
-				"pickRate": 17.0,
-				"sample": 111
+				"key": "dc_arcanists_armor",
+				"name": "秘术师铠甲",
+				"img": "/events/mili/items/dc_arcanists_armor.png",
+				"carryRate": 28.2,
+				"pickRate": 16.9,
+				"sample": 110
 			}
 		],
 		"build": {
-			"difficulty": 18,
-			"seconds": 2396,
+			"difficulty": 22,
+			"seconds": 2878,
 			"items": [
 				{
-					"key": "dc_giants_ring",
-					"name": "巨人之戒",
-					"img": "/events/mili/items/dc_giants_ring.png"
+					"key": "dc_arcanists_armor",
+					"name": "秘术师铠甲",
+					"img": "/events/mili/items/dc_arcanists_armor.png"
 				},
 				{
-					"key": "dc_spell_prism",
-					"name": "法术棱镜",
-					"img": "/events/mili/items/dc_spell_prism.png"
-				},
-				{
-					"key": "treads_of_ermacor",
-					"name": "艾莫克之鞋",
-					"img": "/events/mili/items/treads_of_ermacor.webp"
-				},
-				{
-					"key": "wind_waker",
-					"name": "风之杖",
-					"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png"
+					"key": "vampire_fangs",
+					"name": "吸血鬼獠牙",
+					"img": "https://www.dota2.com.cn/items/png/vampire_fangs_png.png"
 				},
 				{
 					"key": "shivas_guard",
@@ -1780,6 +1921,16 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"key": "ultimate_scepter",
 					"name": "阿哈利姆神杖",
 					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
+				},
+				{
+					"key": "crimson_guard",
+					"name": "赤红甲",
+					"img": "https://www.dota2.com.cn/items/png/crimson_guard_png.png"
+				},
+				{
+					"key": "reaver",
+					"name": "掠夺者之斧",
+					"img": "https://www.dota2.com.cn/items/png/reaver_png.png"
 				}
 			]
 		}
@@ -1793,7 +1944,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 37.4,
 		"matchRate": 16.9,
 		"slots": 846,
-		"n5": 87,
+		"hardWinBuilds": 87,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -1875,6 +2026,95 @@ export const MILI_HEROES: readonly MiliHero[] = [
 	},
 	{
 		"rank": 23,
+		"id": 5,
+		"npc": "npc_dota_hero_crystal_maiden",
+		"name": "水晶室女",
+		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_crystal_maiden.png",
+		"clear": 36.7,
+		"matchRate": 12.7,
+		"slots": 637,
+		"hardWinBuilds": 43,
+		"items": [
+			{
+				"key": "ultimate_scepter",
+				"name": "阿哈利姆神杖",
+				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
+				"carryRate": 71.4,
+				"pickRate": 49.8,
+				"sample": 317
+			},
+			{
+				"key": "octarine_core",
+				"name": "玲珑心",
+				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
+				"carryRate": 52.6,
+				"pickRate": 37,
+				"sample": 236
+			},
+			{
+				"key": "wind_waker",
+				"name": "风之杖",
+				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
+				"carryRate": 41,
+				"pickRate": 26.7,
+				"sample": 170
+			},
+			{
+				"key": "dc_boots_of_bearing",
+				"name": "宽容之靴",
+				"img": "/events/mili/items/dc_boots_of_bearing.png",
+				"carryRate": 32.5,
+				"pickRate": 25.1,
+				"sample": 160
+			},
+			{
+				"key": "dc_spell_prism",
+				"name": "法术棱镜",
+				"img": "/events/mili/items/dc_spell_prism.png",
+				"carryRate": 27.4,
+				"pickRate": 17.7,
+				"sample": 113
+			}
+		],
+		"build": {
+			"difficulty": 15,
+			"seconds": 2992,
+			"items": [
+				{
+					"key": "dc_arcanists_armor",
+					"name": "秘术师铠甲",
+					"img": "/events/mili/items/dc_arcanists_armor.png"
+				},
+				{
+					"key": "wand_of_the_brine",
+					"name": "苍洋魔杖",
+					"img": "/events/mili/items/wand_of_the_brine.png"
+				},
+				{
+					"key": "arcane_blink",
+					"name": "秘奥闪光",
+					"img": "https://www.dota2.com.cn/items/png/arcane_blink_png.png"
+				},
+				{
+					"key": "assault",
+					"name": "强袭胸甲",
+					"img": "https://www.dota2.com.cn/items/png/assault_png.png"
+				},
+				{
+					"key": "octarine_core",
+					"name": "玲珑心",
+					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
+				},
+				{
+					"key": "dc_boots_of_bearing",
+					"name": "宽容之靴",
+					"img": "/events/mili/items/dc_boots_of_bearing.png"
+				}
+			]
+		}
+	},
+	{
+		"rank": 24,
 		"id": 95,
 		"npc": "npc_dota_hero_troll_warlord",
 		"name": "巨魔战将",
@@ -1882,7 +2122,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 36.7,
 		"matchRate": 14.5,
 		"slots": 727,
-		"n5": 118,
+		"hardWinBuilds": 118,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -1953,90 +2193,6 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		}
 	},
 	{
-		"rank": 24,
-		"id": 5,
-		"npc": "npc_dota_hero_crystal_maiden",
-		"name": "水晶室女",
-		"img": "https://img.dota2.com.cn/dota2static/herostatic/index/npc_dota_hero_crystal_maiden.png",
-		"clear": 36.7,
-		"matchRate": 12.7,
-		"slots": 637,
-		"n5": 43,
-		"items": [
-			{
-				"key": "ultimate_scepter",
-				"name": "阿哈利姆神杖",
-				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
-				"carryRate": 71.4,
-				"pickRate": 49.8,
-				"sample": 317
-			},
-			{
-				"key": "octarine_core",
-				"name": "玲珑心",
-				"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png",
-				"carryRate": 52.6,
-				"pickRate": 37.0,
-				"sample": 236
-			},
-			{
-				"key": "wind_waker",
-				"name": "风之杖",
-				"img": "https://www.dota2.com.cn/items/png/wind_waker_png.png",
-				"carryRate": 41.0,
-				"pickRate": 26.7,
-				"sample": 170
-			},
-			{
-				"key": "dc_spell_prism",
-				"name": "法术棱镜",
-				"img": "/events/mili/items/dc_spell_prism.png",
-				"carryRate": 27.4,
-				"pickRate": 17.7,
-				"sample": 113
-			},
-			{
-				"key": "kaya_and_sange",
-				"name": "散慧对剑",
-				"img": "https://www.dota2.com.cn/items/png/kaya_and_sange_png.png",
-				"carryRate": 26.5,
-				"pickRate": 15.1,
-				"sample": 96
-			}
-		],
-		"build": {
-			"difficulty": 10,
-			"seconds": 2382,
-			"items": [
-				{
-					"key": "dc_trickster_cloak",
-					"name": "欺诈师斗篷",
-					"img": "/events/mili/items/dc_trickster_cloak.png"
-				},
-				{
-					"key": "octarine_core",
-					"name": "玲珑心",
-					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
-				},
-				{
-					"key": "shivas_guard",
-					"name": "希瓦的守护",
-					"img": "https://www.dota2.com.cn/items/png/shivas_guard_png.png"
-				},
-				{
-					"key": "ultimate_scepter",
-					"name": "阿哈利姆神杖",
-					"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png"
-				},
-				{
-					"key": "arcane_boots",
-					"name": "奥术鞋",
-					"img": "https://www.dota2.com.cn/items/png/arcane_boots_png.png"
-				}
-			]
-		}
-	},
-	{
 		"rank": 25,
 		"id": 23,
 		"npc": "npc_dota_hero_kunkka",
@@ -2045,14 +2201,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 36.3,
 		"matchRate": 19.6,
 		"slots": 979,
-		"n5": 66,
+		"hardWinBuilds": 66,
 		"items": [
 			{
 				"key": "ultimate_scepter",
 				"name": "阿哈利姆神杖",
 				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
 				"carryRate": 57.2,
-				"pickRate": 41.0,
+				"pickRate": 41,
 				"sample": 401
 			},
 			{
@@ -2084,7 +2240,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"name": "莫尔迪基安的护足",
 				"img": "https://www.dota2.com.cn/items/png/berserkers_sabatons_png.png",
 				"carryRate": 34.9,
-				"pickRate": 23.0,
+				"pickRate": 23,
 				"sample": 225
 			}
 		],
@@ -2129,14 +2285,14 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 36.1,
 		"matchRate": 18.8,
 		"slots": 939,
-		"n5": 120,
+		"hardWinBuilds": 120,
 		"items": [
 			{
 				"key": "greater_crit",
 				"name": "代达罗斯之殇",
 				"img": "https://www.dota2.com.cn/items/png/greater_crit_png.png",
 				"carryRate": 85.5,
-				"pickRate": 59.0,
+				"pickRate": 59,
 				"sample": 554
 			},
 			{
@@ -2173,8 +2329,8 @@ export const MILI_HEROES: readonly MiliHero[] = [
 			}
 		],
 		"build": {
-			"difficulty": 43,
-			"seconds": 3232,
+			"difficulty": 44,
+			"seconds": 2799,
 			"items": [
 				{
 					"key": "dc_ballista",
@@ -2182,9 +2338,19 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"img": "/events/mili/items/dc_ballista.webp"
 				},
 				{
+					"key": "dc_vindicators_axe",
+					"name": "正义之斧",
+					"img": "/events/mili/items/dc_vindicators_axe.webp"
+				},
+				{
 					"key": "treads_of_ermacor",
 					"name": "艾莫克之鞋",
 					"img": "/events/mili/items/treads_of_ermacor.webp"
+				},
+				{
+					"key": "dc_princes_knife",
+					"name": "亲王短刀",
+					"img": "/events/mili/items/dc_princes_knife.png"
 				},
 				{
 					"key": "greater_crit",
@@ -2195,16 +2361,6 @@ export const MILI_HEROES: readonly MiliHero[] = [
 					"key": "octarine_core",
 					"name": "玲珑心",
 					"img": "https://www.dota2.com.cn/items/png/octarine_core_png.png"
-				},
-				{
-					"key": "maelstrom",
-					"name": "漩涡",
-					"img": "https://www.dota2.com.cn/items/png/maelstrom_png.png"
-				},
-				{
-					"key": "veil_of_discord",
-					"name": "纷争面纱",
-					"img": "https://www.dota2.com.cn/items/png/veil_of_discord_png.png"
 				}
 			]
 		}
@@ -2218,7 +2374,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 35.7,
 		"matchRate": 30.2,
 		"slots": 1509,
-		"n5": 115,
+		"hardWinBuilds": 115,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -2307,7 +2463,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 35.2,
 		"matchRate": 24.2,
 		"slots": 1212,
-		"n5": 81,
+		"hardWinBuilds": 81,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -2396,7 +2552,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 34.9,
 		"matchRate": 20.4,
 		"slots": 1022,
-		"n5": 65,
+		"hardWinBuilds": 65,
 		"items": [
 			{
 				"key": "greater_crit",
@@ -2485,7 +2641,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 31.3,
 		"matchRate": 8.1,
 		"slots": 403,
-		"n5": 37,
+		"hardWinBuilds": 37,
 		"items": [
 			{
 				"key": "octarine_core",
@@ -2499,8 +2655,8 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "ultimate_scepter",
 				"name": "阿哈利姆神杖",
 				"img": "https://www.dota2.com.cn/items/png/ultimate_scepter_png.png",
-				"carryRate": 50.0,
-				"pickRate": 35.0,
+				"carryRate": 50,
+				"pickRate": 35,
 				"sample": 141
 			},
 			{
@@ -2564,7 +2720,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 		"clear": 31.1,
 		"matchRate": 10.3,
 		"slots": 517,
-		"n5": 26,
+		"hardWinBuilds": 26,
 		"items": [
 			{
 				"key": "ultimate_scepter",
@@ -2586,7 +2742,7 @@ export const MILI_HEROES: readonly MiliHero[] = [
 				"key": "berserkers_sabatons",
 				"name": "莫尔迪基安的护足",
 				"img": "https://www.dota2.com.cn/items/png/berserkers_sabatons_png.png",
-				"carryRate": 46.0,
+				"carryRate": 46,
 				"pickRate": 29.2,
 				"sample": 151
 			},

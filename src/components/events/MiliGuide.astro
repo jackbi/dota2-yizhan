@@ -8,6 +8,7 @@ import {
 	miliTierOf,
 	type MiliHero,
 } from '../../data/miliGuideData';
+import { MILI_ROLE_GROUPS } from '../../data/miliGuideRoles';
 import type { TimedEventGuide } from '../../lib/eventLifecycle';
 
 /**
@@ -59,51 +60,26 @@ const navItems = [
 	{ href: '#sources', label: '来源与口径' },
 ];
 
-const roleGroups = [
-	{
-		name: '前排与团队装',
-		short: '先站得住，再谈输出',
-		heroNames: ['昆卡', '伐木机', '破晓辰星', '黑暗贤者', '军团指挥官', '玛尔斯', '朗戈'],
-		core: '大祭品、原力鞋 / 宽容之靴、秘术师铠甲',
-	},
-	{
-		name: '物理核心',
-		short: '远程暴击，近战攻速与吸血',
-		heroNames: ['狙击手', '矮人直升机', '莉娜', '森海飞霞', '风行者', '凯', '军团指挥官', '昆卡'],
-		core: '代达罗斯之殇、攻速鞋 / 莫尔迪基安护足、回音战刃',
-	},
-	{
-		name: '法系与清怪',
-		short: '脱手范围技能更适配高难机制',
-		heroNames: ['巨魔战将', '斧王', '昆卡', '莉娜', '矮人直升机', '伐木机', '虚无之灵', '水晶室女'],
-		core: '玲珑心、法术棱镜、风之杖',
-	},
-	{
-		name: '辅助与保命',
-		short: '先保证清怪与救人能力',
-		heroNames: ['水晶室女', '工程师', '剧毒术士', '戴泽', '光之守卫', '神谕者', '贝格至友'],
-		core: '原力鞋、大祭品、风之杖、团队护甲',
-	},
-];
-
-const heroByName = new Map(MILI_HEROES.map((hero) => [hero.name, hero]));
+const heroById = new Map(MILI_HEROES.map((hero) => [hero.id, hero]));
 
 const tiers = MILI_TIERS.map((tier) => ({
 	...tier,
 	heroes: MILI_HEROES.filter((hero) => miliTierOf(hero.clear).key === tier.key),
 }));
 
-const roleCards = roleGroups.map((role) => ({
+const roleCards = MILI_ROLE_GROUPS.map((role) => ({
 	...role,
-	heroes: role.heroNames
-		.map((name) => heroByName.get(name))
-		.filter((hero): hero is MiliHero => Boolean(hero)),
+	heroes: role.heroIds.map((id): MiliHero => {
+		const hero = heroById.get(id);
+		if (!hero) throw new Error(`迷乱奇境阵容分工引用了不存在的英雄 id：${id}`);
+		return hero;
+	}),
 }));
 
-const showcaseBuilds = MILI_HEROES.filter((hero) => hero.build !== null)
+const showcaseBuilds = [...MILI_HEROES]
 	.sort((a, b) => {
-		const left = a.build!;
-		const right = b.build!;
+		const left = a.build;
+		const right = b.build;
 		return right.difficulty - left.difficulty || right.seconds - left.seconds;
 	})
 	.slice(0, 6);
@@ -265,8 +241,8 @@ const resolvedSources = sources.map((source) => {
 				{
 					tiers.map((tier) => (
 						<div
+							data-tier={tier.key}
 							class="grid gap-3 rounded-2xl border border-line bg-surface/75 p-3 lg:grid-cols-[7.5rem_minmax(0,1fr)]"
-							style={`--tier-accent:${tier.color};--tier-soft:${tier.soft}`}
 						>
 							<div class="tier-summary flex items-center gap-3 rounded-xl border border-[color:var(--tier-accent)]/25 bg-[var(--tier-soft)] px-3 py-3 lg:flex-col lg:items-start lg:justify-center lg:px-4">
 								<span class="tier-mark font-display text-3xl leading-none text-[var(--tier-accent)] lg:text-4xl">{tier.key}</span>
@@ -335,7 +311,7 @@ const resolvedSources = sources.map((source) => {
 
 			<p class="mt-3 text-xs leading-5 text-faint">
 				口径：Steam 连续 {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局、{MILI_GUIDE_META.steamPlayers.toLocaleString('zh-CN')} 个人次，
-					{MILI_GUIDE_META.steamMatchWins.toLocaleString('zh-CN')} 局通关，整体通关率 {MILI_GUIDE_META.overallClearRate}%。
+					{MILI_GUIDE_META.steamClearPlayers.toLocaleString('zh-CN')} 个通关人次、{MILI_GUIDE_META.steamMatchWins.toLocaleString('zh-CN')} 局通关，整体通关率 {MILI_GUIDE_META.overallClearRate}%。
 					「通关率」是该英雄的全模式通关率，不是木偶王或疯魔专项胜率；它反映玩家选择与熟练度，不是官方强度榜。
 			</p>
 		</section>
@@ -407,7 +383,7 @@ const resolvedSources = sources.map((source) => {
 					MILI_HEROES.map((hero) => {
 						const tier = miliTierOf(hero.clear);
 						return (
-							<article class="rounded-xl border border-line bg-surface p-3.5" style={`--tier-accent:${tier.color}`}>
+							<article data-tier={tier.key} class="rounded-xl border border-line bg-surface p-3.5">
 								<header class="flex items-center gap-3">
 									<img
 										src={hero.img}
@@ -449,7 +425,8 @@ const resolvedSources = sources.map((source) => {
 					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">社区公开胜利构筑</p>
 					<h2 class="mt-1.5 font-display text-2xl text-cream">高难通关构筑示例</h2>
 					<p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-						从 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条难 {MILI_GUIDE_META.communityMinDifficulty}+ 公开胜利构筑里挑出难度最高的几套，
+						社区共公开 {MILI_GUIDE_META.communityAllBuilds.toLocaleString('zh-CN')} 条构筑，其中难 {MILI_GUIDE_META.communityMinDifficulty}+ 胜利构筑 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条；
+						这里从每位英雄里取难度最高的一套，再挑出最难的几套展示，
 						把装备路线直接摊开，方便对照着找下一把的成型目标。
 					</p>
 				</div>
@@ -460,7 +437,7 @@ const resolvedSources = sources.map((source) => {
 			<div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{
 					showcaseBuilds.map((hero) => {
-						const build = hero.build!;
+						const build = hero.build;
 						const minutes = Math.max(1, Math.round(build.seconds / 60));
 						return (
 							<article class="rounded-xl border border-line bg-surface p-4">
@@ -579,9 +556,9 @@ const resolvedSources = sources.map((source) => {
 										class:list={[
 											'mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold',
 											note.tone === '增强'
-												? 'bg-emerald-400/10 text-emerald-300'
+												? 'bg-radiant/10 text-radiant-soft'
 												: note.tone === '削弱'
-													? 'bg-red-400/10 text-red-300'
+													? 'bg-dire/10 text-dire-soft'
 													: 'bg-gold/10 text-gold',
 										]}
 									>
@@ -663,3 +640,26 @@ const resolvedSources = sources.map((source) => {
 		</div>
 	</article>
 </Layout>
+
+<style>
+	[data-tier='夯'] {
+		--tier-accent: var(--color-tier-apex);
+		--tier-soft: color-mix(in srgb, var(--color-tier-apex) 16%, transparent);
+	}
+	[data-tier='强'] {
+		--tier-accent: var(--color-tier-strong);
+		--tier-soft: color-mix(in srgb, var(--color-tier-strong) 14%, transparent);
+	}
+	[data-tier='稳'] {
+		--tier-accent: var(--color-tier-stable);
+		--tier-soft: color-mix(in srgb, var(--color-tier-stable) 13%, transparent);
+	}
+	[data-tier='弱'] {
+		--tier-accent: var(--color-tier-weak);
+		--tier-soft: color-mix(in srgb, var(--color-tier-weak) 11%, transparent);
+	}
+	[data-tier='拉'] {
+		--tier-accent: var(--color-tier-low);
+		--tier-soft: color-mix(in srgb, var(--color-tier-low) 11%, transparent);
+	}
+</style>
