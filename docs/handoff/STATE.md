@@ -47,9 +47,8 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 三阶段赛程、缓存与监控改造已提交：`56646ec`、`74fe7b0`。
 - 2026-12-18 完成代码审查 13 项修复并提交：`f4e2fc3`（比赛数据与缓存）、`c7a780c`（阵容分析）、`3302ecb`（英雄趋势），文档与交接随后提交。
 - 2026-12-18 发布 0.9.0 版本：版本提交 `bd8de1f` 已推送到 `develop`、`main` 并打标签；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.0 ；生产部署工作流 `50217394102` 成功，Cloudflare Worker 版本 ID `7b8a0cfd-946a-41b8-8e9b-c67f34348ebd`；首页、英雄、阵容分析、资讯、赛事与比赛详情已线上验收。
-- 2026-12-18 完成 STRATZ 429 退让与 OpenDota 复盘降级：本地提交 `07edb53`。
-- 2026-12-18 完成迷乱奇境限时攻略与自动下线机制：本地提交 `876b21e`。两项改动尚未推送或部署。
-- 2026-12-18 完成第二轮代码审查修复：`8c20267` 修复 STRATZ 限流竞态、旧缓存空值覆盖、双源错误伪装、OpenDota 缺口曲线与降级页轨迹请求；`79e4dff` 修复活动日期重复维护与缺失正文静默重定向。本地提交，尚未推送或部署。
+- 2026-12-18 完成 STRATZ 429 退让、OpenDota 复盘降级、迷乱奇境限时攻略与自动下线机制，并完成第二轮代码审查修复（`07edb53`、`876b21e`、`8c20267`、`79e4dff`）。
+- 2026-12-18 发布 0.9.1 版本：版本提交 `69dbec9` 已推送到 `develop`、`main` 并打标签 v0.9.1；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.1 ；生产部署工作流 `50230280652` 成功，Cloudflare Worker 版本 ID `01ba5c14-11ee-427f-9ece-f75d88509be2`；线上首页、迷乱奇境活动攻略页、sitemap 与复盘 `9151211959` 已通过 HTTP 和 Codex IAB 验收，复盘页正常显示 STRATZ 数据。
 
 ## Docs Index
 

@@ -1,13 +1,13 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T13:07:50+08:00"
+updated_at: "2026-12-18T13:29:54+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "ea5828e3b982548c631ff8499cdf5e8eefee770c"
-head_subject: "docs: 记录审查修复与验证结果"
+recorded_head: "69dbec9aa99b03d01c54dcac5de24edeb71a5b93"
+head_subject: "chore(release): 版本号定为 0.9.1"
 upstream: null
 ahead: 0
 behind: 0
@@ -25,7 +25,7 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Status
 
-2026-12-18，`develop`，基于已发布 0.9.0 版本的 `95aef58`。已本地提交 `07edb53`、`876b21e` 完成最初的 STRATZ 429 降级与迷乱奇境攻略，本轮代码审查后又提交 `8c20267`（限流竞态与降级数据口径）和 `79e4dff`（活动攻略生命周期接线）。当前只剩 `docs/events.md`、`docs/replay.md` 与交接文档待做本次文档提交，代码工作区没有未提交改动。未推送远程，未部署生产，未创建新标签或 Release。
+2026-12-18，`develop`，最新代码提交 `69dbec9`（`chore(release): 版本号定为 0.9.1`）。STRATZ 429 降级、迷乱奇境限时攻略、两轮代码审查修复与文档已随 v0.9.1 推送到 `develop`、`main` 并创建 GitHub Release，生产工作流 `50230280652` 已成功部署，线上首页、活动攻略页、sitemap 与复盘页均已完成验收。代码工作区干净，本交接文档待随提交收口。
 
 ## Completed
 
@@ -60,12 +60,23 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 - `src/components/events/MiliGuide.astro` 从路由 props 接收当前 `TimedEventGuide`。顶部结束状态、复核截止与底部时效说明统一读取 `officialEndsAt` 和 `reviewBy`，不在正文维护第二份日期。
 - 活动动态路由使用 `EVENT_GUIDE_COMPONENTS` 做 slug 到正文组件的显式映射。白名单与正文映射不一致时构建期直接失败，不再生成静默重定向回首页的空壳地址。
 
-### 5. 验证结果
+### 5. 版本发布与生产验收
 
-- `pnpm check` 通过，退出码 0。新增或补充的断言覆盖 `staleWhenNull`、OpenDota 缺口曲线截断、降级页不取轨迹、构建期 429 phase 接线、活动正文动态日期与缺失正文失败关闭。沙箱内 `scripts/mcp.check.mjs` 的线上英雄表对账按既有逻辑跳过。
+- 版本提交 `69dbec9` 将根 `package.json` 与 `mcp/package.json` 更新为 0.9.1，已推送到 `develop` 和 `main`，并创建轻量标签 v0.9.1、GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.1 。
+- 生产工作流 `50230280652` 成功完成（4 分 27 秒），Cloudflare Worker 当前版本 ID 为 `01ba5c14-11ee-427f-9ece-f75d88509be2`。
+- 生产构建报告：17 个赛事、624 场（Liquipedia 系列 246、OpenDota 单局 378、进行中 0）；Liquipedia 主表仍不可用，继续标记为 2026-11-19 13:18 UTC 的过期快照；OpenDota 赛果 2026-12-18 04:48 UTC，90 天历史已完整接续。
+- 生产阵容明细：Liquipedia 系列匹配 218/246（88.6%），514 个小局（其中 STRATZ 513）；另收录 378 场 OpenDota 单局；完整系列 206 套、完整单局 378 场；缺数据为队伍未识别 20、未定位小局 7、赛制或比分冲突 1、明细待同步 0。
+- 线上 HTTP 检查：首页、https://dota2.hiwenbin.com/events/mili/ 、https://dota2.hiwenbin.com/sitemap-index.xml 、https://dota2.hiwenbin.com/sitemap-0.xml 、https://dota2.hiwenbin.com/replay/9151211959 均为 200；sitemap 已包含活动攻略页。复盘页 SSR 响应约 15.5 秒。
+- Codex 站内浏览器截图验收：首页顶部有「限时 · 迷乱奇境攻略」入口，仍保留「分屏直播」与「OB 大家庭」，主导航没有直播或 OB；活动页完整渲染并写明「官方未公布结束日期」与 2027-01-18 复核截止；复盘 `9151211959` 标题为 Lebanon vs Indonesia，显示「共 10 名选手 · 数据来自 STRATZ」、选手明细、IMP、装备与经济经验列，不再出现「数据源暂时不可用」或 HTTP 429。
+
+### 6. 验证结果
+
+- `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false /usr/local/bin/pnpm check` 通过，退出码 0；版本对账确认两边均为 0.9.1。沙箱内 `scripts/mcp.check.mjs` 的线上英雄表对账按既有逻辑跳过。
 - `git diff --check` 通过。
 - 离线构建成功：`TOURNAMENTS_OFFLINE=1 pnpm build --outDir ./node_modules/.preview-reviewfix`，耗时约 12.6 秒。报告为 760 场（Liquipedia 218、OpenDota 单局 542），阵容匹配 172/218（78.9%），374 个小局（STRATZ 373），完整系列 157 套、完整单局 542 场；缺数据为队伍未识别 27、未定位小局 17、赛制或比分冲突 2、明细待同步 0。生成的活动页面已确认展示登记表中的结束状态与 2027-01-18 复核截止。
 - 联网构建成功：`pnpm build --outDir ./node_modules/.preview-reviewfix-online`，耗时 3 分 19 秒。比赛阵容与 BP 真实联网刷新完成，无 STRATZ 429 告警；Liquipedia 仍不可用并继续明确标记为过期缓存。生成的活动页同样通过日期输出检查。
+- 发布版本离线构建成功：`TOURNAMENTS_OFFLINE=1 pnpm build --outDir ./node_modules/.preview-v091`，耗时约 12.8 秒，验证版本提交后仍可构建。
+- 发布工作流内 `pnpm check`、Cloudflare 部署、百度推送与 IndexNow 步骤均执行完成。百度本轮配额耗尽，推送 0 条；IndexNow 新增推送 1 条并返回 HTTP 200。Reddit 两个版块本轮上游返回 429，页面继续使用缓存并记录告警。
 
 ## Decisions
 
@@ -77,27 +88,27 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 - 活动攻略的生命周期写入数据登记和纯函数判断；官方结束与本站复核分开建模，复核截止不是官方活动结束时间。
 - 活动正文日期统一从路由传入的登记项读取；slug 到正文组件采用显式映射，缺正文时构建失败，不生成回首页的空壳活动页。
 - 限时活动入口只放首页，不扩大主导航；直播与 OB 仍只在首页出现。
-- 本轮只做本地提交，推送、生产部署、版本号和 Release 需要单独授权。
+- 用户已明确授权本次推送、生产部署、版本号更新和 GitHub Release；后续发布仍需按仓库规范单独确认。
 
 ## Risks And Blockers
 
-- 本轮没有使用 Codex IAB 做截图级视觉验收（先前浏览器工具初始化超时），页面结构和 HTTP 运行结果已通过静态与本地预览断言验证。
-- 线上仍是 0.9.0 版本的旧构建；需推送并部署后，对局 9151211959 的降级处理与迷乱奇境活动页才会在生产生效。
-- Liquipedia 当前仍限流或验证，线上/本地继续使用旧主赛程快照；27 场队伍未识别、17 场未定位小局、2 场赛制或比分冲突需要后续数据恢复或维护，不能靠猜测消除。
+- 线上复盘 `9151211959` 本次直接返回了 STRATZ 正常数据，因此 OpenDota 降级横幅只通过自动断言和离线构建验证，未在生产部署后实际触发；STRATZ 运行时限流仍可能发生，需要继续观察。
+- Liquipedia 当前仍限流或验证，线上/本地继续使用旧主赛程快照；当前缺数据为 20 场队伍未识别、7 场未定位小局、1 场赛制或比分冲突，需要后续数据恢复或维护，不能靠猜测消除。
 - OpenDota 公共接口自身也有限流；若 STRATZ 与 OpenDota 同时不可用，复盘页会显示可读错误，已有 24 小时内缓存仍会兜底。运行时冷却只在当前 Workers isolate 内生效，不是跨实例全局配额控制。
+- 生产构建观察到 Reddit r/DotA2 与 r/compDota2 返回 429，已退回过期缓存；百度普通收录配额耗尽，本轮推送 0 条，IndexNow 推送成功 1 条。
 - 未执行真实模型调用，只验证了提示词、摘要来源标注与浏览器缓存版本切换。
 
 ## Pending
 
-- 待用户授权后推送 `develop`，按仓库发布流程合并到 `main`、更新版本号、创建 GitHub Release 并触发生产部署。
-- 部署后复验线上对局 9151211959、迷乱奇境活动页、首页限时入口、sitemap 和主导航，再观察 429 是否还会以整页错误出现。
-- 继续观察 Liquipedia 恢复情况与缺数分类数量。
+- 本次版本、标签、Release 与生产部署均已完成，无发布待办。
+- 继续观察 STRATZ 运行时 429 与 OpenDota 降级触发情况，确认后续限额恢复或再次故障时仍能显示正确来源与缺失字段。
+- Liquipedia 恢复后确认主赛程状态切换为新鲜或可用缓存，复查 20/7/1 场缺数是否下降；百度配额按日恢复情况继续观察。
 
 ## Next Steps
 
-1. 获得推送/发布授权后，先运行 `pnpm check` 和构建流水线，再推送 `develop` 与 `main`。
-2. 通过现有 GitHub Actions 部署生产，打开线上对局 9151211959 验证 OpenDota 降级横幅或 STRATZ 正常数据，并检查迷乱奇境活动页的首页入口与 sitemap。
-3. Liquipedia 恢复后确认主赛程状态切换为新鲜或可用缓存，复查 27/17/2 场缺数是否下降。
+1. 后续内容改动继续在 `develop` 开发并运行 `pnpm check` 与构建；发布时按仓库流程同步 `main`、更新版本号和 Release。
+2. 观察线上 9151211959 在 STRATZ 限流时的真实降级表现，如再次出现整页错误，优先检查 Worker 日志、缓存命中与冷却状态。
+3. Liquipedia 恢复后确认主赛程状态切换为新鲜或可用缓存，复查 20/7/1 场缺数是否下降。
 
 ## Key Files
 
@@ -108,8 +119,8 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Validation
 
-- 见上方「验证结果」中的实际命令、离线与联网构建报告、页面输出检查；更早已完成的本地 HTTP 200 与降级页结构验证仍保留为历史记录。
-- 生产部署与线上 IAB 验收未执行，原因见「Risks And Blockers」与「Pending」。
+- 见上方「验证结果」与「版本发布与生产验收」中的实际命令、离线与联网构建报告、GitHub Actions 结果、HTTP 与 Codex IAB 截图验收记录。
+- 生产部署与线上 IAB 验收已完成；STRATZ 正常数据的复盘页已实际验收，OpenDota 降级分支仍只有自动断言与离线构建证据。
 
 ## Knowledge Base References
 
