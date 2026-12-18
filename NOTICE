@@ -18,12 +18,19 @@ Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakr
 赛程与赛果数据取自 Liquipedia（CC-BY-SA 3.0），使用遵循其 API 条款
 (https://liquipedia.net/api-terms-of-use)，页面上保留署名与外链。
 
-## 迷乱奇境统计快照
+## 迷乱奇境统计与图鉴资料
 
 `scripts/fixtures/midway-meta-stats-2026-12-18.json` 与派生文件
 `src/data/miliGuideData.ts` 中的聚合统计来源于 Onyu1551/dota2-midway_helper
 (https://github.com/Onyu1551/dota2-midway_helper)，按下列 MIT 许可证使用。
 该许可不覆盖 DOTA2 英雄与装备图标；游戏素材仍归 Valve Corporation 所有。
+
+`scripts/fixtures/midway-tujian-2026-12-17.json` 与派生文件中的英雄古董池、纪念品池、
+纪念品强化与物品强化数据整理自迷乱奇境图鉴（https://miluantujian.com/），页面展示所用的
+25 张古董图标和 186 张纪念品图标分别托管在 `public/events/mili/antiques/` 与
+`public/events/mili/souvenirs/`。这是玩家整理的非官方资料，本仓库不声明其适用 MIT、
+Apache-2.0 或任何其他开放许可。DOTA2 名称、图像及其他游戏素材的权利仍归
+Valve Corporation 所有。
 
 MIT License
 

@@ -18,7 +18,7 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 
 限时活动由 `src/data/events.ts` 登记，`src/lib/eventLifecycle.ts` 判断 `upcoming / active / ended`，路由 `src/pages/events/[slug].astro`、首页入口和 sitemap 都只消费当前有效活动。`EVENT_GUIDE_SLUGS` 是正文白名单，需从模块导入供 Astro 隔离作用域的 `getStaticPaths()` 使用；路由再用 `EVENT_GUIDE_COMPONENTS` 把 slug 显式映射到正文组件，缺少映射时构建失败。活动页把登记项作为 props 传入独立正文组件，结束状态与复核日期不在正文写第二份。
 
-迷乱奇境正文消费由 `scripts/buildMiliGuideData.ts` 从 `scripts/fixtures/midway-meta-stats-2026-12-18.json` 确定性生成的 `src/data/miliGuideData.ts`。装备名称与图标统一登记在 `src/data/miliItemCatalog.ts`，当前 66 件中有 42 件走官方装备库、24 件活动装备托管在 `public/events/mili/items/`。阵容分工在 `src/data/miliGuideRoles.ts` 按稳定英雄数字 id 引用。地图回放由 `src/scripts/replayRenderer.ts` 负责离屏底图缓存与逐帧绘制，`src/scripts/matchPlayback.ts` 负责 DOM 接线、请求、播放控制与命中测试，`src/lib/replayPalette.ts` 从 `src/styles/global.css` 读取语义 token，`src/lib/replaySelection.ts` 管理悬停与选中，`src/lib/replayMoments.ts` 与 `src/lib/playbackSummary.ts` 共用 `src/lib/dotaMap.ts` 的 `nearestRoshanPit()`。
+迷乱奇境正文由 `scripts/buildMiliGuideData.ts` 从 Steam 聚合快照 `scripts/fixtures/midway-meta-stats-2026-12-18.json` 与玩家图鉴快照 `scripts/fixtures/midway-tujian-2026-12-17.json` 确定性生成 `src/data/miliGuideData.ts`，版本强度梯队另由 `src/data/miliGuideStrength.ts` 人工维护。页面用 `src/components/events/MiliGuide.astro`、`src/components/events/MiliSouvenirCard.astro`、`src/components/events/MiliUpgradeRows.astro` 渲染，`src/scripts/miliSouvenirBrowser.ts` 负责英雄切换、方向键与完整纪念品图鉴搜索。装备名称与图标统一登记在 `src/data/miliItemCatalog.ts`，当前 66 件中有 42 件走官方装备库、24 件活动装备托管在 `public/events/mili/items/`；25 件古董与 186 件纪念品图标分别托管在 `public/events/mili/antiques/` 和 `public/events/mili/souvenirs/`。阵容分工在 `src/data/miliGuideRoles.ts` 按稳定英雄数字 id 引用。地图回放由 `src/scripts/replayRenderer.ts` 负责离屏底图缓存与逐帧绘制，`src/scripts/matchPlayback.ts` 负责 DOM 接线、请求、播放控制与命中测试，`src/lib/replayPalette.ts` 从 `src/styles/global.css` 读取语义 token，`src/lib/replaySelection.ts` 管理悬停与选中，`src/lib/replayMoments.ts` 与 `src/lib/playbackSummary.ts` 共用 `src/lib/dotaMap.ts` 的 `nearestRoshanPit()`。
 
 ## Decisions
 
@@ -29,9 +29,10 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 限时活动到点自动下线：实际下线时间为 `officialEndsAt` 与本站 `reviewBy` 更早者；`officialEndsAt` 未公布时保持 `null`，不能用复核截止冒充官方结束日期。坏配置失败关闭，下一次构建移除页面、首页入口和 sitemap 条目，已打开标签页刷新后才消失。
 - 活动正文从路由接收登记项并据此渲染结束状态、复核日期与时效说明。白名单活动没有对应正文组件时构建期失败，不生成重定向回首页的空壳页。
 - 当前「迷乱奇境」登记：2026-12-03 开始，官方截至 2026-12-18 未公布结束日期，本站复核截止 2027-01-18 00:00（UTC+8）。
-- 迷乱奇境英雄榜按全服样本全模式通关率做荣誉梯度，五档阈值写入 `MILI_TIERS` 并由自检钉住；必须标注是全服样本而非官方强度榜或高难专项胜率。装备占比来自该英雄通关局携带率，不是单件装备胜率。
-- 活动攻略派生统计以 fixture 为唯一输入并由生成脚本重建。核心装按携带率降序、同率按样本降序、再按 key 升序选前五；最高难构筑按难度、用时、构筑 id 排序。缺图装备或构筑不得静默丢弃，未登记装备直接构建失败。更新快照时同步更新来源日期、样本口径、页面展示和自检。
-- 活动装备目录当前 66 件，其中 42 件常规装备走官方装备库，24 件活动装备图标托管在 `public/events/mili/items/`。阵容分工按稳定英雄数字 id 引用，id 对不上时构建失败。英雄头像与常规装备仍依赖官方静态资源。
+- 迷乱奇境版本强度梯队由 `src/data/miliGuideStrength.ts` 人工维护，复核日为 2026-12-18，综合高难机制、成型速度、生存容错、12 月 15–17 日热修和公开高难构筑逐位分档。不得用 Steam 通关率阈值自动重算五档，也不能标成官方榜；Steam 通关率、出场率与样本人次独立展示为全服表现参考。
+- 活动攻略派生统计以两份 fixture 为唯一输入并由生成脚本重建。核心装按携带率降序、同率按样本降序、再按 key 升序选前五；最高难构筑按难度、用时、构筑 id 排序。缺图装备或构筑不得静默丢弃，未登记装备、未知古董或纪念品、无法映射的英雄强化直接构建失败。
+- 玩家图鉴快照固定为 2026-12-17、客户端版本 7038，包含 31 位英雄、25 件古董、186 件纪念品、569 个英雄强化和 5 项物品强化。纪念品和强化选取率来自 1,745 条难 5+ 公开胜利构筑，不是胜率；强化固定按普通、罕见、稀有、传说四档展示，`0` / `0%` 显示为 `—`。熊战士旧统计键只保留显式别名映射，不做模糊前缀匹配。
+- 活动装备目录当前 66 件，其中 42 件常规装备走官方装备库，24 件活动装备图标托管在 `public/events/mili/items/`；25 张古董与 186 张纪念品本地 WebP 分别位于 `public/events/mili/antiques/` 与 `public/events/mili/souvenirs/`。图鉴条目与图标不声明适用 MIT 或 Apache-2.0，归属说明必须保留在 `NOTICE`。阵容分工按稳定英雄数字 id 引用，id 对不上时构建失败。英雄头像与常规装备仍依赖官方静态资源。
 - 回放底图仍是真实坐标示意图，不引入游戏内贴图。静态地形与光晕缓存到离屏 canvas，每帧只绘制动态层；渲染器与控制器的职责分离，回放语义色统一读取主题 token，Canvas 渲染层只保留地形美术色。英雄用阵营描边头像 token，重叠自动错开并连回真实位置；肉山只写位置采样，不写成击杀，未知建筑只显示编号。
 - 回放关键时刻与名单/画布共享选择状态，点击建筑或肉山时刻会暂停并跳转。选择与 pointer hover 分离，名单只在非触屏 `pointerenter` 与 `pointerleave` 更新 hover，键盘 focus 不写入 hover，点击切换或取消会清掉瞬态高亮。播放器提供播放暂停、倍速、眼位开关与重置，加载失败可重试，OpenDota 降级页不提供假的轨迹入口。
 - 肉山坑位几何由关键时刻与打法摘要共用 `nearestRoshanPit()`，32 格离群阈值只在时间轴中维护。
@@ -59,6 +60,7 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 2026-12-18 发布 0.9.1 版本：版本提交 `69dbec9` 已推送到 `develop`、`main` 并打标签 v0.9.1；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.1 ；生产部署工作流 `50230280652` 成功，Cloudflare Worker 版本 ID `01ba5c14-11ee-427f-9ece-f75d88509be2`；线上首页、迷乱奇境活动攻略页、sitemap 与复盘 `9151211959` 已通过 HTTP 和 Codex IAB 验收，复盘页正常显示 STRATZ 数据。
 - 2026-12-18 完成迷乱奇境图片化攻略与地图回放重做：活动统计与装备目录修复、MIT 许可、回放渲染拆分、主题色与选择修复及自检已包含在 v0.9.2 中。
 - 2026-12-18 发布 0.9.2 版本：版本提交 `1eba3b5` 已推送到 `develop`、`main` 并打标签 v0.9.2；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.2 ；生产部署工作流 `50244576127` 成功，Cloudflare Worker 版本 ID `0d7d3c78-f093-45bc-9171-44e8ee6d9cc2`；首页、迷乱奇境攻略页、复盘 `9151211959`、sitemap 与新增 PNG 已完成线上 HTTP 验收，Codex IAB 复验活动页与回放页的桌面/移动端、图片加载、轨迹载入、4× 播放、暂停和重置均正常。生产构建仍有 20 场队伍未识别、7 场未定位小局、1 场赛制或比分冲突以及 Liquipedia 主赛程旧快照告警。
+- 2026-12-18 完成迷乱奇境攻略第二轮内容补齐：人工版本强度梯队、31 位英雄完整古董池、186 件纪念品图鉴、纪念品四档强化与 5 项通用物品强化已随功能提交 `21c115e` 进入 `develop`。离线构建与 Codex IAB 桌面/移动端验收通过，尚未推送或发布；v0.9.2 保持不变。
 
 ## Docs Index
 
