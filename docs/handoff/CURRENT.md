@@ -1,19 +1,19 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T11:15:42+08:00"
+updated_at: "2026-12-18T11:52:07+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "3aeb2f69fd922d624504286abeccd6ffdd21590c"
-head_subject: "docs: 记录缓存续传修复与验证结果"
+recorded_head: "bd8de1f50caa7c129b3ffc98c6c5fbdd4190313f"
+head_subject: "chore(release): 版本号定为 0.9.0"
 upstream: null
 ahead: 0
 behind: 0
 worktree_dirty: false
 dirty_code_files: []
-dirty_handoff_files: []
+dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
 code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
@@ -21,91 +21,93 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Objective
 
-按用户要求修复上一轮 `code-review` 对全部未提交变更指出的 13 项问题，重点覆盖比赛历史续传、系列缓存可信度、开发模式预取、数据健康状态、阵容提示词口径、复盘渲染拆分与英雄趋势联动，然后重新验证并本地提交。
+在比赛数据、缓存监控、阵容分析、英雄趋势与站点改版完成后，发布 `v0.9.0`：升级版本号，推送 `develop` 与 `main`，创建标签和 GitHub Release，通过现有 GitHub Actions 部署到 Cloudflare，并复验线上页面。
 
 ## Status
 
-2026-12-18，`develop`。13 项修复已全部落地并验证，代码拆为本地提交 `f4e2fc3`（比赛数据与缓存）、`c7a780c`（阵容分析）、`3302ecb`（英雄趋势）。本交接文档与三份数据／部署／阵容说明随后作为文档提交。没有推送、部署或触发定时重建。上一里程碑为 `74fe7b0`，对应前三阶段改造已完成并已本地提交。
+2026-12-18，`develop`。`v0.9.0` 已发布并部署成功。版本提交为 `bd8de1f`，`main`、`develop` 与标签 `v0.9.0` 已推送到 GitHub；GitHub Release 已创建；生产部署工作流 `50217394102` 成功，线上运行的是 `bd8de1f` 的构建产物。发布后已用 Codex IAB 验收线上页面。本文档记录随后单独提交并同步到两个分支，不改变已部署代码与 `v0.9.0` 标签。
 
 ## Completed
 
-### 1. 比赛历史、系列缓存与健康状态
+### 1. 代码审查 13 项修复
 
-- `src/lib/matchHistory.ts` 新增 `backfillHistory()`。未完成的最新连续片段由 `src/lib/opendota.ts` 暂存到 OpenDota 缓存目录的 pro-history-segment 文件，下一轮只在最新页或新翻页命中片段时并入，并从片段最老比赛 id 的游标继续向前翻；只有接上可信旧索引或真正到 90 天窗口边界才写完整历史并清除片段。缺口不拼接，失败、无效页、游标停滞与页数用尽分别记为 `fetch-failed / invalid-page / stalled / page-limit`。
-- `getOpenDotaHistoryStatus()` 暴露 `complete / pagesFetched / resumeCursor / reason`；`src/lib/tournamentsApi.ts` 把 `historyComplete / historyPagesFetched / historyResumeCursor / historyReason` 写入 `.cache/health/tournaments.json`，未完整接续时形成告警。
-- `src/lib/matchSeries.ts` 新增 `parseSeriesDraft()` 校验缓存结构与唯一性，并由 `readVerifiedGameIds()` 统一执行结构校验和日历冲突检查；赛事层不再直接读取 `match-series` 缓存。
-- 完整度阈值收敛为 `draftFieldsSatisfied()`，OpenDota/STRATZ 原始明细与页面投影共用正时长、胜负、10 人、10 挑、至少 14 禁的规则。
-- `mergeSeriesDrafts()` 在旧局号仍处本次核验的总局数范围内且新结果缺失时保留旧局，修复字段不完整的 3/3 缓存被一轮只返回 1 局的新结果裁残的问题；超过新 `total` 的旧局仍丢弃。
-- OpenDota 与赛事组装统一使用 `src/lib/teamNames.ts`；MCP 因运行时边界保留独立实现，测试核对两边一致。
-- 开发模式 `IS_DEV` 跳过集中预取 200 场，未缓存的 OpenDota 独立单局仍在列表里，详情按场加载；正式构建维持每轮最多 200 场，离线只读缓存。
-- `calendarSourceState()` 让主赛程为空或使用种子兜底时，健康状态固定为 `empty`，并记录 `seedFallback: true`，不再误报为 `cache`。
-- 删除 `src/lib/matchDraft.ts` 中未使用的 `misses` 计数。
+- 比赛历史跨轮续传与缺口隔离、系列缓存结构校验与冲突判断、残缺旧局保留、统一队名归一与完整度判据、开发模式跳过集中预取、种子兜底状态修正均已完成，代码提交为 `f4e2fc3`。
+- 阵容提示词区分可靠样本与缺失样本，复盘渲染拆成纯函数，代码提交为 `c7a780c`。
+- 英雄趋势改为显式数据 Props 与可见 id 事件联动，代码提交为 `3302ecb`。
+- 说明文档与交接记录提交为 `3aeb2f6`、`f514c02`。
+- 本地完整检查、离线构建、交接检查与 IAB 本地复验均通过，详细历史口径见上一阶段记录与 `docs/data-sources.md`、`docs/draft.md`。
 
-### 2. 阵容分析提示词与复盘渲染
+### 2. `v0.9.0` 版本与发布
 
-- `src/lib/draftPrompt.ts` 仅对 `reliable` 号位样本写“胜率 xx%”；缺失样本明确写“号位样本不足，使用中性估值 xx%（不代表实测胜率）”，避免模型把估值复述成实测数据。
-- `src/scripts/draftBoard.ts` 把 `renderVerdict()` 的卡片 HTML 拆成 `renderVerdictRows / PositionEvidence / Score / Picks / LaneEdges / LanePartners / AiSection / Card` 等纯渲染函数，主函数只处理显隐和按钮状态，保留此前修复的 `const ai` 遮蔽回归断言。
-- OpenDota 的 `recentGames()` 只保留缓存读写、状态上报和失败降级；分页与续传算法集中到纯函数 `backfillHistory()`，并由 `scripts/matchHistory.check.ts` 覆盖。
+- `package.json` 与 `mcp/package.json` 同步从 `0.8.0` 升级为 `0.9.0`，提交为 `bd8de1f`，消息为 `chore(release): 版本号定为 0.9.0`。
+- `develop`、`main` 与标签 `v0.9.0` 均已推送，发布提交为 `bd8de1f`。
+- GitHub Release 已创建，标题仅为 `v0.9.0`，说明按“新增 / 优化 / 修复 / 其他变更”整理，并附完整变更比较链接。
+- Release 地址：https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.0
+- 通过仓库现有的 `rebuild.yml` 手动触发生产构建与部署：https://github.com/jackbi/dota2-yizhan/actions/runs/50217394102
+- 工作流全部步骤成功，耗时 14 分 29 秒；Cloudflare 上传 1895 个静态文件，Worker 版本 ID 为 `7b8a0cfd-946a-41b8-8e9b-c67f34348ebd`，启动时间 19ms；百度推送与 IndexNow 步骤也成功。
 
-### 3. 英雄趋势数据解耦
+### 3. 生产构建数据
 
-- `src/components/HeroTrends.astro` 改为显式 Props `{ meta, heroes?: TrendHero[] }`，由 JSON 数据自行创建图片和链接，不再扫描 `#hero-grid`、读取内联 display 样式或调用 `cloneNode()`。
-- `src/pages/heroes.astro` 传入英雄的 id、name、img、href，筛选时发出 `hero-filter-change` 事件携带可见 id；趋势组件据此更新行集，不再依赖另一个组件的卡片 DOM。
+- 线上构建恢复并合并了 CI 滚动缓存，赛事日历为 16 个赛事、612 场：Liquipedia 系列 246 场、OpenDota 单局 366 场、进行中 3 场。
+- OpenDota 90 天历史状态为已完整接续；Liquipedia 快照为 `2026-11-19T13:18:00Z`，状态 `stale`，本次没有取得新的主赛程快照。
+- 比赛阵容与 BP 为联网抓取：系列匹配 218/246（88.6%），514 个小局，其中 STRATZ 513；完整系列 206 套；另收录 OpenDota 单局 366 场且全部完整。
+- 线上构建仍有 27 场 OpenDota 单局等待后续构建回补；缺数分类为 `team 20 / schedule 7 / conflict 1 / detail 3`。这些计数已进入健康告警，不是页面静默空白。
+- Cloudflare 部署成功，生产域名 `https://dota2.hiwenbin.com` 已返回新版本页面。
 
-### 4. 回归检查与文档
+### 4. 线上 IAB 验收
 
-- `scripts/matchHistory.check.ts` 新增跨轮续传、缺口隔离、无效分页与页数边界覆盖。
-- `scripts/matchSeries.check.ts` 新增结构校验、残缺 3/3 保留、`total` 缩小、完整度阈值及 MCP 归一化一致性覆盖。
-- `scripts/sourceState.check.ts` 覆盖种子兜底为 `empty`、历史未完整告警与开发模式预取接线。
-- `scripts/draftPrompt.check.ts` 覆盖可靠／缺失样本两种文案；`scripts/draftPage.check.ts` 覆盖复盘渲染拆分与局部变量遮蔽。
-- `scripts/heroTrend.check.ts` 覆盖显式 Props、可见 id 事件与禁止 DOM 扫描／克隆。
-- 更新 `docs/data-sources.md`、`docs/deploy.md`、`docs/draft.md` 的口径、缓存说明与验证记录。
-
-## Validation
-
-- `pnpm check`：最终工作区完整运行通过（exit 0）。包含上述新增断言、全部既有检查与 MCP 检查。本环境无法访问线上英雄表，MCP 检查中“俗称表与真实英雄对账”按既有逻辑跳过并记录 `fetch failed`，其余 MCP 检查通过。
-- `git diff --check`：代码提交前通过，文档修改后会再次运行。
-- `TOURNAMENTS_OFFLINE=1 /usr/local/bin/pnpm build --outDir ./node_modules/.preview-review`：最终工作区成功（静态路由约 10 秒）。构建报告为 17 个赛事、757 场：Liquipedia 218、OpenDota 独立单局 539；172/218 个系列匹配（78.9%），374 个小局（STRATZ 373），完整系列 157、部分系列 15；OpenDota 独立单局 539 场全部完整；缺数 `team 27 / schedule 17 / conflict 2 / detail 0`。
-- 构建产物核对：`node_modules/.preview-review/client/matches` 下 757 个详情页；`.cache/health/tournaments.json` 为 `state: "stale"`、`calendarAt: 2026-10-28T07:52:58.399Z`、`resultsAt: 2026-12-18T02:04:04.558Z`、`historyComplete: true`、`historyResumeCursor: null`、`seedFallback: false`，并带预期旧快照与 OpenDota 最新页过期告警。
-- Codex IAB 对同一份改动的本地预览复验：英雄列表页属性筛选为智力／力量时英雄趋势表与可见网格均为 35／35、36／36 且集合一致；阵容分析页点击“分析双方阵容”后结果卡正常显示相对指数、可信度、号位证据、结构维度、限制说明及独立按需文字解读按钮；赛事列表分开显示旧快照时间与 OpenDota 赛果时间；OpenDota 单局详情页正确显示单局，Liquipedia 系列详情页正常，二者均无横向溢出；导航没有恢复直播／OB。
+- 首页采用新版版式：上方保留分屏直播与 OB 大家庭入口，主导航仅有首页、开黑房间、资讯、赛事、战队、阵容分析、版本、英雄、装备九项；首屏出现官方资讯、社区热议、赛程与赛果、周胜率趋势和在线人数；官方资讯首条为新英雄贝格至友。
+- 英雄页显示 128 位英雄，英雄 id 150 存在并链接到 `/heroes/150/`；新英雄详情页标题为“贝格至友 · 英雄资料 · DOTA2 驿站”，页面无横向溢出。
+- 英雄趋势视图默认显示胜率、周变化、出场、出场占比、禁用占比及段位／位置／最少场次筛选。切换到智力筛选并选“不限场次”后，英雄图鉴可见 35 位，趋势表同时为 35 行；筛选为“至少 2000 场”时趋势表按样本门槛显示 33 行，符合预期。
+- 阵容分析默认进入“阵容对比”页签。线上录入双方共十名英雄后，“分析双方阵容”按钮解锁；点击后正常展示相对指数、可信度、号位样本、对位覆盖与限制说明。本次线上结果为相对指数 50:50、可信度中、号位样本 6/10（11,498 场）、对位覆盖 10/25（3,758 场），缺失号位显示“胜率样本不足”，文字解读保持主动点击。
+- 资讯页官方新闻图片正常加载；切到“完美世界 20”后前八个封面均加载成功，自然宽度 702–1053px；打开首条完美世界资讯详情，标题为“ESL中国区挑战赛S4将于12月26日在上海市长宁区举办”，正文三张图片均加载成功（945 / 1080 / 1080px）。
+- 赛事页显示“赛程暂用旧快照，上次成功 2026.11.19 21:18”与独立的“OpenDota 赛果于 2026.12.18 11:28”，区分来源和新鲜度；列表包含进行中与完赛的 OpenDota 单局和赛事入口。
+- 比赛详情 `/matches/od-9150850724/` 正常显示 PuckChamp vs Yellow Submarine、“单局（Valve 比赛）”、OpenDota / STRATZ 来源、禁用英雄和已加载的队标图片，页面无横向溢出。
 
 ## Decisions
 
 - 直播与 OB 只保留首页入口，不进入桌面或移动端主导航。
-- Liquipedia 限流或验证时只保留真实过期快照并报警，不绕过限制，不用旧时间冒充新鲜。
-- OpenDota 90 天历史索引跨轮保存连续片段，只在连续证据完整时并入主索引；35 天独立单局不冒充或重复计入系列战绩。
-- 开发模式跳过集中预取，正式构建继续按每轮最多 200 场新增独立单局推进；种子兜底在健康记录中保持 `empty`。
-- 系列缓存和已核验小局 id 必须走统一结构校验；残缺旧局只在当前核验系列范围内保留。
-- 英雄趋势使用显式数据和事件联动，不能依赖另一组件的 DOM 结构与内联样式。
-- 阵容相对指数不是胜率；缺失号位样本在页面与提示词中都不能写成实测胜率，模型文字解读保持按需点击。
+- Liquipedia 限流或验证时只保留真实旧快照并告警，不绕过限制，也不用混合时间冒充新鲜。
+- 版本号采用 `0.9.0` 标识本次比赛数据、阵容分析、英雄趋势与首页改版；根包与 MCP 包版本保持一致。
+- 发布通过仓库既有 GitHub Actions 工作流执行，保留 `.cache` 滚动恢复、完整检查、Cloudflare 部署和搜索推送，不在本地绕过流水线。
+- GitHub Release 只写面向读者的变更清单，标题只写版本号，末尾附完整变更比较链接。
+- 历史缺口与待回补单局允许跨构建继续收敛，但必须在健康记录和构建告警中明确数量。
 
 ## Risks And Blockers
 
-- Liquipedia 仍处于限流／验证状态，本轮未取得新的 `fresh` 主赛程快照；当前 46 场 Liquipedia 系列未匹配（队伍未识别 27、未定位小局 17、赛制或比分冲突 2）是真实缺口，不能靠放宽核验消除。
-- 本轮最终构建为离线构建；未执行新的联网全站构建、CI 预热或部署后回归。上一轮已有联网预热与本地缓存验证，不代表生产环境已经更新。
-- MCP 的本轮线上英雄别名对账因网络不可达跳过了该子项；离线 MCP 契约检查通过。
-- 未执行真实模型调用；本轮只验证提示词文本与客户端复盘渲染逻辑，真实模型输出质量仍需上线后按需确认。
-- 未推送、未部署、未触发 CI 或定时重建，这些操作仍需用户单独授权。
+- Liquipedia 仍处于限流或验证状态，线上仍使用 2026-11-19 的旧快照；无法保证主赛程与全部 Liquipedia 系列覆盖在下一轮自动恢复，需要等上游恢复后观察。
+- 线上本次构建尚有 27 场 OpenDota 单局等待后续构建回补，另有 20 场队伍未识别、7 场未定位小局、1 场赛制或比分冲突、3 场明细待同步；后续定时运行应逐步收敛，但不能靠放宽匹配或编造数据消除。
+- 本次未点击“生成文字解读（可选）”，未执行真实模型调用；只验证了结果卡与按需按钮正常出现。
+- GitHub Actions 出现 Node.js 20 action 弃用提示（checkout / cache / setup-node / pnpm / wrangler action 被强制运行在 Node 24），本次部署成功，后续应安排升级 action 主版本。
+- 工作流默认推高缓存键，但仓库 `.cache` 的长期持久化仍取决于 GitHub Actions 缓存服务；若缓存被淘汰，下一轮会按设计进入分批回补。
 
 ## Pending
 
-- 当前 13 项审查修复无待改代码；等待文档提交。
-- Liquipedia 恢复后的实时刷新、线上持久缓存验证与发布后回归尚未执行。
-- 推送、部署与 CI 触发尚未授权。
+- 当前发布任务无待完成代码。
+- 观察后续定时构建能否把 27 场待回补单局与 3 场明细待同步继续收敛。
+- Liquipedia 恢复后确认主赛程转为 `fresh` 或可用缓存，并检查未匹配系列是否减少。
+- 可选：另行验证真实模型文字解读，以及升级工作流中的 Node 20 actions。
 
 ## Next Steps
 
-1. 经用户批准后推送 `develop`，按仓库发布流程合并并通过生产构建缓存预热确认 757 场与独立单局明细稳定。
-2. Liquipedia 恢复后执行联网构建，观察 `calendarState`、46 场未匹配系列与 OpenDota 小局归并是否收敛，并确认真实历史续传状态。
-3. 部署后抽检赛事列表、OpenDota 单局详情、Liquipedia 系列详情、英雄属性筛选与阵容分析交互；若验证真实模型文字解读，需另行批准。
+1. 让 Cloudflare Cron 按每 30 分钟触发常规重建，查看后续健康告警中的待回补和未匹配数量是否下降。
+2. Liquipedia 恢复后抽检赛事页快照时间与匹配覆盖率，确认 246 场系列与 OpenDota 单局的归并情况。
+3. 安排依赖维护任务，将工作流 action 升级到支持 Node 24 的版本，避免未来强制迁移失效。
 
 ## Key Files
 
-- 历史与缓存：`src/lib/matchHistory.ts`、`src/lib/opendota.ts`、`src/lib/matchSeries.ts`、`src/lib/matchDraft.ts`、`src/lib/tournamentsApi.ts`、`src/lib/dataHealth.ts`、`src/lib/teamNames.ts`。
+- 发布与版本：`package.json`、`mcp/package.json`、`.github/workflows/rebuild.yml`、`wrangler.jsonc`。
+- 数据与缓存：`src/lib/matchHistory.ts`、`src/lib/opendota.ts`、`src/lib/matchSeries.ts`、`src/lib/matchDraft.ts`、`src/lib/tournamentsApi.ts`、`src/lib/dataHealth.ts`、`src/lib/teamNames.ts`。
 - 阵容与英雄：`src/lib/draftPrompt.ts`、`src/scripts/draftBoard.ts`、`src/components/HeroTrends.astro`、`src/pages/heroes.astro`。
-- 检查：`scripts/matchHistory.check.ts`、`scripts/matchSeries.check.ts`、`scripts/sourceState.check.ts`、`scripts/draftPrompt.check.ts`、`scripts/draftPage.check.ts`、`scripts/heroTrend.check.ts`、`scripts/mcp.check.mjs`。
 - 文档：`docs/data-sources.md`、`docs/deploy.md`、`docs/draft.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
 
 ## Knowledge Base References
 
 None
+
+## Validation
+
+- 发布前完成代码检查、离线构建、交接检查与本地浏览器复验；`pnpm check` 与 `git diff --check` 均通过。
+- GitHub Actions 生产部署工作流 `50217394102` 的全部步骤成功，线上 Worker 已切换到发布提交 `bd8de1f` 的构建产物。
+- 已在 Codex IAB 打开生产域名并检查首页、英雄列表与新英雄详情、阵容分析、资讯列表与详情、赛事页和一场 OpenDota 单局详情；页面数据、图片、筛选与交互正常，未出现横向溢出。
+- 真实模型文字解读保持未调用；发布后没有重新执行 Liquipedia 抓取。
