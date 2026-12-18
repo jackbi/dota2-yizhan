@@ -14,17 +14,18 @@ Astro、TypeScript、Tailwind CSS、pnpm、Cloudflare Workers 和 GitHub Actions
 
 数据源健康记录写入健康目录下每个来源的 JSON，构建结束统一汇总；非图片缓存按 180 天 mtime 回收，图片频道 30 天未使用回收。`.cache` 不提交到 Git。
 
-STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构建期数据拉取，请求按 750ms 串行节流；`src/lib/stratzRuntime.ts` 承担 Workers 运行时请求，按实例冷却。`src/lib/stratzQuota.ts` 是构建进程共享的熔断标记，任一入口收到 429 后同一轮构建停止后续 STRATZ 查询。`src/lib/ssrCache.ts` 支持过期加载失败时按 `staleMs` 回退旧值。复盘页 `loadMatchReview()` 先取 STRATZ（缓存键 `review:v6`），失败或空结果再按顺序尝试 24 小时内旧缓存和 OpenDota 公开单局（`src/lib/opendotaReview.ts`，5 分钟短期缓存）。
+STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构建期数据拉取，请求按 750ms 串行节流；`src/lib/stratzRuntime.ts` 承担运行时请求，按实例冷却，也能由构建入口以显式 `phase = build` 上下文调用。`src/lib/stratzQuota.ts` 是构建进程共享的熔断标记，构建期任一路径收到 429 后同一轮构建停止后续 STRATZ 查询。两条路径都会在等待限速或退避后重新检查冷却与共享熔断。`src/lib/ssrCache.ts` 支持过期加载失败时按 `staleMs` 回退旧值，也支持 `staleWhenNull` 在刷新返回空结果时保留有效旧值。复盘页 `loadMatchReview()` 先取 STRATZ（缓存键 `review:v6`），失败或空结果时按顺序尝试 24 小时内旧缓存和 OpenDota 公开单局（`src/lib/opendotaReview.ts`，5 分钟短期缓存）；OpenDota 故障会继续向上抛出。
 
-限时活动由 `src/data/events.ts` 登记，`src/lib/eventLifecycle.ts` 判断 `upcoming / active / ended`，路由 `src/pages/events/[slug].astro`、首页入口和 sitemap 都只消费当前有效活动。`EVENT_GUIDE_SLUGS` 是正文白名单，需从模块导入供 Astro 隔离作用域的 `getStaticPaths()` 使用。活动页使用独立正文组件，不把新内容塞进旧活动组件。
+限时活动由 `src/data/events.ts` 登记，`src/lib/eventLifecycle.ts` 判断 `upcoming / active / ended`，路由 `src/pages/events/[slug].astro`、首页入口和 sitemap 都只消费当前有效活动。`EVENT_GUIDE_SLUGS` 是正文白名单，需从模块导入供 Astro 隔离作用域的 `getStaticPaths()` 使用；路由再用 `EVENT_GUIDE_COMPONENTS` 把 slug 显式映射到正文组件，缺少映射时构建失败。活动页把登记项作为 props 传入独立正文组件，结束状态与复核日期不在正文写第二份。
 
 ## Decisions
 
 - 直播与 OB 入口只保留首页，不加入桌面或移动端主导航；限时活动也只放首页入口，不扩容主导航。
-- STRATZ 429 不在一次请求内重试：运行时打开实例级冷却（`Retry-After` 缺失时默认 60 秒，范围 1 秒到 5 分钟），构建期收到 429 后通过共享标记停止本轮后续查询。5xx 与 Cloudflare 挑战页仍保留有限重试。
-- 复盘的 STRATZ 结果与轨迹在加载失败时可回退同实例 24 小时内的旧值；OpenDota 降级结果缓存 5 分钟，便于 STRATZ 恢复后尽快换回完整数据。降级数据必须保留胜率模型、三路结果、IMP、眼位、逐秒轨迹等真实缺失，不用估算值补齐。
-- 降级页面、对抗明细、地图回放、提示词和本地分析缓存必须标注真实来源；全员无 IMP 时整列隐藏，三路全缺时不显示空的“均势”卡片。赛后 AI 分析仍由读者主动点击，本地缓存键升至 `d2s-match-ai-v4`。
+- STRATZ 429 不在一次请求内重试：运行时打开实例级冷却（`Retry-After` 缺失时默认 60 秒，范围 1 秒到 5 分钟），构建期入口显式传 `phase = build`，收到 429 后通过共享标记停止本轮后续查询。并发请求在等待限速或退避后、真正发起请求前重新检查状态。5xx 与 Cloudflare 挑战页仍保留有限重试。
+- 复盘的 STRATZ 结果与轨迹在加载失败时可回退同实例 24 小时内的旧值；刷新成功但返回空结果时，`staleWhenNull` 也不得覆盖仍在兜底窗口内的有效旧值。STRATZ 与 OpenDota 都故障时保留真实异常，只有明确 404 或空对局才表示没有复盘。OpenDota 降级结果缓存 5 分钟，便于 STRATZ 恢复后尽快换回完整数据。
+- 降级数据必须保留胜率模型、三路结果、IMP、眼位、逐秒轨迹等真实缺失，不用估算值补齐；OpenDota 曲线遇到 `null` 在缺口前截断，不画成零差值。降级页面、对抗明细、地图回放、提示词和本地分析缓存必须标注真实来源；OpenDota 降级页点击 AI 分析不请求 STRATZ 轨迹，避免混用两套来源。全员无 IMP 时整列隐藏，三路全缺时不显示空的“均势”卡片。赛后 AI 分析仍由读者主动点击，本地缓存键升至 `d2s-match-ai-v4`。
 - 限时活动到点自动下线：实际下线时间为 `officialEndsAt` 与本站 `reviewBy` 更早者；`officialEndsAt` 未公布时保持 `null`，不能用复核截止冒充官方结束日期。坏配置失败关闭，下一次构建移除页面、首页入口和 sitemap 条目，已打开标签页刷新后才消失。
+- 活动正文从路由接收登记项并据此渲染结束状态、复核日期与时效说明。白名单活动没有对应正文组件时构建期失败，不生成重定向回首页的空壳页。
 - 当前「迷乱奇境」登记：2026-12-03 开始，官方截至 2026-12-18 未公布结束日期，本站复核截止 2027-01-18 00:00（UTC+8）。
 - 赛事主源区分 `fresh / cache / stale / empty`，分别记录 Liquipedia 快照时间与 OpenDota 赛果时间；抓取失败不伪装实时，不用混合时间字段掩盖来源差异。
 - OpenDota 历史索引连续回补 90 天并支持跨轮续传，90 天窗口超过单轮 20 页时保留最新连续片段，不从缺口另一端拼接旧索引。35 天赛果以独立单局进入日历；只有双方、时间与唯一性核验通过的小局才归入 Liquipedia 系列。单局比分是 `1:0`，击杀只标击杀，系列胜负数只统计 Liquipedia 系列。
@@ -48,6 +49,7 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 2026-12-18 发布 0.9.0 版本：版本提交 `bd8de1f` 已推送到 `develop`、`main` 并打标签；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.0 ；生产部署工作流 `50217394102` 成功，Cloudflare Worker 版本 ID `7b8a0cfd-946a-41b8-8e9b-c67f34348ebd`；首页、英雄、阵容分析、资讯、赛事与比赛详情已线上验收。
 - 2026-12-18 完成 STRATZ 429 退让与 OpenDota 复盘降级：本地提交 `07edb53`。
 - 2026-12-18 完成迷乱奇境限时攻略与自动下线机制：本地提交 `876b21e`。两项改动尚未推送或部署。
+- 2026-12-18 完成第二轮代码审查修复：`8c20267` 修复 STRATZ 限流竞态、旧缓存空值覆盖、双源错误伪装、OpenDota 缺口曲线与降级页轨迹请求；`79e4dff` 修复活动日期重复维护与缺失正文静默重定向。本地提交，尚未推送或部署。
 
 ## Docs Index
 

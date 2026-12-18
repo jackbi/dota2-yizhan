@@ -24,6 +24,9 @@
 实际下线时间取 `officialEndsAt` 与 `reviewBy` 中更早的一个。`startsAt` 无效、`reviewBy` 无效，
 或者填写了无法解析的 `officialEndsAt`，都会按失效配置直接下线，不让旧页面无限期挂着。
 
+活动页把登记项作为 props 传给正文组件，顶部结束状态、复核日期和底部时效说明都从这份数据读取。
+不要在正文组件里再写一份日期，否则运营者更新登记表后，页面生命周期与正文声明会分叉。
+
 活动页路由与首页入口共用 `activeEvents(EVENTS)`。没有生成的页面不会进入 sitemap，旧 URL 在下一次
 成功部署后返回 404。站点是静态构建，下线发生在**下一次构建**而非浏览器到点自行删除，因此：
 
@@ -35,8 +38,9 @@
 ## 新增下一个活动
 
 1. 先新建该活动的正文组件，例如 `src/components/events/AnotherGuide.astro`。
-2. 在 `src/pages/events/[slug].astro` 接入对应正文组件，并把 slug 加入 `src/data/events.ts` 的
-   `EVENT_GUIDE_SLUGS`。不要让新活动复用上一场活动的正文组件，也不要让 `EVENTS` 出现没有正文的地址。
+2. 在 `src/pages/events/[slug].astro` 的 `EVENT_GUIDE_COMPONENTS` 接入对应正文组件，并把 slug
+   加入 `src/data/events.ts` 的 `EVENT_GUIDE_SLUGS`。不要让新活动复用上一场活动的正文组件。
+   白名单与正文映射不一致时构建期直接失败，不再静默生成一个重定向回首页的空壳地址。
 3. 往 `src/data/events.ts` 的 `EVENTS` 追加登记项，填写真实的 `startsAt`、`officialEndsAt`
    与本站 `reviewBy`。主页入口由 `activeEvents(EVENTS)` 自动生成，不改主导航。
 4. 更新来源核对日期与社区资料的时效说明，并运行 `pnpm check` 与离线构建。自检会核对生命周期、

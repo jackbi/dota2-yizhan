@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T12:32:30+08:00"
+updated_at: "2026-12-18T13:07:26+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "0dcc553f0057bb8d3156220b82250697196330c3"
-head_subject: "docs: 记录限流降级与活动下线规则"
+recorded_head: "79e4dff061e832f9227a9a3fd62d6db416eb0475"
+head_subject: "fix(events): 修复活动攻略生命周期接线"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: false
-dirty_code_files: []
-dirty_handoff_files: []
-code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+worktree_dirty: true
+dirty_code_files: ["docs/events.md", "docs/replay.md"]
+dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
+code_worktree_fingerprint: "2b663d4f5d577a02cbad699ba781c41e75bd707ac423f298057ff532b31d8659"
 ---
 
 # Project Handoff
@@ -25,7 +25,7 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Status
 
-2026-12-18，`develop`，基于已发布 0.9.0 版本的 `95aef58`。两项代码改动已经完成并做了本地提交：`07edb53`（STRATZ 限流与复盘降级）、`876b21e`（迷乱奇境限时攻略）。当前工作区只剩文档与交接记录待提交。未推送远程，未部署生产，未创建新标签或 Release。
+2026-12-18，`develop`，基于已发布 0.9.0 版本的 `95aef58`。已本地提交 `07edb53`、`876b21e` 完成最初的 STRATZ 429 降级与迷乱奇境攻略，本轮代码审查后又提交 `8c20267`（限流竞态与降级数据口径）和 `79e4dff`（活动攻略生命周期接线）。当前只剩 `docs/events.md`、`docs/replay.md` 与交接文档待做本次文档提交，代码工作区没有未提交改动。未推送远程，未部署生产，未创建新标签或 Release。
 
 ## Completed
 
@@ -47,21 +47,35 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 - 路由与首页入口共用 `activeEvents(EVENTS)`，并由模块导出的 `EVENT_GUIDE_SLUGS` 过滤有正文的活动。`getStaticPaths()` 不依赖页面 frontmatter 局部常量，避免 Astro 预渲染隔离导致未定义。
 - 首页顶部增加“限时 · 迷乱奇境攻略 →”，与版本入口并列；活动到期后的下一次构建会移除活动页、首页入口和 sitemap 条目。主导航不变，直播与 OB 仍只保留首页入口。
 
-### 3. 验证结果
+### 3. 代码审查修复（`8c20267`）
 
+- `stratzRuntime` 增加显式 `phase = build` 上下文。批量选手英雄池、OB 资料等构建入口收到 429 时会同步打开 `stratzQuota` 共享熔断；运行时仍只做 isolate 冷却，不会永久污染 Worker 实例。
+- `stratzRuntime` 与 `stratzApi` 在等待限速或退避之后、真正 `fetch()` 之前重新检查冷却与共享熔断，避免并发请求在另一个请求已触发 429 后继续消耗额度。
+- `ssrCache` 新增 `staleWhenNull`。STRATZ 刷新返回空结果时，仍在 24 小时兜底窗口内的旧复盘与轨迹不会被 `null` 覆盖。OpenDota 同时故障时保留异常，不再把双源临时故障说成“没有复盘数据”。
+- OpenDota 投影遇到经济或经验曲线的 `null` 时在缺口前截断，不再写成零差值。STRATZ 与 OpenDota 共用的位掩码计数和装备格归一移到 `src/lib/matchReviewProjection.ts`。
+- OpenDota 降级页面点击 AI 分析时不再请求回放轨迹 API，避免冷却恢复或旧缓存命中后把 STRATZ 轨迹混入降级数据。
+
+### 4. 活动生命周期审查修复（`79e4dff`）
+
+- `src/components/events/MiliGuide.astro` 从路由 props 接收当前 `TimedEventGuide`。顶部结束状态、复核截止与底部时效说明统一读取 `officialEndsAt` 和 `reviewBy`，不在正文维护第二份日期。
+- 活动动态路由使用 `EVENT_GUIDE_COMPONENTS` 做 slug 到正文组件的显式映射。白名单与正文映射不一致时构建期直接失败，不再生成静默重定向回首页的空壳地址。
+
+### 5. 验证结果
+
+- `pnpm check` 通过，退出码 0。新增或补充的断言覆盖 `staleWhenNull`、OpenDota 缺口曲线截断、降级页不取轨迹、构建期 429 phase 接线、活动正文动态日期与缺失正文失败关闭。沙箱内 `scripts/mcp.check.mjs` 的线上英雄表对账按既有逻辑跳过。
 - `git diff --check` 通过。
-- 全量检查通过，包含新增的 `scripts/stratzCooldown.check.ts`、`scripts/openDotaReview.check.ts`、`scripts/eventLifecycle.check.ts`，以及 `scripts/ssrCache.check.ts`、`scripts/matchAnalysis.check.ts`、`scripts/playerHeroes.check.ts` 的补充断言。沙箱内 `scripts/mcp.check.mjs` 的联网英雄对账按既有逻辑跳过，整体退出码为 0。
-- `TOURNAMENTS_OFFLINE=1 /usr/local/bin/pnpm build --outDir ./node_modules/.preview-stratz3` 成功，耗时约 11.34 秒。构建报告：760 场（Liquipedia 系列 218、OpenDota 单局 542）；阵容匹配 172/218（78.9%），374 个小局（STRATZ 373）；完整系列 157 套、完整单局 542 场；缺数据为队伍未识别 27、未定位小局 17、赛制或比分冲突 2、明细待同步 0。Liquipedia 主快照仍是 2026-10-28 07:52 UTC 的旧快照。
-- 最终代码联网构建（输出目录 `./node_modules/.preview-online3`）成功，耗时 3 分 3 秒；报告同样为 760 场、172/218（78.9%）、完整的 157 套系列与 542 场单局，没有出现构建期 429 告警。此前同一改动链的 `.preview-online2` 联网构建也成功（4 分 47 秒）。
-- 确定性的 429 集成断言通过：模拟 STRATZ 返回 429 且带 `Retry-After: 120` 时只请求上游一次，不重试；随后请求 OpenDota 一次并返回 `source: opendota`，冷却期内重复访问与轨迹接口不再触碰 STRATZ。
-- 本地预览（最终代码）请求 https://dota2.hiwenbin.com/replay/9151211959 ：HTTP 200，实际回退到 OpenDota，标题为 `Mongolia vs Venezuela · 对局复盘`，页面标出“OpenDota（降级）”，保留十名选手、29 分钟曲线、12 条建筑事件；不出现原始 `STRATZ 请求失败：HTTP 429`，不出现 IMP 表头，团队分隔行 `colspan="9"`，缺失三路时一血卡片为单列。
-- 静态断言通过：https://dota2.hiwenbin.com/events/mili/ 、https://dota2.hiwenbin.com/news/220545/ 、https://dota2.hiwenbin.com/news/220546/ 均存在且本地 HTTP 200；首页有限时入口且保留分屏直播与 OB 大家庭；主导航不含直播或 OB；sitemap 包含该活动页；攻略页含官方未公布结束日期与 2027-01-18 编辑复核说明。
+- 离线构建成功：`TOURNAMENTS_OFFLINE=1 pnpm build --outDir ./node_modules/.preview-reviewfix`，耗时约 12.6 秒。报告为 760 场（Liquipedia 218、OpenDota 单局 542），阵容匹配 172/218（78.9%），374 个小局（STRATZ 373），完整系列 157 套、完整单局 542 场；缺数据为队伍未识别 27、未定位小局 17、赛制或比分冲突 2、明细待同步 0。生成的活动页面已确认展示登记表中的结束状态与 2027-01-18 复核截止。
+- 联网构建成功：`pnpm build --outDir ./node_modules/.preview-reviewfix-online`，耗时 3 分 19 秒。比赛阵容与 BP 真实联网刷新完成，无 STRATZ 429 告警；Liquipedia 仍不可用并继续明确标记为过期缓存。生成的活动页同样通过日期输出检查。
 
 ## Decisions
 
 - 限流处理采用多层退让：降低构建占额、失败读旧缓存、STRATZ 不可用再降级到 OpenDota；不依赖单一根因。
+- 构建期入口必须显式声明 `phase = build`，收到 429 后同时触发进程内共享熔断；运行时只做 isolate 冷却。等待限速或退避后的请求在真正发起前重新检查状态，不依赖进入方法时的旧判断。
+- 空响应不覆盖仍有效的旧复盘：仅在显式开启 `staleWhenNull` 且未超过 `staleMs` 时保留旧值。两个来源都故障时向上抛出真实错误，只有明确的 404/空对局才表示没有数据。
 - 降级数据必须保留真实缺失，不能把没有胜率、三路、IMP、眼位或轨迹写成均等值或零值。
+- OpenDota 曲线缺口直接截断，OpenDota 降级页的 AI 分析不得再请求 STRATZ 轨迹；两套来源不能在同一份分析里悄悄混用。
 - 活动攻略的生命周期写入数据登记和纯函数判断；官方结束与本站复核分开建模，复核截止不是官方活动结束时间。
+- 活动正文日期统一从路由传入的登记项读取；slug 到正文组件采用显式映射，缺正文时构建失败，不生成回首页的空壳活动页。
 - 限时活动入口只放首页，不扩大主导航；直播与 OB 仍只在首页出现。
 - 本轮只做本地提交，推送、生产部署、版本号和 Release 需要单独授权。
 
@@ -87,14 +101,14 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Key Files
 
-- 限流与复盘：`src/lib/stratzRuntime.ts`、`src/lib/stratzCooldown.ts`、`src/lib/stratzQuota.ts`、`src/lib/stratzApi.ts`、`src/lib/ssrCache.ts`、`src/lib/matchReview.ts`、`src/lib/opendotaReview.ts`、`src/components/player/MatchReview.astro`、`src/components/player/MatchTable.astro`、`src/pages/replay/[id].astro`。
+- 限流与复盘：`src/lib/stratzRuntime.ts`、`src/lib/stratzCooldown.ts`、`src/lib/stratzQuota.ts`、`src/lib/stratzApi.ts`、`src/lib/stratzPlayer.ts`、`src/lib/playerHeroes.ts`、`src/lib/obPlayers.ts`、`src/lib/ssrCache.ts`、`src/lib/matchReview.ts`、`src/lib/opendotaReview.ts`、`src/lib/matchReviewProjection.ts`、`src/scripts/matchAnalysis.ts`、`src/components/player/MatchReview.astro`、`src/components/player/MatchTable.astro`、`src/pages/replay/[id].astro`。
 - 限时活动：`src/lib/eventLifecycle.ts`、`src/data/events.ts`、`src/pages/events/[slug].astro`、`src/components/events/MiliGuide.astro`、`src/pages/index.astro`。
 - 测试：`scripts/stratzCooldown.check.ts`、`scripts/openDotaReview.check.ts`、`scripts/eventLifecycle.check.ts`、`scripts/ssrCache.check.ts`、`scripts/matchAnalysis.check.ts`。
 - 文档：`docs/replay.md`、`docs/data-sources.md`、`docs/events.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
 
 ## Validation
 
-- 见上方「验证结果」中的实际命令、构建报告、HTTP 200 响应、静态页面断言与 429 集成断言。
+- 见上方「验证结果」中的实际命令、离线与联网构建报告、页面输出检查；更早已完成的本地 HTTP 200 与降级页结构验证仍保留为历史记录。
 - 生产部署与线上 IAB 验收未执行，原因见「Risks And Blockers」与「Pending」。
 
 ## Knowledge Base References
