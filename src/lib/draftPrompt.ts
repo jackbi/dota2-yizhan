@@ -170,7 +170,11 @@ function renderLineup(input: PromptInput): string {
 		.map((slot) => {
 			const name = slot.hero?.name ?? '还没人';
 			const mark = slot.settled ? '已到手' : '预计能补到';
-			return `${slot.position} 号位：${name}（${mark}，胜率 ${(slot.rate * 100).toFixed(1)}%）`;
+			const reliable = slot.reliable ?? (slot.baseRate !== undefined ? slot.baseRate !== null : true);
+			const rate = reliable
+				? `胜率 ${(slot.rate * 100).toFixed(1)}%`
+				: `号位样本不足，使用中性估值 ${(slot.rate * 100).toFixed(1)}%（不代表实测胜率）`;
+			return `${slot.position} 号位：${name}（${mark}，${rate}）`;
 		})
 		.join('\n');
 }

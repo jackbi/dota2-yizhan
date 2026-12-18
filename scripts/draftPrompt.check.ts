@@ -111,6 +111,44 @@ assert.ok(!user.includes('undefined'), '提示词里出现了 undefined，说明
 assert.ok(!user.includes('NaN'), '提示词里出现了 NaN');
 
 /**
+ * 号位样本不足时，提示词不能把中性估值写成“实测胜率”；模型会原样复述给用户。
+ */
+{
+	const withSlot = (patch: { reliable: boolean; baseRate: number | null; rate: number }) => ({
+		...started,
+		lineup: started.lineup.map((slot, index) => index === 0
+			? { ...slot, hero: data.heroes[0]!, sampleMatches: patch.reliable ? 1000 : null, ...patch }
+			: slot),
+	});
+	const [, reliableUser] = buildAdviceMessages({
+		advice: withSlot({ reliable: true, baseRate: 0.52, rate: 0.52 }),
+		data,
+		selfTeam: 'Team XG',
+		foeTeam: 'Team Spirit',
+		recorded: [],
+		ourSide: 'radiant',
+		firstPicker: 'radiant',
+	});
+	assert.match(reliableUser.content, /1 号位：敌法师（[^）]*，胜率 52\.0%）/, '可靠样本才写成胜率');
+
+	const [, missingUser] = buildAdviceMessages({
+		advice: withSlot({ reliable: false, baseRate: null, rate: 0.5 }),
+		data,
+		selfTeam: 'Team XG',
+		foeTeam: 'Team Spirit',
+		recorded: [],
+		ourSide: 'radiant',
+		firstPicker: 'radiant',
+	});
+	assert.match(
+		missingUser.content,
+		/1 号位：敌法师（[^）]*，号位样本不足，使用中性估值 50\.0%（不代表实测胜率））/,
+		'缺失号位样本必须明确写成中性估值，不能称作实测胜率',
+	);
+	assert.doesNotMatch(missingUser.content, /1 号位：敌法师（[^）]*胜率 50\.0%/, '缺失样本那一行不能带“胜率 XX%”');
+}
+
+/**
  * 对面近期的英雄偏好：这是**唯一**来自「这支队」而不是「全服」的依据，
  * 所以三件事都要盯住——有数据时必须出现、没有数据时整段不出现（不给模型留空位去编）、
  * 以及英雄列表本身要带上场次与胜率。

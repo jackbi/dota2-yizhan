@@ -101,6 +101,161 @@ function esc(text: string): string {
 	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+type VerdictAi = { summary: string; points: { dimension: string; text: string }[] };
+
+const pctText = (value: number): string => `${(value * 100).toFixed(1)}%`;
+
+function renderVerdictRows(v: DraftVerdict): string {
+	return v.rows
+		.map((row) => {
+			const mark = row.better === 'even' ? '持平' : row.better === 'ours' ? `${v.ours.label} 占优` : `${v.theirs.label} 占优`;
+			const markClass = row.better === 'even' ? 'text-faint' : row.better === 'ours' ? 'text-gold' : 'text-dota-light';
+			const value = (n: number): string => (row.percent ? pctText(n) : n.toFixed(row.key === 'structure' ? 2 : 0));
+			return `<div class="verdict-row">
+				<span class="text-muted">${esc(row.label)}</span>
+				<span class="text-cream">${value(row.ours)} : ${value(row.theirs)}</span>
+				<span class="text-faint">参考 ${value(row.target)}</span>
+				<span class="${markClass} text-right">${esc(mark)}</span>
+			</div>`;
+		})
+		.join('');
+}
+
+function renderVerdictPositionEvidence(side: DraftVerdict['ours']): string {
+	return side.rows
+		.map((row) => {
+			const hero = row.hero;
+			const rate =
+				row.rate === null
+					? '胜率样本不足'
+					: `胜率 ${pctText(row.rate)}${row.matches ? ` · ${row.matches.toLocaleString('zh-CN')} 场` : ''}`;
+			const share = row.share === null ? '' : ` · 位置使用率 ${(row.share * 100).toFixed(0)}%`;
+			return `<div class="verdict-slot">
+				<span class="verdict-pos">${row.position}</span>
+				${hero ? `<img src="${esc(hero.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}
+				<span class="min-w-0 flex-1">
+					<span class="block truncate text-xs text-cream">${esc(hero?.name ?? '空位')}</span>
+					<span class="block text-[11px] text-faint">${rate}${share}</span>
+				</span>
+			</div>`;
+		})
+		.join('');
+}
+
+function renderVerdictScore(v: DraftVerdict): string {
+	return v.advantage.ours === null
+		? `<p class="verdict-null-score">暂无可比指数</p>`
+		: `<div class="verdict-score" data-leader="${v.advantage.leader}">
+				<div><span>${esc(v.ours.label)}</span><strong>${v.advantage.ours}</strong></div>
+				<span class="verdict-score-sep">相对指数</span>
+				<div><strong>${v.advantage.theirs}</strong><span>${esc(v.theirs.label)}</span></div>
+			</div>`;
+}
+
+function renderVerdictPicks(v: DraftVerdict): string {
+	return v.foePicks.length > 0
+		? `<p class="mt-3 text-xs leading-relaxed text-muted">近期熟手只列证不加权 · ${esc(v.theirs.label)}：${v.foePicks
+				.map((pick) => `${esc(pick.hero.name)}（${pick.picks} 场${pick.rate === null ? '' : ` ${pctText(pick.rate)}`}）`)
+				.join('、')}</p>`
+		: '';
+}
+
+function renderVerdictLaneEdges(v: DraftVerdict): string {
+	return v.laneEdges.length > 0
+		? `<section class="mt-4 border-t border-line/60 pt-3">
+				<h3 class="text-xs font-semibold text-cream">线上对位 <span class="font-normal text-faint">· 独立展示，不计入指数</span></h3>
+				<div class="mt-2 grid grid-cols-1 gap-1.5 md:grid-cols-2">
+					${v.laneEdges
+						.map(
+							(edge) =>
+								`<p class="text-xs leading-relaxed text-muted"><span class="text-cream">${edge.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${edge.position} 号位 ${esc(edge.hero.name)}</span> ${formatNet(edge.net)}（${edge.matches.toLocaleString('zh-CN')} 场${
+									edge.opponents.length > 0 ? `，对过 ${esc(edge.opponents[0].hero.name)} 等 ${edge.opponents.length} 个` : ''
+								}）</p>`,
+						)
+						.join('')}
+				</div>
+			</section>`
+		: '';
+}
+
+function renderVerdictLanePartners(v: DraftVerdict): string {
+	return v.lanePartners.length > 0
+		? `<p class="mt-2 text-xs leading-relaxed text-faint">同路搭档：${v.lanePartners
+				.map(
+					(pair) =>
+						`${pair.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${esc(pair.hero.name)} 与 ${esc(pair.partner.name)} ${formatNet(pair.net)}（${pair.matches.toLocaleString('zh-CN')} 场）`,
+				)
+				.join('；')}</p>`
+		: '';
+}
+
+function renderVerdictAiSection(aiResult: VerdictAi | null): string {
+	return aiResult
+		? `<section class="mt-4 border-t border-line/60 pt-3">
+				<p class="text-xs font-semibold text-gold">文字解读 <span class="font-normal text-faint">· 模型只解释上面的本地结果</span></p>
+				<div class="mt-2 space-y-1.5">${aiResult.summary ? `<p class="text-sm text-cream">${esc(aiResult.summary)}</p>` : ''}${aiResult.points
+					.map((point) => `<p class="text-xs leading-relaxed text-muted">${point.dimension ? `<span class="text-gold">${esc(point.dimension)}</span> ` : ''}${esc(point.text)}</p>`)
+					.join('')}</div></section>`
+		: '';
+}
+
+function renderVerdictCard(v: DraftVerdict, aiResult: VerdictAi | null): string {
+	const rows = renderVerdictRows(v);
+	const confidenceClass =
+		v.advantage.confidence === 'high'
+			? 'border-[#62a86f]/50 text-[#8fc99a]'
+			: v.advantage.confidence === 'medium'
+				? 'border-gold-deep text-gold'
+				: v.advantage.confidence === 'low'
+					? 'border-dota/50 text-dota-light'
+					: 'border-line text-faint';
+	const factorText = (value: number | null): string =>
+		value === null ? '未计入' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}`;
+	return `
+		<div class="verdict-card">
+			<div class="flex flex-wrap items-start justify-between gap-4">
+				<div>
+					<p class="text-[11px] uppercase tracking-[0.16em] text-faint">阵容对比</p>
+					${renderVerdictScore(v)}
+					<p class="mt-2 text-sm text-cream">${esc(v.advantage.label)}</p>
+				</div>
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="rounded-full border px-3 py-1 ${confidenceClass}">可信度 ${esc(v.advantage.confidenceLabel)}</span>
+					<span class="rounded-full border border-line px-3 py-1 text-muted">号位样本 ${v.advantage.positionCoverage.rated}/10 · ${v.advantage.positionCoverage.samples.toLocaleString('zh-CN')} 场</span>
+					<span class="rounded-full border border-line px-3 py-1 text-muted">对位覆盖 ${v.advantage.counterCoverage.pairs}/25 · ${v.advantage.counterCoverage.games.toLocaleString('zh-CN')} 场</span>
+				</div>
+			</div>
+			<p class="mt-3 text-xs leading-relaxed text-muted">
+				0–100 是本站的相对评分，不是获胜概率。指数构成（百分点）：号位 ${factorText(v.advantage.factors.position)} · 对位 ${factorText(v.advantage.factors.counter)} · 合成 ${factorText(v.advantage.factors.combined)}。
+			</p>
+			<p class="mt-1 text-xs text-faint">缺失样本不按 50% 充数；覆盖越低，上面的可信度越保守。</p>
+
+			<div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+				<section class="verdict-evidence">
+					<h3 class="text-xs font-semibold text-[#7fc08b]">${esc(v.ours.label)} · 号位证据</h3>
+					<div class="mt-2 space-y-1.5">${renderVerdictPositionEvidence(v.ours)}</div>
+				</section>
+				<section class="verdict-evidence">
+					<h3 class="text-xs font-semibold text-dota-light">${esc(v.theirs.label)} · 号位证据</h3>
+					<div class="mt-2 space-y-1.5">${renderVerdictPositionEvidence(v.theirs)}</div>
+				</section>
+			</div>
+
+			<section class="mt-4 border-t border-line/60 pt-3">
+				<h3 class="text-xs font-semibold text-cream">阵容维度 <span class="font-normal text-faint">· 横向对比，不进指数</span></h3>
+				<div class="mt-2">${rows}</div>
+			</section>
+			${renderVerdictPicks(v)}
+			${renderVerdictLaneEdges(v)}
+			${renderVerdictLanePartners(v)}
+			<details class="mt-3 text-xs text-faint">
+				<summary class="cursor-pointer py-1.5 text-muted">口径与限制</summary>
+				<ul class="mt-1 space-y-1 pl-4 leading-relaxed">${v.notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>
+			</details>
+			${renderVerdictAiSection(aiResult)}
+		</div>`;
+}
+
 function readData(): DraftData | null {
 	const raw = document.getElementById('draft-data')?.textContent ?? '';
 	try {
@@ -248,7 +403,7 @@ if (data) {
 	/** 双方阵容锁定后的对比结果；盘面一变就作废。 */
 	let verdict: DraftVerdict | null = null;
 	/** 模型写的那段文字（数字仍然来自 `verdict`）。 */
-	let verdictAi: { summary: string; points: { dimension: string; text: string }[] } | null = null;
+	let verdictAi: VerdictAi | null = null;
 	let verdictAiBusy = false;
 	/** 这份对比对应的盘面指纹：撤销、改录之后不能留着对不上的结论。 */
 	let verdictKey = '';
@@ -1041,8 +1196,6 @@ if (data) {
 			}
 		}
 
-		const pctText = (value: number): string => `${(value * 100).toFixed(1)}%`;
-
 		function renderVerdict(): void {
 			if (!verdictBox) return;
 			if (!verdict) {
@@ -1058,142 +1211,7 @@ if (data) {
 				verdictModelBtn.disabled = verdictAiBusy;
 				verdictModelBtn.textContent = verdictAiBusy ? '生成中…' : verdictAi ? '重新生成文字解读' : '生成文字解读（可选）';
 			}
-
-			const rows = v.rows
-				.map((row) => {
-					const mark = row.better === 'even' ? '持平' : row.better === 'ours' ? `${v.ours.label} 占优` : `${v.theirs.label} 占优`;
-					const markClass = row.better === 'even' ? 'text-faint' : row.better === 'ours' ? 'text-gold' : 'text-dota-light';
-					const value = (n: number): string => (row.percent ? pctText(n) : n.toFixed(row.key === 'structure' ? 2 : 0));
-					return `<div class="verdict-row">
-						<span class="text-muted">${esc(row.label)}</span>
-						<span class="text-cream">${value(row.ours)} : ${value(row.theirs)}</span>
-						<span class="text-faint">参考 ${value(row.target)}</span>
-						<span class="${markClass} text-right">${esc(mark)}</span>
-					</div>`;
-				})
-				.join('');
-
-			const positionEvidence = (side: DraftVerdict['ours']): string =>
-				side.rows
-					.map((row) => {
-						const hero = row.hero;
-						const rate =
-							row.rate === null
-								? '胜率样本不足'
-								: `胜率 ${pctText(row.rate)}${row.matches ? ` · ${row.matches.toLocaleString('zh-CN')} 场` : ''}`;
-						const share = row.share === null ? '' : ` · 位置使用率 ${(row.share * 100).toFixed(0)}%`;
-						return `<div class="verdict-slot">
-							<span class="verdict-pos">${row.position}</span>
-							${hero ? `<img src="${esc(hero.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ''}
-							<span class="min-w-0 flex-1">
-								<span class="block truncate text-xs text-cream">${esc(hero?.name ?? '空位')}</span>
-								<span class="block text-[11px] text-faint">${rate}${share}</span>
-							</span>
-						</div>`;
-					})
-					.join('');
-
-			const scoreBlock =
-				v.advantage.ours === null
-					? `<p class="verdict-null-score">暂无可比指数</p>`
-					: `<div class="verdict-score" data-leader="${v.advantage.leader}">
-							<div><span>${esc(v.ours.label)}</span><strong>${v.advantage.ours}</strong></div>
-							<span class="verdict-score-sep">相对指数</span>
-							<div><strong>${v.advantage.theirs}</strong><span>${esc(v.theirs.label)}</span></div>
-						</div>`;
-			const confidenceClass =
-				v.advantage.confidence === 'high'
-					? 'border-[#62a86f]/50 text-[#8fc99a]'
-					: v.advantage.confidence === 'medium'
-						? 'border-gold-deep text-gold'
-						: v.advantage.confidence === 'low'
-							? 'border-dota/50 text-dota-light'
-							: 'border-line text-faint';
-			const factorText = (value: number | null): string =>
-				value === null ? '未计入' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}`;
-
-			const picks =
-				v.foePicks.length > 0
-					? `<p class="mt-3 text-xs leading-relaxed text-muted">近期熟手只列证不加权 · ${esc(v.theirs.label)}：${v.foePicks
-							.map((pick) => `${esc(pick.hero.name)}（${pick.picks} 场${pick.rate === null ? '' : ` ${pctText(pick.rate)}`}）`)
-							.join('、')}</p>`
-					: '';
-			const laneCells =
-				v.laneEdges.length > 0
-					? `<section class="mt-4 border-t border-line/60 pt-3">
-							<h3 class="text-xs font-semibold text-cream">线上对位 <span class="font-normal text-faint">· 独立展示，不计入指数</span></h3>
-							<div class="mt-2 grid grid-cols-1 gap-1.5 md:grid-cols-2">
-								${v.laneEdges
-									.map(
-										(edge) =>
-											`<p class="text-xs leading-relaxed text-muted"><span class="text-cream">${edge.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${edge.position} 号位 ${esc(edge.hero.name)}</span> ${formatNet(edge.net)}（${edge.matches.toLocaleString('zh-CN')} 场${
-												edge.opponents.length > 0 ? `，对过 ${esc(edge.opponents[0].hero.name)} 等 ${edge.opponents.length} 个` : ''
-											}）</p>`,
-									)
-									.join('')}
-							</div>
-						</section>`
-					: '';
-			const lanePartners =
-				v.lanePartners.length > 0
-					? `<p class="mt-2 text-xs leading-relaxed text-faint">同路搭档：${v.lanePartners
-							.map(
-								(pair) =>
-									`${pair.side === 'ours' ? esc(v.ours.label) : esc(v.theirs.label)} ${esc(pair.hero.name)} 与 ${esc(pair.partner.name)} ${formatNet(pair.net)}（${pair.matches.toLocaleString('zh-CN')} 场）`,
-							)
-							.join('；')}</p>`
-					: '';
-			const aiSection = verdictAi
-				? `<section class="mt-4 border-t border-line/60 pt-3">
-						<p class="text-xs font-semibold text-gold">文字解读 <span class="font-normal text-faint">· 模型只解释上面的本地结果</span></p>
-						<div class="mt-2 space-y-1.5">${verdictAi.summary ? `<p class="text-sm text-cream">${esc(verdictAi.summary)}</p>` : ''}${verdictAi.points
-						.map((point) => `<p class="text-xs leading-relaxed text-muted">${point.dimension ? `<span class="text-gold">${esc(point.dimension)}</span> ` : ''}${esc(point.text)}</p>`)
-						.join('')}</div></section>`
-				: '';
-
-			verdictBox.innerHTML = `
-				<div class="verdict-card">
-					<div class="flex flex-wrap items-start justify-between gap-4">
-						<div>
-							<p class="text-[11px] uppercase tracking-[0.16em] text-faint">阵容对比</p>
-							${scoreBlock}
-							<p class="mt-2 text-sm text-cream">${esc(v.advantage.label)}</p>
-						</div>
-						<div class="flex flex-wrap items-center gap-2 text-xs">
-							<span class="rounded-full border px-3 py-1 ${confidenceClass}">可信度 ${esc(v.advantage.confidenceLabel)}</span>
-							<span class="rounded-full border border-line px-3 py-1 text-muted">号位样本 ${v.advantage.positionCoverage.rated}/10 · ${v.advantage.positionCoverage.samples.toLocaleString('zh-CN')} 场</span>
-							<span class="rounded-full border border-line px-3 py-1 text-muted">对位覆盖 ${v.advantage.counterCoverage.pairs}/25 · ${v.advantage.counterCoverage.games.toLocaleString('zh-CN')} 场</span>
-						</div>
-					</div>
-					<p class="mt-3 text-xs leading-relaxed text-muted">
-						0–100 是本站的相对评分，不是获胜概率。指数构成（百分点）：号位 ${factorText(v.advantage.factors.position)} · 对位 ${factorText(v.advantage.factors.counter)} · 合成 ${factorText(v.advantage.factors.combined)}。
-					</p>
-					<p class="mt-1 text-xs text-faint">缺失样本不按 50% 充数；覆盖越低，上面的可信度越保守。</p>
-
-					<div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-						<section class="verdict-evidence">
-							<h3 class="text-xs font-semibold text-[#7fc08b]">${esc(v.ours.label)} · 号位证据</h3>
-							<div class="mt-2 space-y-1.5">${positionEvidence(v.ours)}</div>
-						</section>
-						<section class="verdict-evidence">
-							<h3 class="text-xs font-semibold text-dota-light">${esc(v.theirs.label)} · 号位证据</h3>
-							<div class="mt-2 space-y-1.5">${positionEvidence(v.theirs)}</div>
-						</section>
-					</div>
-
-					<section class="mt-4 border-t border-line/60 pt-3">
-						<h3 class="text-xs font-semibold text-cream">阵容维度 <span class="font-normal text-faint">· 横向对比，不进指数</span></h3>
-						<div class="mt-2">${rows}</div>
-					</section>
-					${picks}
-					${laneCells}
-					${lanePartners}
-					<details class="mt-3 text-xs text-faint">
-						<summary class="cursor-pointer py-1.5 text-muted">口径与限制</summary>
-						<ul class="mt-1 space-y-1 pl-4 leading-relaxed">${v.notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>
-					</details>
-					${aiSection}
-				</div>`;
+			verdictBox.innerHTML = renderVerdictCard(v, verdictAi);
 		}
 
 		/**

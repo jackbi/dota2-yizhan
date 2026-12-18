@@ -240,6 +240,15 @@ assert.ok(!page.includes('>AI 预测<'), '主入口不再用「AI 预测」当�
 // 复盘函数里曾经用 `const ai` 装文字解读片段，遮蔽了外层的模型配置。同一个函数前面
 // 还要用 `isConfigured(ai)`，于是整张分析卡在执行时触发 TDZ ReferenceError。
 assert.ok(!/\bconst ai\s*=/.test(script), '不要用 ai 作局部变量名，否则会遮蔽外层模型配置并触发 TDZ');
+{
+	const renderBody = /function renderVerdict\(\): void \{([\s\S]*?)\n\t\t\}/.exec(script)?.[1] ?? '';
+	assert.ok(renderBody.length > 0, '找不到 renderVerdict()');
+	assert.ok(renderBody.length < 1200, 'renderVerdict() 只负责显隐与按钮状态，卡片内容要交给纯渲染函数');
+	assert.match(renderBody, /renderVerdictCard\(v, verdictAi\)/, 'renderVerdict() 应组装纯渲染函数的结果');
+	assert.match(script, /function renderVerdictCard\(/, '复盘卡片的纯 HTML 构建要单独成函数');
+	assert.match(script, /function renderVerdictPositionEvidence\(/, '号位证据要拆成纯渲染函数');
+	assert.match(script, /function renderVerdictLaneEdges\(/, '线上对位要拆成纯渲染函数');
+}
 
 /**
  * 英雄池照客户端的排法：四个属性各占一列并排，每列里是竖版头像墙 45×80。
