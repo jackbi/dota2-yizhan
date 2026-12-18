@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T11:15:15+08:00"
+updated_at: "2026-12-18T11:15:42+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "3302ecb3f6f9d1272105ddaf27b74c4610e27143"
-head_subject: "refactor(heroes): 解耦英雄趋势与网格筛选"
+recorded_head: "3aeb2f69fd922d624504286abeccd6ffdd21590c"
+head_subject: "docs: 记录缓存续传修复与验证结果"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: true
-dirty_code_files: ["docs/data-sources.md", "docs/deploy.md", "docs/draft.md"]
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "7be0fbe992236c9d77d6a5447986d3e537ebb7734f33520c7b341d3ad41b9c87"
+worktree_dirty: false
+dirty_code_files: []
+dirty_handoff_files: []
+code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
 # Project Handoff
