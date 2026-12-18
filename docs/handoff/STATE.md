@@ -57,8 +57,8 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 2026-12-18 发布 0.9.0 版本：版本提交 `bd8de1f` 已推送到 `develop`、`main` 并打标签；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.0 ；生产部署工作流 `50217394102` 成功，Cloudflare Worker 版本 ID `7b8a0cfd-946a-41b8-8e9b-c67f34348ebd`；首页、英雄、阵容分析、资讯、赛事与比赛详情已线上验收。
 - 2026-12-18 完成 STRATZ 429 退让、OpenDota 复盘降级、迷乱奇境限时攻略与自动下线机制，并完成第二轮代码审查修复（`07edb53`、`876b21e`、`8c20267`、`79e4dff`）。
 - 2026-12-18 发布 0.9.1 版本：版本提交 `69dbec9` 已推送到 `develop`、`main` 并打标签 v0.9.1；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.1 ；生产部署工作流 `50230280652` 成功，Cloudflare Worker 版本 ID `01ba5c14-11ee-427f-9ece-f75d88509be2`；线上首页、迷乱奇境活动攻略页、sitemap 与复盘 `9151211959` 已通过 HTTP 和 Codex IAB 验收，复盘页正常显示 STRATZ 数据。
-- 2026-12-18 完成迷乱奇境图片化攻略与地图回放重做，本地提交 `4ebe2e8`（活动攻略）、`645b8eb`（回放）、`918918d`（自检）；`pnpm check`、离线构建与 Codex IAB 桌面/移动端验收通过，尚未推送或部署。
-- 2026-12-18 完成迷乱奇境统计与地图回放审查修复，本地提交 `00b0ca4`（活动统计与装备目录）、`100f618`（MIT 许可）、`0759c6c`（回放渲染拆分、主题色与选择修复）、`d8d1533`（实现说明）；`pnpm check`、离线构建与 Codex IAB 桌面/移动端验收通过，尚未推送或部署。
+- 2026-12-18 完成迷乱奇境图片化攻略与地图回放重做：活动统计与装备目录修复、MIT 许可、回放渲染拆分、主题色与选择修复及自检已包含在 v0.9.2 中。
+- 2026-12-18 发布 0.9.2 版本：版本提交 `1eba3b5` 已推送到 `develop`、`main` 并打标签 v0.9.2；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.2 ；生产部署工作流 `50244576127` 成功，Cloudflare Worker 版本 ID `0d7d3c78-f093-45bc-9171-44e8ee6d9cc2`；首页、迷乱奇境攻略页、复盘 `9151211959`、sitemap 与新增 PNG 已完成线上 HTTP 验收，Codex IAB 复验活动页与回放页的桌面/移动端、图片加载、轨迹载入、4× 播放、暂停和重置均正常。生产构建仍有 20 场队伍未识别、7 场未定位小局、1 场赛制或比分冲突以及 Liquipedia 主赛程旧快照告警。
 
 ## Docs Index
 

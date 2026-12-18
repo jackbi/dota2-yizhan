@@ -1,14 +1,14 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T14:50:38+08:00"
+updated_at: "2026-12-18T15:31:22+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
-branch: "develop"
+branch: "main"
 detached: false
-recorded_head: "d8d1533f3eecf09a4f4567c7c5e735de66da8b00"
-head_subject: "docs: 同步活动与回放实现说明"
-upstream: null
+recorded_head: "1eba3b5ec335f82dfc4432a4a915e354220e7f46"
+head_subject: "chore(release): 版本号定为 0.9.2"
+upstream: "origin/main"
 ahead: 0
 behind: 0
 worktree_dirty: false
@@ -21,92 +21,87 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Objective
 
-按代码审查结果修复迷乱奇境攻略的数据统计与图片展示问题，以及地图回放的渲染组织、主题色与选择交互问题，并重新验证、拆分本地提交。
+发布 DOTA2 驿站 v0.9.2，包含迷乱奇境图片化攻略、地图回放重做及对应审查修复，并完成 GitHub Release、生产部署和线上验收。
 
 ## Status
 
-2026-12-18，`develop`，已提交到 `d8d1533`（含 `00b0ca4`、`100f618`、`0759c6c`、`d8d1533`）。活动攻略与回放修复已完成，自动检查、离线构建和 Codex IAB 桌面/移动端验收均通过。本轮只做本地提交，未推送、未部署、未改版本号，版本仍为 0.9.1。
+2026-12-18，`main`，`1eba3b5`。版本号已升级到 0.9.2，`main`、`develop`、远端分支与标签 v0.9.2 一致；GitHub Release 已创建，生产部署成功。线上 HTTP、活动页桌面与移动端、复盘页完整数据与播放器交互均已验收。当前工作区只包含本次发布后的交接文档更新。
 
 ## Completed
 
-### 1. 迷乱奇境攻略（`00b0ca4`）
+### 1. v0.9.2 发布
 
-- 新增原始统计快照 `scripts/fixtures/midway-meta-stats-2026-12-18.json` 与确定性生成脚本 `scripts/buildMiliGuideData.ts`，`src/data/miliGuideData.ts` 由 fixture 生成，不再手写派生统计。
-- 核心装按 `win_pct` 降序、同率按 `n` 降序、再按 key 升序选前五。高难构筑取最高 `diff`，同难度取最大 `sec`，再按构筑 id 升序。缺图装备与构筑不再被静默丢弃。
-- 新增 `src/data/miliItemCatalog.ts`，当前 66 件目录装备全部有完整中文名与图片：42 件常规装备走官方装备库，24 件活动装备托管在 `public/events/mili/items/`。本轮补齐 9 张活动装备 PNG，并校验格式与尺寸。
-- `src/data/miliGuideRoles.ts` 按稳定英雄数字 id 引用阵容分工，页面解析失败时直接构建失败，避免静默少头像。
-- MiliHero 的 `n5` 字段更名为 `hardWinBuilds`，MILI_GUIDE_META 的 `steamWins` 字段更名为 `steamClearPlayers`，页面展示社区总构筑 2,396 与难 5+ 构筑 1,745，口径与原始字段一致。
-- 删除 MiliTier 的 `label`、`color`、`soft` 字段，阶梯颜色改由 CSS 主题变量控制。
-- 加强 `scripts/miliGuide.check.ts`，逐项对照 fixture 核对 31 位英雄排名、样本、前五装备、最高难构筑、66 件装备、24 张本地图标与页面接线。
+- `package.json` 与 `mcp/package.json` 版本同步升级到 0.9.2，版本提交 `1eba3b5`。
+- 已推送 `develop` 与 `main`，并创建标签 v0.9.2。
+- GitHub Release：https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.2 ，标题为 v0.9.2，说明按新增、优化、修复、其他变更分类。
+- 生产部署工作流 `.github/workflows/rebuild.yml` 成功：https://github.com/jackbi/dota2-yizhan/actions/runs/50244576127 ，对应提交 `1eba3b5ec335f82dfc4432a4a915e354220e7f46`，用时 5 分 16 秒。
+- Cloudflare 上传 1921 个静态资产并部署成功，Worker Version ID 为 `0d7d3c78-f093-45bc-9171-44e8ee6d9cc2`。
 
-### 2. 回放渲染与交互（`0759c6c`）
+### 2. 本版包含的用户可见变化
 
-- 将 Canvas 渲染器从 `src/scripts/matchPlayback.ts` 拆出到 `src/scripts/replayRenderer.ts`，控制器保留 DOM 接线、请求、播放控制、时间轴与命中测试。
-- 新增 `src/lib/replayPalette.ts`，回放画布与名单共用 `src/styles/global.css` 的语义 token。删除 `src/lib/dotaMap.ts` 的硬编码 `SIDE_COLOR` 与 `wardKindColor()`，渲染器只保留 `MAP_ART` 地形美术色，spinner 改用 `gold` token。
-- 新增 `src/lib/replaySelection.ts`，pointer hover 与 selected 分离。名单只监听非触屏 `pointerenter` 与 `pointerleave`，键盘 focus 不写入 hover，点击切换或取消会清掉 hover。
-- `nearestRoshanPit()` 下沉到 `src/lib/dotaMap.ts`，`src/lib/replayMoments.ts` 与 `src/lib/playbackSummary.ts` 共用坑位判断，32 格离群阈值收为 `ROSHAN_PIT_SAMPLE_RADIUS`。
-- `src/components/player/MatchPlayback.astro` 天辉/夜魇名单改为单一 rosterSections 循环，保留原有数据属性、KDA 与眼位统计。
-- 新增 `scripts/replaySelection.check.ts` 并加入 `pnpm check`。扩展 `scripts/replayMoments.check.ts`，覆盖共享肉山几何、32 格阈值、名单单循环、控制器/渲染器拆分、主题 token 与键盘 focus 约束。
+- 迷乱奇境攻略改为英雄梯队卡片、核心出装图片图鉴与高难构筑示例；使用 2026-12-18 的社区统计快照，31 位英雄与 66 件装备目录均已核对。
+- 地图回放重绘底图与轨迹表现，英雄使用头像、选择高亮与悬停分离，并补充关键时刻和播放器控件。
+- 活动装备图标托管在站点，常规装备与英雄头像继续使用官方静态资源；活动到期或超过人工复核截止时自动下线。
 
-### 3. 许可与文档（`100f618`、`d8d1533`）
+### 3. 线上 HTTP 与内容验收
 
-- `NOTICE` 补充 `https://github.com/Onyu1551/dota2-midway_helper` 的完整 MIT 许可、版权声明与游戏图标许可范围说明。
-- `docs/events.md` 更新为 66 件装备目录、24 张本地活动图标、快照生成脚本与排序规则。
-- `docs/replay.md` 更新为控制器与渲染器拆分、主题 token、pointer-only hover 与共享肉山几何。
+- 首页 `https://dota2.hiwenbin.com/` 返回 200，58,125 bytes；主导航没有直播、OB 或活动入口，首页保留分屏直播、OB 大家庭与迷乱奇境入口。
+- 活动页 `https://dota2.hiwenbin.com/events/mili/` 返回 200，318,622 bytes；包含英雄梯度榜、阵容分工、核心出装图鉴、高难通关构筑、31 位英雄与贝格至友内容。
+- 复盘页 `https://dota2.hiwenbin.com/replay/9151211959` 返回 200，119,490 bytes；包含回放画布、10 个选手节点、载入轨迹按钮与关键时刻。
+- sitemap-index.xml 和 sitemap-0.xml 均返回 200，索引包含活动页。
+- 本次新增的 9 张活动装备 PNG 全部返回 200，content-type 为 image/png，文件大小与本地一致：dc_arcanists_armor.png 12,858、dc_boots_of_bearing.png 12,638、dc_enchanted_quiver.png 10,664、dc_princes_knife.png 12,090、dc_telescope.png 11,708、dc_tranquil_boots.png 11,803、dc_vambrace.png 9,828、dc_vermillion_robe.png 11,599、wand_of_the_brine.png 12,033。
 
-### 4. 实际验收
+### 4. Codex IAB 线上验收
 
-- `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false /usr/local/bin/pnpm check` 通过。`scripts/mcp.check.mjs` 的线上英雄表对账因沙箱网络按既有逻辑跳过，其余全部通过。`miliGuide` 5 组、`replayMoments` 6 组、`replaySelection` 3 组断言均通过。
+- 活动页真实渲染：标题、五档梯度、31 位英雄、核心装图片、阵容分工、高难构筑以及社区总构筑 2,396 / 难 5+ 构筑 1,745 均可见，主导航没有直播与 OB。
+- 活动页运行状态：共 381 张图片，按页面加载进度已加载 345 至 361 张，0 张破图、0 个控制台 error；默认宽度与 390×844 移动端均满足 `scrollWidth === clientWidth`，无横向溢出。
+- 复盘页刷新后显示完整 STRATZ 数据，标题为 `Lebanon vs Indonesia · 对局复盘 · DOTA2 驿站`，没有显示 429 或 OpenDota 降级提示；10 名选手与 1024×1024 逻辑尺寸的画布正常。
+- 点击「载入英雄轨迹」后按钮消失、轨迹画布正常显示；选择 4× 后播放，进度从 0 前进，暂停时显示「播放回放」且倍速保持 `aria-pressed=true`，点击「回到开局」后进度回到 0。
+- 复盘页 390×844 移动端：`clientWidth = scrollWidth = 380`，画布 304×304 位于 x=38 至 342，10 名选手均在页面内；交互期间控制台没有 error。
+
+### 5. 发布前检查
+
+- `pnpm check` 通过，MCP 检查显示根包与 MCP 包版本均为 0.9.2。
 - `git diff --check` 通过。
-- 离线构建成功：`TOURNAMENTS_OFFLINE=1 PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false /usr/local/bin/pnpm build --outDir ./node_modules/.preview-reviewfix2-final`，退出码 0，构建完成耗时约 12 秒。
-- Codex IAB 活动页桌面视口：31 张英雄梯度卡、31 张核心装图鉴卡、6 张高难构筑示例、五档（夯、强、稳、弱、拉）正常。出装图鉴滚动到视口后 187 张图片全部加载，0 破图，0 pending。
-- Codex IAB 活动页移动端 390×844：文档 `scrollWidth = clientWidth = 380`，无横向溢出。共 381 张图片全部加载，0 破图，其中 53 张为本地活动图标。梯度卡双列、阵容头像四列、出装图标每英雄五列、构筑卡单列布局正常。
-- Codex IAB 回放 `9151211959`：点击「载入英雄轨迹」后正常显示 10 名选手、关键时刻与 1024×1024 画布，控制台无 error/warn。
-- 回放桌面默认视口 1280×720：播放后进度从 0 前进到 2 秒并可暂停。4× 倍速播放 1.4 秒从 2 秒推进到 8 秒。点击关键时刻「夜魇中路一塔倒塌」暂停并跳到 12:41（761 秒）。「回到开局」归零。时间轴拖到 841 秒显示 `14:01 / 28:07`。眼位开关可关闭并恢复。
-- 回放名单交互：悬停写入 `data-hover=true` 并改变边框与背景。点击锁定后 `aria-pressed=true` 且 hover 立即清除。再次点击取消后 `aria-pressed=false`，指针移开且焦点仍留在按钮上时背景与边框恢复透明，不再残留高亮。`Tab` 到下一名英雄后按 `Enter` 可锁定并再次取消，键盘 focus 不写入 hover。
-- Codex IAB 回放移动端 390×844：文档无横向溢出，画布 304×304 位于视口内，10 名选手与播放器控件均在边界内。验收后已停止本地预览服务。
 
 ## Decisions
 
-- 活动攻略的派生统计以 fixture 为唯一输入，由脚本确定性生成。任何未登记装备直接失败，避免缺图导致数据静默变少。
-- 英雄梯度统一使用全服样本全模式通关率口径，装备携带率只表示该英雄通关局中的携带比例。高难构筑取社区难度最高且用时最长的一套，不包装成稳定胜率。
-- 活动专属装备图标由站点托管，常规装备与英雄头像继续使用官方静态资源。
-- 回放语义色统一由 CSS 主题 token 提供，Canvas 渲染层仅保留地形美术色。名单悬停只由非触屏指针触发，键盘 focus 仅保留无障碍焦点环，不参与高亮状态。
-- 肉山坑位几何由时间轴与打法摘要共用一份实现，离群阈值只在关键时刻逻辑中维护。
-- 直播与 OB 只保留首页入口，不加入主导航。
-- 当前授权范围是本地修复、验证与提交，未授权推送、部署、版本号变更或 GitHub Release。
+- 版本提交 `1eba3b5` 已打标签并发布；发布后的交接文档提交保留在标签之后，属于正常文档同步，不移动标签，也不重新部署业务代码。
+- 活动攻略作为限时内容维护，数据来自确定性的 fixture 与生成脚本；超过复核截止、活动提前结束或热修影响结论时应更新数据或下线。
+- 直播与 OB 只保留首页入口，不加入主导航；限时活动也只放首页入口。
+- 当前发布、版本号与 GitHub Release 已获用户明确授权并完成。
 
 ## Risks And Blockers
 
-- 活动攻略使用 2026-12-18 的静态快照，后续热修改版需要人工更新 fixture、重新生成数据并核对来源说明。
-- 42 件常规装备与英雄头像依赖官方静态资源域名，若官方资源变更或网络不可达仍可能破图。本轮已验证当前可访问环境，自检覆盖本地托管的 24 张活动图标。
-- 本轮回放轨迹从本地预览服务成功载入，未重新验证真实 STRATZ 429、无录像与网络失败分支。
-- 离线构建沿用既有缓存，数据源报告中 Liquipedia 主赛程仍为 2026-10-28 旧快照，OpenDota 最新赛果索引超过 30 分钟的既有告警仍在。这些问题与本轮活动与回放修复无关。
-- 未执行真实模型调用，也未改动 AI 赛后分析与阵容分析逻辑。
+- 生产构建日志仍有数据源警告：20 场队伍未识别、7 场未定位小局、1 场赛制或比分冲突；Liquipedia 主赛程使用 `2026-11-19 13:18 UTC` 的旧快照。这些告警不阻塞静态站发布，但会影响对应比赛的阵容数据完整度。
+- GitHub Actions 仍提示 Node 20 deprecation；当前不影响部署结果。
+- 活动页包含懒加载图片，IAB 验证时未强制滚动命中全部 381 张；已确认已加载图片 0 破图，且本地完整验收覆盖全部 381 张。
+- STRATZ 偶发 429 已由运行时冷却、24 小时旧缓存与 OpenDota 降级处理；本次线上刷新后完整 STRATZ 数据可用，但上游额度仍可能再次波动。
 
 ## Pending
 
-- 无未完成的业务修复。交接文档提交后工作区应为干净状态。
-- 推送、线上部署、版本号与 Release 未获本任务授权。
+- 无未完成的业务修复或发布动作。
+- 本文件的文档提交会位于 v0.9.2 标签之后，并同步到 `main` 与 `develop`。
 
 ## Next Steps
 
-1. 如需发布，先获得推送与部署授权，再验证线上 `https://dota2.hiwenbin.com/events/mili/` 与 `https://dota2.hiwenbin.com/replay/9151211959`。
-2. 活动热修后更新 `scripts/fixtures/midway-meta-stats-2026-12-18.json`，必要时增补 `src/data/miliItemCatalog.ts` 与 `src/data/miliGuideRoles.ts`，运行生成脚本并重新执行 `pnpm check` 与离线构建。
-3. 后续遇到真实 STRATZ 429 时，再补验轨迹重试、旧缓存兜底与 OpenDota 降级页面的线上表现。
+1. 后续发布前继续检查生产构建的数据源警告，重点处理未识别队伍与赛制冲突样本。
+2. 迷乱奇境热修或活动结束节点到来时，更新统计快照、复核截止时间或让自动下架逻辑移除入口和页面。
+3. STRATZ 再次限流时观察线上复盘是否按预期使用旧缓存或切换到 OpenDota 降级。
 
 ## Key Files
 
-- 活动攻略：`scripts/fixtures/midway-meta-stats-2026-12-18.json`、`scripts/buildMiliGuideData.ts`、`src/data/miliItemCatalog.ts`、`src/data/miliGuideRoles.ts`、`src/data/miliGuideData.ts`、`src/components/events/MiliGuide.astro`、`public/events/mili/items/`、`scripts/miliGuide.check.ts`。
-- 回放：`src/components/player/MatchPlayback.astro`、`src/scripts/matchPlayback.ts`、`src/scripts/replayRenderer.ts`、`src/lib/replayPalette.ts`、`src/lib/replaySelection.ts`、`src/lib/replayMoments.ts`、`src/lib/dotaMap.ts`、`src/lib/playbackSummary.ts`、`scripts/replayMoments.check.ts`、`scripts/replaySelection.check.ts`。
-- 文档：`docs/events.md`、`docs/replay.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`、`NOTICE`。
+- 活动攻略：`src/components/events/MiliGuide.astro`、`src/data/miliGuideData.ts`、`src/data/miliItemCatalog.ts`、`src/data/miliGuideRoles.ts`、`scripts/buildMiliGuideData.ts`、`scripts/fixtures/midway-meta-stats-2026-12-18.json`、`public/events/mili/items/`。
+- 回放：`src/components/player/MatchPlayback.astro`、`src/scripts/matchPlayback.ts`、`src/scripts/replayRenderer.ts`、`src/lib/replayPalette.ts`、`src/lib/replaySelection.ts`、`src/lib/replayMoments.ts`、`src/lib/dotaMap.ts`。
+- 发布与交接：`package.json`、`mcp/package.json`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
 
 ## Validation
 
-- 自动检查：`pnpm check` 退出码 0，仅线上英雄表对账在沙箱内按既有逻辑跳过。
-- 静态检查：`git diff --check` 通过。
-- 构建：离线全站构建退出码 0。
-- 浏览器：Codex IAB 桌面与 390×844 移动端活动页、回放页均完成实机验收，控制台无 error/warn。
+- 自动检查：`pnpm check` 通过。
+- 差异检查：`git diff --check` 通过。
+- 发布：GitHub Release 与生产部署工作流成功。
+- 线上 HTTP：首页、活动页、复盘页、两个 sitemap 与 9 张新增 PNG 全部 200。
+- 浏览器：Codex IAB 完成活动页桌面/移动端与复盘页完整数据、轨迹载入、4× 播放、暂停、重置及移动端布局复验，控制台无 error。
 
 ## Knowledge Base References
 
