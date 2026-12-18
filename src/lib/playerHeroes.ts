@@ -5,7 +5,7 @@ import type { PlayerHeroPool, PlayerMatchRow } from './heroPool';
 import type { HeroPoolCache } from './heroPoolBatch';
 import { HERO_POOL_CACHE_VERSION, batchStopReason, collectHeroPools } from './heroPoolBatch';
 import { fetchPatchUpdates } from './patchesApi';
-import { stratzGql, stratzRuntimeConfigured } from './stratzRuntime';
+import { stratzBuildGql, stratzRuntimeConfigured } from './stratzRuntime';
 
 /**
  * 选手的招牌英雄，**按版本统计**。
@@ -160,7 +160,7 @@ export async function loadPlayerHeroPools(accountIds: number[]): Promise<Map<num
 		 */
 		stopReason: batchStopReason,
 		loadRows: async (accountId) => {
-			const data = await stratzGql<{ player: { matches?: RawPoolMatch[] | null } | null }>(POOL_DOCUMENT, {
+			const data = await stratzBuildGql<{ player: { matches?: RawPoolMatch[] | null } | null }>(POOL_DOCUMENT, {
 				id: accountId,
 				from: since,
 			});

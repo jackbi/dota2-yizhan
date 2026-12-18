@@ -4,6 +4,7 @@ import { fetchOpenDotaReview } from './opendotaReview.ts';
 import { cached } from './ssrCache';
 import { StratzError, stratzGql as gql, stratzRuntimeConfigured } from './stratzRuntime';
 import { summarizeWards, type WardEventRaw, type WardOwner, type WardSummary } from './wardStats.ts';
+import { countMaskBits, positiveOrNull } from './matchReviewProjection.ts';
 
 /**
  * 对局复盘（`/replay/[id]`）的数据层。
@@ -312,27 +313,6 @@ const PLAYBACK_DOCUMENT = `query MatchPlayback($id: Long!) {
   }
 }`;
 
-/**
- * 建筑存活是**位掩码**（位为 1 = 还在），不是数量。
- *
- * 实测：`barracksStatusRadiant = 63` 是 6 个 1（每方 6 座兵营），`towerStatusRadiant = 1982`
- * 是 9 个 1，而那场天辉确实只掉了 2 座塔。直接当数量用会得到「还剩 1982 座塔」。
- */
-function countMaskBits(mask: number | null | undefined): number {
-	let value = Math.max(0, Math.trunc(mask ?? 0));
-	let count = 0;
-	while (value > 0) {
-		value &= value - 1;
-		count += 1;
-	}
-	return count;
-}
-
-/** 装备 id 只有正整数是有效格子；0、负数、null 都是「这个格子是空的」。 */
-function positiveOrNull(value: number | null | undefined): number | null {
-	return typeof value === 'number' && value > 0 ? value : null;
-}
-
 function toReview(raw: RawReviewMatch): MatchReview | null {
 	if (!raw.id) return null;
 
@@ -531,29 +511,39 @@ export async function loadMatchReview(matchId: number): Promise<MatchReview | nu
 				const data = await gql<{ match: RawReviewMatch | null }>(REVIEW_DOCUMENT, { id: matchId });
 				return data.match ? toReview(data.match) : null;
 			},
-			{ staleMs: REVIEW_STALE_MS },
+			{ staleMs: REVIEW_STALE_MS, staleWhenNull: true },
 		);
 		if (review) return review;
-		return await loadOpenDotaFallback(matchId);
+		const fallback = await loadOpenDotaFallback(matchId);
+		if (fallback.review) return fallback.review;
+		if (fallback.error) throw fallback.error;
+		return null;
 	} catch (error) {
 		// STRATZ 限流、挑战页或网络故障时，先拿同实例里的旧 STRATZ 缓存（由 cached 处理）；
 		// 没有旧缓存才降级到 OpenDota。降级也没有时才把原始故障抛给页面。
 		const fallback = await loadOpenDotaFallback(matchId);
-		if (fallback) return fallback;
+		if (fallback.review) return fallback.review;
 		throw error;
 	}
 }
 
-async function loadOpenDotaFallback(matchId: number): Promise<MatchReview | null> {
+interface OpenDotaFallbackResult {
+	review: MatchReview | null;
+	error?: unknown;
+}
+
+async function loadOpenDotaFallback(matchId: number): Promise<OpenDotaFallbackResult> {
 	try {
-		return await cached(
-			`review:opendota:v1:match:${matchId}`,
-			FALLBACK_TTL_MS,
-			() => fetchOpenDotaReview(matchId),
-			{ staleMs: REVIEW_STALE_MS },
-		);
-	} catch {
-		return null;
+		return {
+			review: await cached(
+				`review:opendota:v1:match:${matchId}`,
+				FALLBACK_TTL_MS,
+				() => fetchOpenDotaReview(matchId),
+				{ staleMs: REVIEW_STALE_MS },
+			),
+		};
+	} catch (error) {
+		return { review: null, error };
 	}
 }
 
@@ -569,6 +559,6 @@ export async function loadMatchPlayback(matchId: number): Promise<MatchPlayback 
 			});
 			return data.match ? toPlayback(data.match) : null;
 		},
-		{ staleMs: REVIEW_STALE_MS },
+		{ staleMs: REVIEW_STALE_MS, staleWhenNull: true },
 	);
 }

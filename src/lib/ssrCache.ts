@@ -32,6 +32,13 @@ export interface CacheReadOptions {
 	 * 不传就是原来的严格语义——失败直接把错误抛给调用方。
 	 */
 	staleMs?: number;
+	/**
+	 * 刷新成功但返回 `null` 时，不拿空结果覆盖仍在 `staleMs` 内的旧值。
+	 *
+	 * 只用于“上游空响应可能表示暂时没给，不代表原来那份数据失效”的已解析对局。
+	 * 普通缓存保持原语义：`null` 也是成功结果，会写入缓存。
+	 */
+	staleWhenNull?: boolean;
 }
 
 /**
@@ -146,6 +153,15 @@ export function createCache(limits: CacheLimits) {
 		const task = (async () => {
 			try {
 				const value = await load();
+				if (
+					value === null &&
+					options.staleWhenNull &&
+					hit &&
+					options.staleMs &&
+					Date.now() - hit.at <= options.staleMs
+				) {
+					return hit.value as T;
+				}
 				remember(key, value);
 				return value;
 			} catch (error) {

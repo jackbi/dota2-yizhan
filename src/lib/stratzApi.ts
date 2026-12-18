@@ -103,6 +103,8 @@ async function query<T>(document: string, variables: Record<string, unknown>): P
 	for (let attempt = 0; attempt < 3; attempt += 1) {
 		if (attempt > 0) await sleep(500 * attempt);
 		await pace();
+		// 等待期间另一条 STRATZ 入口可能已经收到 429 并停掉本轮构建。
+		if (stratzBuildRateLimited()) return null;
 		const controller = new AbortController();
 		const timer = setTimeout(() => controller.abort(), 20_000);
 		try {

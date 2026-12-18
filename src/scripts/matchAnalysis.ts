@@ -196,11 +196,14 @@ if (data && run && state && result) {
 		// 请求最长能跑 30 秒，这中间配置可能被别的标签页改了：回来先对一眼，换了就丢掉这份。
 		const target = ai;
 		try {
-			// 先把轨迹拉回来聚成「打法」：没有录像的对局这一步很快返回 null，分析照常出。
-			statusText = '正在取回放轨迹（只有下载过录像的对局才有）…';
-			paint();
-			const playback = await loadPlayback(data.matchId);
-			if (!sameAiTarget(target, ai)) return;
+			let playback: PlaybackSummary | null = null;
+			if (data.source !== 'opendota') {
+				// STRATZ 正常时才取轨迹；OpenDota 降级页已明确没有逐秒位置，不能再主动碰 STRATZ。
+				statusText = '正在取回放轨迹（只有下载过录像的对局才有）…';
+				paint();
+				playback = await loadPlayback(data.matchId);
+				if (!sameAiTarget(target, ai)) return;
+			}
 			statusText = '模型分析中…';
 			paint();
 			const reply = await requestChat(target, buildAnalysisMessages(data, playback), { maxTokens: ANALYSIS_MAX_TOKENS });

@@ -59,31 +59,55 @@ ok('构建期共享熔断标记');
 	assert.match(runtime, /const cooldown = createCooldown\(\)/, '运行时必须持有全局冷却');
 	assert.match(
 		runtime,
-		/const cooling = cooldown\.remaining\(\);[\s\S]{0,120}if \(cooling > 0\) throw new StratzError\(coolingMessage\(cooling\)/,
+		/function stoppedError\(\): StratzError \| null \{[\s\S]{0,260}cooldown\.remaining\(\)[\s\S]{0,120}coolingMessage\(cooling\)/,
 		'冷却期间直接失败，不再碰上游',
 	);
 	assert.match(runtime, /cooldown\.open\(retryAfterMs\(res\.headers\.get\('retry-after'\)\)\)/, '429 要按 Retry-After 打开冷却');
+	assert.match(
+		runtime,
+		/await pace\(\);[\s\S]{0,260}const stopAfterWait = stoppedError\(\);[\s\S]{0,100}if \(stopAfterWait\) throw stopAfterWait;[\s\S]{0,160}fetch\(/,
+		'等待限速或退避后要重新检查冷却，不能继续发出已受限的请求',
+	);
+	assert.match(
+		runtime,
+		/if \(res\.status === 429\) \{[\s\S]{0,240}if \(context\.phase === 'build'\) markStratzBuildRateLimited\(\);/,
+		'构建期 runtime 入口命中 429 必须同步打开共享熔断',
+	);
 	assert.match(runtime, /if \(res\.status === 429\) \{[\s\S]{0,240}break;/, '429 必须立刻退出尝试循环');
 	assert.doesNotMatch(runtime, /res\.status === 429 \|\| res\.status >= 500/, '429 不能再和 5xx 一起重试');
 	assert.match(runtime, /lastRateLimited = true;/, '429 仍需标记为额度限制，供批量取数熔断');
 	assert.match(runtime, /\{ rateLimited: lastRateLimited \}/, '最终抛错仍带额度标记');
+	assert.match(runtime, /export function stratzBuildGql<T>/, '构建期入口要有显式的 phase=build 包装');
 
 	const build = readFileSync(new URL('../src/lib/stratzApi.ts', import.meta.url), 'utf8');
 	assert.match(build, /const MIN_INTERVAL_MS = 750;/, '构建期按 750ms 限速，为运行时留出同份额度');
 	assert.match(build, /stratzBuildRateLimited\(\)/, '构建期查询前先检查共享熔断状态');
 	assert.match(
 		build,
+		/await pace\(\);[\s\S]{0,180}if \(stratzBuildRateLimited\(\)\) return null;[\s\S]{0,180}fetch\(/,
+		'构建期请求在等待限速之后也要重新检查共享熔断',
+	);
+	assert.match(
+		build,
 		/if \(res\.status === 429\) \{[\s\S]{0,160}markStratzBuildRateLimited\(\);[\s\S]{0,80}return null;/,
 		'构建期撞到 429 立即停止本轮后续查询',
 	);
 	assert.match(runtime, /stratzBuildRateLimited\(\)/, '构建期的另一套运行时入口也要遵守同一个熔断状态');
+	const heroes = readFileSync(new URL('../src/lib/playerHeroes.ts', import.meta.url), 'utf8');
+	assert.match(heroes, /stratzBuildGql<\{ player:/, '批量选手英雄池是构建期入口，429 要触发共享熔断');
+	const player = readFileSync(new URL('../src/lib/stratzPlayer.ts', import.meta.url), 'utf8');
+	assert.match(player, /buildPhase \? stratzBuildGql : gql/, '共用选手查询要允许构建入口显式选择构建熔断语义');
+	const ob = readFileSync(new URL('../src/lib/obPlayers.ts', import.meta.url), 'utf8');
+	assert.match(ob, /loadPlayerProfile\(accountId, 1, \{ buildPhase: true \}\)/, 'OB 静态构建要声明自己的构建期身份');
 	ok('接线：运行时冷却与构建期留量、熔断');
 }
 
 {
 	const review = readFileSync(new URL('../src/lib/matchReview.ts', import.meta.url), 'utf8');
 	assert.match(review, /fetchOpenDotaReview/, '复盘要接 OpenDota 降级');
-	assert.match(review, /staleMs: REVIEW_STALE_MS/, '复盘与轨迹要允许旧缓存兜底');
+	assert.match(review, /staleMs: REVIEW_STALE_MS, staleWhenNull: true/, '复盘与轨迹要允许空结果保留旧缓存');
+	assert.match(review, /fallback\.error\) throw fallback\.error/, 'STRATZ 空结果后 OpenDota 故障也要抛错，不能伪装成没有数据');
+	assert.match(review, /return \{ review: null, error \}/, '降级加载器要保留 OpenDota 的真实异常');
 	assert.match(review, /source: 'stratz'/, '正常复盘要标 STRATZ 来源');
 	assert.match(review, /review:v6:match/, '复盘新增来源字段后必须升缓存键');
 	const api = readFileSync(new URL('../src/pages/api/replay/[id].ts', import.meta.url), 'utf8');

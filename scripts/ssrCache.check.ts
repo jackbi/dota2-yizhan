@@ -202,4 +202,51 @@ const bigValue = (): string => 'x'.repeat(10 * 1024);
 	ok('staleMs：允许限流时短时兜底旧值，超期或未启用仍报错');
 }
 
+// 7. 刷新成功但拿到 null：显式开启 staleWhenNull 时不能覆盖仍有效的旧值
+{
+	const originalNow = Date.now;
+	let now = 2_000_000;
+	Date.now = () => now;
+	try {
+		const cache = createCache({ maxEntries: 10, maxBytes: 10 * 1024 * 1024 });
+		let calls = 0;
+		assert.equal(await cache.cached('nullable', 1_000, async () => (calls += 1, 'old')), 'old');
+		now += 2_000;
+		assert.equal(
+			await cache.cached('nullable', 1_000, async () => (calls += 1, null), {
+				staleMs: 10_000,
+				staleWhenNull: true,
+			}),
+			'old',
+			'上游返回 null 时，仍在 staleMs 内的有效旧值要保留下来',
+		);
+		assert.equal(calls, 2, '保留旧值之前仍应尝试刷新一次');
+		assert.equal(
+			await cache.cached('nullable', 1_000, async () => (calls += 1, null), {
+				staleMs: 10_000,
+				staleWhenNull: true,
+			}),
+			'old',
+			'空结果没有覆盖之前的值，下一次仍可继续兜底',
+		);
+		now += 9_000;
+		assert.equal(
+			await cache.cached('nullable', 1_000, async () => (calls += 1, null), {
+				staleMs: 10_000,
+				staleWhenNull: true,
+			}),
+			null,
+			'超过 staleMs 后空结果才是可接受的新状态',
+		);
+
+		const strict = createCache({ maxEntries: 10, maxBytes: 10 * 1024 * 1024 });
+		await strict.cached('strict-null', 1_000, async () => 'old');
+		now += 2_000;
+		assert.equal(await strict.cached<string | null>('strict-null', 1_000, async () => null, { staleMs: 10_000 }), null);
+	} finally {
+		Date.now = originalNow;
+	}
+	ok('staleWhenNull：空结果不覆盖有效旧值');
+}
+
 console.log(`ssrCache.check 通过（${cases} 组用例）`);

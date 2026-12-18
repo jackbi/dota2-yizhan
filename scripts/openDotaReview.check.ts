@@ -111,4 +111,18 @@ assert.equal(buildReviewFromOpenDota({ match_id: 0 }), null, '没有有效比赛
 assert.equal(buildReviewFromOpenDota({ match_id: 1, players: [] }), null, '没有有效英雄选手返回 null');
 ok('无效响应不伪装成可复盘数据');
 
+{
+	const gapped = buildReviewFromOpenDota({
+		...raw,
+		radiant_gold_adv: [100, null, 900],
+		radiant_xp_adv: [50, 300, 800],
+	});
+	assert.deepEqual(
+		gapped?.minutes,
+		[{ minute: 0, networthLead: 100, experienceLead: 50, winRate: null }],
+		'曲线遇到 null 要在缺口前截断，不能把缺失分钟画成 0:0 持平',
+	);
+}
+ok('缺失曲线分钟不伪造零差值');
+
 console.log(`openDotaReview 全部断言通过（${cases} 组）`);

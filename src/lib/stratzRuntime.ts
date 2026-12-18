@@ -2,7 +2,7 @@ import { STRATZ_RELAY_TOKEN, STRATZ_RELAY_URL, STRATZ_TOKEN } from 'astro:env/se
 import { pace } from './ssrCache';
 import { createCooldown, retryAfterMs } from './stratzCooldown';
 import { resolveStratzEndpoint } from './stratzEndpoint';
-import { stratzBuildRateLimited } from './stratzQuota';
+import { markStratzBuildRateLimited, stratzBuildRateLimited } from './stratzQuota';
 
 /**
  * 运行时（SSR）访问 STRATZ 的公共底座：解析端点、发 GraphQL、5xx/挑战页重试与 429 熔断。
@@ -72,25 +72,39 @@ function coolingMessage(remainingMs: number): string {
 	return `STRATZ 额度或频率限制（HTTP 429），约 ${Math.max(1, Math.ceil(remainingMs / 1000))} 秒后再试`;
 }
 
+/** 谁在调用 STRATZ。构建期命中 429 要同时停掉本轮其他入口，运行时只冷却当前 isolate。 */
+export interface StratzGqlContext {
+	phase?: 'runtime' | 'build';
+}
+
 interface GraphQLBody<T> {
 	data?: T | null;
 	errors?: unknown[];
+}
+
+function stoppedError(): StratzError | null {
+	if (stratzBuildRateLimited()) {
+		return new StratzError('STRATZ 额度或频率限制（HTTP 429），本轮构建已停止继续查询', { rateLimited: true });
+	}
+	const cooling = cooldown.remaining();
+	return cooling > 0 ? new StratzError(coolingMessage(cooling), { rateLimited: true }) : null;
 }
 
 /**
  * 发一次 GraphQL。5xx 与挑战页最多重试三次，429 立即进入冷却并抛错——**不返回 null**，
  * 免得把上游故障当成「这个队伍不存在」缓存起来。
  */
-export async function stratzGql<T>(document: string, variables: Record<string, unknown>): Promise<T> {
+export async function stratzGql<T>(
+	document: string,
+	variables: Record<string, unknown>,
+	context: StratzGqlContext = {},
+): Promise<T> {
 	// 没配 token 也没配中转是「没开这个功能」，与请求失败不是一回事，交给调用方按未配置处理。
 	if (ENDPOINT.mode === 'none') {
 		throw new StratzError(stratzConfigProblem());
 	}
-	if (stratzBuildRateLimited()) {
-		throw new StratzError('STRATZ 额度或频率限制（HTTP 429），本轮构建已停止继续查询', { rateLimited: true });
-	}
-	const cooling = cooldown.remaining();
-	if (cooling > 0) throw new StratzError(coolingMessage(cooling), { rateLimited: true });
+	const initialStop = stoppedError();
+	if (initialStop) throw initialStop;
 
 	let lastError = '请求失败';
 	/** 本轮是否因 429 熔断；它不是最后一次尝试的泛化状态，而是整批退让的标记。 */
@@ -98,6 +112,12 @@ export async function stratzGql<T>(document: string, variables: Record<string, u
 	for (let attempt = 0; attempt < 3; attempt += 1) {
 		if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
 		await pace();
+		/*
+		 * 并发请求可能在本次等待限速/退避时撞到 429，或由构建期另一条入口打开共享熔断。
+		 * 真正 fetch 前必须重新检查，否则已经冷却的请求仍会继续消耗额度。
+		 */
+		const stopAfterWait = stoppedError();
+		if (stopAfterWait) throw stopAfterWait;
 		try {
 			const res = await fetch(ENDPOINT.url, {
 				method: 'POST',
@@ -114,6 +134,7 @@ export async function stratzGql<T>(document: string, variables: Record<string, u
 				lastRateLimited = true;
 				lastError = `HTTP ${res.status}`;
 				cooldown.open(retryAfterMs(res.headers.get('retry-after')));
+				if (context.phase === 'build') markStratzBuildRateLimited();
 				break;
 			}
 			if (res.status >= 500) {
@@ -158,4 +179,9 @@ export async function stratzGql<T>(document: string, variables: Record<string, u
 		throw new StratzError(coolingMessage(cooldown.remaining() || 1000), { rateLimited: lastRateLimited });
 	}
 	throw new StratzError(`STRATZ 请求失败：${lastError}`, { rateLimited: lastRateLimited });
+}
+
+/** 构建期专用的 STRATZ 入口：429 同时停止 `stratzApi` 与其它构建期查询。 */
+export function stratzBuildGql<T>(document: string, variables: Record<string, unknown>): Promise<T> {
+	return stratzGql<T>(document, variables, { phase: 'build' });
 }

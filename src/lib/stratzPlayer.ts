@@ -1,5 +1,5 @@
 import { cached } from './ssrCache';
-import { StratzError, stratzConfigProblem, stratzGql as gql, stratzRuntimeConfigured } from './stratzRuntime';
+import { StratzError, stratzBuildGql, stratzConfigProblem, stratzGql as gql, stratzRuntimeConfigured } from './stratzRuntime';
 
 /**
  * 运行时（SSR）个人战绩数据层。
@@ -601,9 +601,10 @@ interface PlayerBundle {
 	heroes: HeroPerformance[];
 }
 
-async function loadPlayerBundle(accountId: number, heroTake: number): Promise<PlayerBundle | null> {
+async function loadPlayerBundle(accountId: number, heroTake: number, buildPhase = false): Promise<PlayerBundle | null> {
 	return cached(`player:bundle:${accountId}:${heroTake}`, PROFILE_TTL_MS, async () => {
-		const data = await gql<{ player: RawPlayer | null }>(PROFILE_DOCUMENT, { id: accountId, heroTake });
+		const request = buildPhase ? stratzBuildGql : gql;
+		const data = await request<{ player: RawPlayer | null }>(PROFILE_DOCUMENT, { id: accountId, heroTake });
 		if (!data.player) return null;
 		const profile = toProfile(data.player);
 		if (!profile) return null;
@@ -611,8 +612,12 @@ async function loadPlayerBundle(accountId: number, heroTake: number): Promise<Pl
 	});
 }
 
-export async function loadPlayerProfile(accountId: number, heroTake = 60): Promise<PlayerProfile | null> {
-	return (await loadPlayerBundle(accountId, heroTake))?.profile ?? null;
+export async function loadPlayerProfile(
+	accountId: number,
+	heroTake = 60,
+	options: { buildPhase?: boolean } = {},
+): Promise<PlayerProfile | null> {
+	return (await loadPlayerBundle(accountId, heroTake, options.buildPhase))?.profile ?? null;
 }
 
 /**

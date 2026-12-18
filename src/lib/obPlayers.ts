@@ -102,7 +102,7 @@ export async function loadObPlayerStats(members: readonly ObMember[]): Promise<M
 			const known = profiles[String(accountId)];
 			if (known) return;
 			try {
-				const profile = await loadPlayerProfile(accountId, 1);
+				const profile = await loadPlayerProfile(accountId, 1, { buildPhase: true });
 				if (!profile) return;
 				fetched += 1;
 				profiles[String(accountId)] = {

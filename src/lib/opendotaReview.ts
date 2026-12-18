@@ -5,6 +5,7 @@
  * 字段保持 null / false，不拿 50% 或“均势”去补；两个源都没有的东西宁可让页面少一块。
  */
 import { buildingLabel, MAP_BUILDINGS, type MapSide } from './dotaMap.ts';
+import { countMaskBits, positiveOrNull } from './matchReviewProjection.ts';
 import type { MatchReview, ReviewFall, ReviewMinute, ReviewPlayer } from './matchReview.ts';
 
 interface RawOpenDotaPlayer {
@@ -95,22 +96,12 @@ export function openDotaBuildingNpcId(key: string | null | undefined): number | 
 	return candidates[index]?.npcId ?? null;
 }
 
-function countMaskBits(mask: number | null | undefined): number {
-	let value = Math.max(0, Math.trunc(mask ?? 0));
-	let count = 0;
-	while (value > 0) {
-		value &= value - 1;
-		count += 1;
-	}
-	return count;
-}
-
-function positiveOrNull(value: number | null | undefined): number | null {
-	return typeof value === 'number' && value > 0 ? value : null;
-}
-
 function finiteNumber(value: number | null | undefined): number {
 	return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+function finiteCurveNumber(value: number | null | undefined): number | null {
+	return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /** 把 OpenDota 原始响应投影成站内复盘结构；认不出有效对局时返回 null。 */
@@ -177,10 +168,14 @@ export function buildReviewFromOpenDota(raw: RawOpenDotaReview): MatchReview | n
 	const minuteCount = Math.min(gold.length, experience.length);
 	const minutes: ReviewMinute[] = [];
 	for (let minute = 0; minute < minuteCount; minute += 1) {
+		const networthLead = finiteCurveNumber(gold[minute]);
+		const experienceLead = finiteCurveNumber(experience[minute]);
+		// 缺一分钟就截断曲线，不能把 null 当作双方持平的 0。
+		if (networthLead === null || experienceLead === null) break;
 		minutes.push({
 			minute,
-			networthLead: finiteNumber(gold[minute]),
-			experienceLead: finiteNumber(experience[minute]),
+			networthLead,
+			experienceLead,
 			winRate: null,
 		});
 	}

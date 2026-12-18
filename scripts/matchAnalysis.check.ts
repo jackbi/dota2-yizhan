@@ -358,6 +358,11 @@ assert.match(panel, /href="\/settings\/"/, '没配模型时要能给出去设置
 assert.match(script, /summarizePlayback/, '要真的把轨迹聚成打法摘要');
 assert.match(script, /\/api\/replay\/\$\{matchId\}/, '轨迹要复用现成的回放接口，别另开一条');
 assert.match(script, /buildAnalysisMessages\(data, playback\)/, '聚好的打法要带进提示词');
+assert.match(
+	script,
+	/if \(data\.source !== 'opendota'\) \{[\s\S]{0,260}playback = await loadPlayback\(data\.matchId\)/,
+	'OpenDota 降级页点击分析时不能再次请求 STRATZ 轨迹',
+);
 
 const panelIds = new Set([...panel.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
 const queriedIds = new Set([...script.matchAll(/element<[^>]*>\('([^']+)'\)/g)].map((match) => match[1]));
