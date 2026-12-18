@@ -19,10 +19,12 @@
 | `.cache/patches/` | dota2.com 版本列表、每个版本的更新日志、英雄/物品/技能名字表 | 列表 30 分钟，其余 7 天 |
 | `.cache/community/` | NGA 刀塔版块热帖与楼层、虎扑 DOTA2 区列表与帖子详情 | 列表 30 分钟，帖子 2 小时 |
 | `.cache/reddit/` | r/DotA2 与 r/compDota2 热帖 | 1 小时 |
-| `.cache/opendota/` | 队伍索引、职业比赛、阵容名单 | 6 小时 – 7 天 |
-| `.cache/stratz/` | BP 与选手明细、一周英雄数据 | 1 小时 – 30 天 |
+| `.cache/opendota/` | 队伍索引、最新与历史职业比赛、BP 与选手明细 | 最新 30 分钟，队伍 1 天，分页 7 天，完整明细长期，不完整 30 分钟 / 2 小时 |
+| `.cache/stratz/` | BP 与选手明细、一周英雄数据 | 完整明细 30 天，不完整 30 分钟 / 2 小时，其余 1 小时 – 7 天 |
+| `.cache/match-series/` | 按日历比赛与核验字段哈希后的系列 BP 结果（`v3-*`） | 完整结果跳过重查，180 天未写入回收 |
 | `.cache/translate/` | 机器翻译结果 | 永久 |
-| `.cache/liquipedia/` | Liquipedia 赛程页解析结果 | 30 分钟 |
+| `.cache/liquipedia/matches.json` | Liquipedia 主赛程页解析结果 | 30 分钟；抓取失败时退回旧快照并标 `stale` |
+| `.cache/liquipedia/events.json` | 按赛事页 / 阶段子页补全的历史对阵 | 6 小时 |
 | `.cache/liquipedia/tiers.json` | 各届赛事的档位（Tier 1–4） | 7 天 |
 | `.cache/liquipedia/team-portal.json` | 活跃战队门户的地区与队伍名单（战队名录的主来源） | 24 小时 |
 | `.cache/liquipedia/rosters.json` | 各战队的人员名单 | 12 小时 |
@@ -36,7 +38,7 @@
 | `.cache/teamlogos/` | 战队队标的字节（构建结束拷进 `dist/teamlogos/`） | 永久，30 天没用到就清理 |
 | `.cache/patch-heroes/` | 更新日志里的英雄图标（构建结束拷进 `dist/patch-heroes/`） | 永久，30 天没用到就清理 |
 | `.cache/patch-items/` | 更新日志里的物品图标（构建结束拷进 `dist/patch-items/`） | 永久，30 天没用到就清理 |
-| `.cache/tournaments.json` | 聚合后的赛事日历 | 每次拿到完整日历就覆盖 |
+| `.cache/tournaments.json` | 聚合后的赛事日历（Liquipedia 系列 + OpenDota 单局） | 主表成功或 OpenDota 赛果可用时覆盖 |
 | `.cache/health/` | 各数据源本轮的抓取结果 | 每次构建开始时清空 |
 
 上面那些「永久」指的是**读取时不判过期**，不等于文件会一直留着。每轮构建开头会扫一遍
@@ -44,7 +46,8 @@
 
 - 图片频道（avatars / covers / teamlogos / patch-heroes / patch-items）走 `pruneImages()`：**30 天没被用到**
   就删——`localImages()` 每次命中都会把 mtime 刷成当前时间，所以这里的 mtime 是「上次用到」。
-- 其余目录走 `pruneCacheDirs()`：**180 天没写过**的 JSON / HTML 删掉，外加任何年龄的 `*.tmp`
+- 其余目录走 `pruneCacheDirs()`（包括 `match-series/`，不再永久豁免）：**180 天没写过**的
+  JSON / HTML 删掉，外加任何年龄的 `*.tmp`
   写入残留。这里的 mtime 是「上次写入」——命中缓存不刷新它，只有真联网抓回来才写，所以窗口给得
   很宽：删早了的代价是上游恢复后本来能命中的兜底缓存没了。
 - 写入是**原子的**（`buildCache.writeCacheFile()`）：先写 `<file>.<pid>.<序号>.tmp` 再 `rename`。
@@ -67,16 +70,21 @@
 ### 构建结束的数据源汇总
 
 抓取是"拿不到就不展示"的静默降级，所以每次 `pnpm build` 结束时会打印一份汇总，
-说明每个源这一轮是新抓的、吃缓存的，还是根本没拿到：
+说明每个源这一轮是联网抓取、吃新鲜缓存、退回旧快照，还是根本没拿到：
 
 ```
 [data-source-report] 数据源（8）：
 [data-source-report]   直播开播状态 — 联网抓取：11 个房间：直播中 5、轮播中 1、未开播 4、房间已关闭 1（本轮联网 11 个、吃缓存 0 个）
 [data-source-report]   官方更新日志 — 联网抓取：118 个版本，最新 7.41f（2026-09-15）
-[data-source-report]   赛事日历 — 联网抓取：7 个赛事，1 场进行中；来源：Liquipedia / OpenDota
+[data-source-report]   赛事日历 — 使用过期缓存：17 个赛事、757 场（Liquipedia 系列 218，OpenDota 单局 539，进行中 0）；Liquipedia 快照 2026-10-28 07:52 UTC（stale），OpenDota 赛果 2026-12-18 02:04 UTC；来源：Liquipedia（不可用） / OpenDota
+[WARN] [data-source-report]   赛事日历 需关注：Liquipedia 主赛程本轮未抓到，正在使用 2026-10-28 07:52 UTC 的旧快照
 ```
 
-没有数据的源排在最前面。原始记录在 `.cache/health/`，dev 下不会自动汇总，可以直接翻。
+排序优先级是 `empty` → `stale` → `cache` → `fresh`；带 `warning` 的记录会额外打印警告，
+GitHub Actions 下还会输出非阻断的 `::warning title=…::…`，不会发外部消息。赛事健康记录把
+Liquipedia 快照与 OpenDota 赛果时间分开，阵容健康记录给出系列覆盖率、完整 / 部分系列、完整
+单局、待回补单局与 `team` / `schedule` / `conflict` / `detail` 四类缺数原因。原始记录在
+`.cache/health/`，dev 下不会自动汇总，可以直接翻。
 
 ## 两套 adapter：默认 Node，`DEPLOY_TARGET=cloudflare` 出 Workers 产物
 
