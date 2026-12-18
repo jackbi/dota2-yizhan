@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import type { TimedEventGuide } from '../../lib/eventLifecycle';
 
 /**
  * 迷乱奇境活动攻略正文。
@@ -7,7 +8,30 @@ import Layout from '../../layouts/Layout.astro';
  * 生命周期由 `/events/[slug]` 路由与 `src/data/events.ts` 控制；这里只负责这一个活动的
  * 正文与核对日期。新增活动时另建正文组件，不要把新内容塞进这份旧活动里。
  */
+interface Props {
+	event: TimedEventGuide;
+}
+
+const { event } = Astro.props;
 const checkedAt = '2026-12-18';
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+	timeZone: 'Asia/Shanghai',
+	year: 'numeric',
+	month: 'long',
+	day: 'numeric',
+});
+
+function eventDate(iso: string | null): string | null {
+	if (!iso) return null;
+	const timestamp = Date.parse(iso);
+	if (!Number.isFinite(timestamp)) return null;
+	const parts = dateFormat.formatToParts(new Date(timestamp));
+	const value = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part) => part.type === type)?.value ?? '';
+	return `${value('year')} 年 ${value('month')} 月 ${value('day')} 日`;
+}
+
+const officialEnd = eventDate(event.officialEndsAt);
+const reviewBy = eventDate(event.reviewBy);
 
 const facts = [
 	{ label: '玩法', value: '四人合作 PvE 肉鸽', note: '可组队，也可单人匹配' },
@@ -118,7 +142,7 @@ const resolvedSources = sources.map((source) => {
 				<span class="rounded-md bg-dota/15 px-2 py-1 font-semibold text-dota-light">限时活动攻略</span>
 				<span class="text-faint">攻略核对 {checkedAt}</span>
 				<span class="text-faint">·</span>
-				<span class="text-faint">官方未公布结束日期</span>
+				<span class="text-faint">{officialEnd ? `官方结束 ${officialEnd}` : '官方未公布结束日期'}</span>
 			</div>
 			<h1 class="mt-4 font-display text-3xl leading-tight text-cream sm:text-5xl">
 				迷乱奇境<span class="mt-1 block text-xl text-muted sm:text-2xl">从第一把到木偶王，先把生存和清怪做对</span>
@@ -346,9 +370,10 @@ const resolvedSources = sources.map((source) => {
 					<h2 class="font-display text-xl text-cream">资料来源与时效说明</h2>
 					<p class="mt-3 text-sm leading-7 text-muted">
 						官方公告负责规则、奖励与版本节点；社区帖子负责实战经验，其观点不等同于官方结论。
-						本页最后核对于 {checkedAt}，暂定的本站复核截止时间为
-						<strong class="font-medium text-cream">2027 年 1 月 18 日</strong>，这不是官方活动结束日期。
-						官方若公布结束日期，或活动提前结束、热修改动足以影响本页结论，会提前下线入口并停止生成页面。
+						本页最后核对于 {checkedAt}。{officialEnd ? `官方公布的结束时间为 ${officialEnd}` : '官方尚未公布结束日期'}，
+						本站复核截止时间为 <strong class="font-medium text-cream">{reviewBy ?? '待复核'}</strong>。
+						实际下线时间取两者中更早的一个，因此复核截止不会被当成官方结束日期。
+						活动提前结束或热修改动足以影响本页结论时，也会提前下线入口并停止生成页面。
 					</p>
 					<ul class="mt-4 space-y-2.5">
 						{

@@ -68,6 +68,7 @@ ok('登记表与批量筛选');
 	const route = readFileSync(new URL('../src/pages/events/[slug].astro', import.meta.url), 'utf8');
 	const home = readFileSync(new URL('../src/pages/index.astro', import.meta.url), 'utf8');
 	const data = readFileSync(new URL('../src/data/events.ts', import.meta.url), 'utf8');
+	const guide = readFileSync(new URL('../src/components/events/MiliGuide.astro', import.meta.url), 'utf8');
 	assert.match(route, /getStaticPaths\(\)[\s\S]{0,140}activeEvents\(EVENTS\)/, '攻略路由只能生成当前有效的活动页');
 	assert.match(
 		route,
@@ -80,6 +81,14 @@ ok('登记表与批量筛选');
 		'首页入口同时受生命周期与正文白名单约束',
 	);
 	assert.match(home, /activeEventGuides\.map\(\(event\) => \([\s\S]{0,400}href=\{eventHref\(event\)\}/, '首页要有可自动消失的限时攻略入口');
+	assert.doesNotMatch(route, /Astro\.redirect\('\/'\)/, '白名单里缺少正文映射时不能静默生成一个回首页的空壳');
+	assert.match(route, /const EVENT_GUIDE_COMPONENTS = \{[\s\S]{0,80}mili: MiliGuide/, '活动 slug 要有显式正文映射');
+	assert.match(route, /if \(!Guide\) throw new Error/, '白名单有活动但正文映射缺失时必须在构建期失败');
+	assert.match(route, /<Guide event=\{event\} \/>/, '正文组件必须收到登记表里的活动对象');
+	assert.match(guide, /event: TimedEventGuide/, '攻略正文要从登记表接收当前活动');
+	assert.match(guide, /event\.officialEndsAt/, '官方结束日期不能写死在正文里');
+	assert.match(guide, /event\.reviewBy/, '复核截止时间不能写死在正文里');
+	assert.doesNotMatch(guide, /2027 年 1 月 18 日/, '正文不能维护第二份复核日期');
 	assert.match(data, /export const EVENT_GUIDE_SLUGS[^=]*= new Set\(\['mili'\]\)/, '正文白名单要和当前攻略组件对应');
 	assert.match(data, /officialEndsAt: null/, '官方尚未公布的结束日期不能编造');
 	assert.match(data, /reviewBy: '2027-01-18T00:00:00\+08:00'/, '必须设置编辑复核截止时间');

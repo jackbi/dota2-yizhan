@@ -1,7 +1,11 @@
 ---
 import MiliGuide from '../../components/events/MiliGuide.astro';
 import { EVENTS, EVENT_GUIDE_SLUGS } from '../../data/events';
-import { activeEvents } from '../../lib/eventLifecycle';
+import { activeEvents, type TimedEventGuide } from '../../lib/eventLifecycle';
+
+const EVENT_GUIDE_COMPONENTS = {
+	mili: MiliGuide,
+} as const;
 
 /**
  * 限时活动攻略路由。
@@ -13,11 +17,12 @@ import { activeEvents } from '../../lib/eventLifecycle';
 export function getStaticPaths() {
 	return activeEvents(EVENTS)
 		.filter((event) => EVENT_GUIDE_SLUGS.has(event.slug))
-		.map((event) => ({ params: { slug: event.slug } }));
+		.map((event) => ({ params: { slug: event.slug }, props: { event } }));
 }
 
-const { slug } = Astro.params;
-if (slug !== 'mili') return Astro.redirect('/');
+const { event } = Astro.props as { event: TimedEventGuide };
+const Guide = EVENT_GUIDE_COMPONENTS[event.slug as keyof typeof EVENT_GUIDE_COMPONENTS];
+if (!Guide) throw new Error(`活动 ${event.slug} 已登记但缺少正文组件`);
 ---
 
-<MiliGuide />
+<Guide event={event} />
