@@ -1,0 +1,46 @@
+---
+import type { MiliBuildItem, MiliItem } from '../../data/miliGuideData';
+
+interface Props {
+	item: MiliItem | MiliBuildItem;
+	/** 通关局携带率；高难胜利构筑没有这项数据，只展示装备图。 */
+	rate?: number;
+	compact?: boolean;
+}
+
+const { item, rate, compact = false } = Astro.props;
+const title = rate === undefined ? item.name : `${item.name} · 通关局携带率 ${rate.toFixed(1)}%`;
+---
+
+<div class="group/item min-w-0" title={title}>
+	<div
+		class:list={[
+			'relative flex aspect-[11/8] items-center justify-center overflow-hidden rounded-lg border border-line/80 bg-ink-2',
+			compact ? 'p-0.5' : 'p-1',
+		]}
+	>
+		<img
+			src={item.img}
+			alt={item.name}
+			loading="lazy"
+			decoding="async"
+			referrerpolicy="no-referrer"
+			class="h-full w-full object-contain transition duration-200 group-hover/item:scale-110"
+		/>
+		{
+			rate !== undefined ? (
+				<span class="absolute right-0.5 top-0.5 rounded bg-ink/90 px-1 py-px text-[9px] font-semibold leading-none text-gold tabular-nums ring-1 ring-line/80">
+					{rate.toFixed(0)}%
+				</span>
+			) : null
+		}
+	</div>
+	<p
+		class:list={[
+			'mt-1.5 text-center leading-tight text-muted',
+			compact ? 'line-clamp-1 text-[9px]' : 'line-clamp-2 min-h-[2.2em] text-[10px]',
+		]}
+	>
+		{item.name}
+	</p>
+</div>
