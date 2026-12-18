@@ -18,7 +18,7 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 
 限时活动由 `src/data/events.ts` 登记，`src/lib/eventLifecycle.ts` 判断 `upcoming / active / ended`，路由 `src/pages/events/[slug].astro`、首页入口和 sitemap 都只消费当前有效活动。`EVENT_GUIDE_SLUGS` 是正文白名单，需从模块导入供 Astro 隔离作用域的 `getStaticPaths()` 使用；路由再用 `EVENT_GUIDE_COMPONENTS` 把 slug 显式映射到正文组件，缺少映射时构建失败。活动页把登记项作为 props 传入独立正文组件，结束状态与复核日期不在正文写第二份。
 
-迷乱奇境正文消费 `src/data/miliGuideData.ts` 的静态结构化快照，使用英雄头像和装备图标渲染五档梯度榜、出装图鉴与高难构筑示例。官方装备库缺少的迷乱奇境专属装备图标托管在 `public/events/mili/items/`。地图回放的静态底图缓存到离屏 canvas，`src/lib/replayMoments.ts` 从建筑倒塌与肉山位置采样生成关键时刻；客户端只负责绘制和交互，不重新定义数据口径。
+迷乱奇境正文消费由 `scripts/buildMiliGuideData.ts` 从 `scripts/fixtures/midway-meta-stats-2026-12-18.json` 确定性生成的 `src/data/miliGuideData.ts`。装备名称与图标统一登记在 `src/data/miliItemCatalog.ts`，当前 66 件中有 42 件走官方装备库、24 件活动装备托管在 `public/events/mili/items/`。阵容分工在 `src/data/miliGuideRoles.ts` 按稳定英雄数字 id 引用。地图回放由 `src/scripts/replayRenderer.ts` 负责离屏底图缓存与逐帧绘制，`src/scripts/matchPlayback.ts` 负责 DOM 接线、请求、播放控制与命中测试，`src/lib/replayPalette.ts` 从 `src/styles/global.css` 读取语义 token，`src/lib/replaySelection.ts` 管理悬停与选中，`src/lib/replayMoments.ts` 与 `src/lib/playbackSummary.ts` 共用 `src/lib/dotaMap.ts` 的 `nearestRoshanPit()`。
 
 ## Decisions
 
@@ -30,9 +30,11 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 活动正文从路由接收登记项并据此渲染结束状态、复核日期与时效说明。白名单活动没有对应正文组件时构建期失败，不生成重定向回首页的空壳页。
 - 当前「迷乱奇境」登记：2026-12-03 开始，官方截至 2026-12-18 未公布结束日期，本站复核截止 2027-01-18 00:00（UTC+8）。
 - 迷乱奇境英雄榜按全服样本全模式通关率做荣誉梯度，五档阈值写入 `MILI_TIERS` 并由自检钉住；必须标注是全服样本而非官方强度榜或高难专项胜率。装备占比来自该英雄通关局携带率，不是单件装备胜率。
-- 活动专属装备图标随静态资源托管，常规装备和英雄头像可走官方资源；更新英雄快照时同步更新来源日期、样本口径、页面展示和自检。
-- 回放底图仍是真实坐标示意图，不引入游戏内贴图；静态地形与光晕缓存到离屏 canvas，每帧只绘制动态层。英雄用阵营描边头像 token，重叠自动错开并连回真实位置；肉山只写位置采样，不写成击杀，未知建筑只显示编号。
-- 回放关键时刻与名单/画布共享选择状态；点击建筑或肉山时刻会暂停并跳转。播放器提供播放暂停、倍速、眼位开关与重置，加载失败可重试，OpenDota 降级页不提供假的轨迹入口。
+- 活动攻略派生统计以 fixture 为唯一输入并由生成脚本重建。核心装按携带率降序、同率按样本降序、再按 key 升序选前五；最高难构筑按难度、用时、构筑 id 排序。缺图装备或构筑不得静默丢弃，未登记装备直接构建失败。更新快照时同步更新来源日期、样本口径、页面展示和自检。
+- 活动装备目录当前 66 件，其中 42 件常规装备走官方装备库，24 件活动装备图标托管在 `public/events/mili/items/`。阵容分工按稳定英雄数字 id 引用，id 对不上时构建失败。英雄头像与常规装备仍依赖官方静态资源。
+- 回放底图仍是真实坐标示意图，不引入游戏内贴图。静态地形与光晕缓存到离屏 canvas，每帧只绘制动态层；渲染器与控制器的职责分离，回放语义色统一读取主题 token，Canvas 渲染层只保留地形美术色。英雄用阵营描边头像 token，重叠自动错开并连回真实位置；肉山只写位置采样，不写成击杀，未知建筑只显示编号。
+- 回放关键时刻与名单/画布共享选择状态，点击建筑或肉山时刻会暂停并跳转。选择与 pointer hover 分离，名单只在非触屏 `pointerenter` 与 `pointerleave` 更新 hover，键盘 focus 不写入 hover，点击切换或取消会清掉瞬态高亮。播放器提供播放暂停、倍速、眼位开关与重置，加载失败可重试，OpenDota 降级页不提供假的轨迹入口。
+- 肉山坑位几何由关键时刻与打法摘要共用 `nearestRoshanPit()`，32 格离群阈值只在时间轴中维护。
 - 赛事主源区分 `fresh / cache / stale / empty`，分别记录 Liquipedia 快照时间与 OpenDota 赛果时间；抓取失败不伪装实时，不用混合时间字段掩盖来源差异。
 - OpenDota 历史索引连续回补 90 天并支持跨轮续传，90 天窗口超过单轮 20 页时保留最新连续片段，不从缺口另一端拼接旧索引。35 天赛果以独立单局进入日历；只有双方、时间与唯一性核验通过的小局才归入 Liquipedia 系列。单局比分是 `1:0`，击杀只标击杀，系列胜负数只统计 Liquipedia 系列。
 - 比赛阵容明细统一要求正时长、胜负、10 名有效英雄选手、10 挑、至少 14 禁，由 `draftFieldsSatisfied()` 共用；完整明细才跳过重查。不完整明细刚完赛 24 小时内 30 分钟重试，其余 2 小时；系列缓存使用包含赛程输入的 v3 哈希并纳入 180 天清理。读取系列缓存和小局 id 必须经过统一结构校验与日历冲突检查；合并时可在当前核验总局数内保留缺失的旧局，越界旧局不得复活。
@@ -56,6 +58,7 @@ STRATZ 访问分成两条构建/运行路径：`src/lib/stratzApi.ts` 承担构�
 - 2026-12-18 完成 STRATZ 429 退让、OpenDota 复盘降级、迷乱奇境限时攻略与自动下线机制，并完成第二轮代码审查修复（`07edb53`、`876b21e`、`8c20267`、`79e4dff`）。
 - 2026-12-18 发布 0.9.1 版本：版本提交 `69dbec9` 已推送到 `develop`、`main` 并打标签 v0.9.1；GitHub Release https://github.com/jackbi/dota2-yizhan/releases/tag/v0.9.1 ；生产部署工作流 `50230280652` 成功，Cloudflare Worker 版本 ID `01ba5c14-11ee-427f-9ece-f75d88509be2`；线上首页、迷乱奇境活动攻略页、sitemap 与复盘 `9151211959` 已通过 HTTP 和 Codex IAB 验收，复盘页正常显示 STRATZ 数据。
 - 2026-12-18 完成迷乱奇境图片化攻略与地图回放重做，本地提交 `4ebe2e8`（活动攻略）、`645b8eb`（回放）、`918918d`（自检）；`pnpm check`、离线构建与 Codex IAB 桌面/移动端验收通过，尚未推送或部署。
+- 2026-12-18 完成迷乱奇境统计与地图回放审查修复，本地提交 `00b0ca4`（活动统计与装备目录）、`100f618`（MIT 许可）、`0759c6c`（回放渲染拆分、主题色与选择修复）、`d8d1533`（实现说明）；`pnpm check`、离线构建与 Codex IAB 桌面/移动端验收通过，尚未推送或部署。
 
 ## Docs Index
 
