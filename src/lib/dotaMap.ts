@@ -155,6 +155,33 @@ export const ROSHAN_PITS: [number, number][] = [
 	[150, 106],
 ];
 
+export interface NearestRoshanPit {
+	/** 0 = 近端坑（天辉侧），1 = 远端坑（夜魇侧）。 */
+	pit: 0 | 1;
+	side: MapSide;
+	distance: number;
+}
+
+/**
+ * 找到离坐标最近的肉山坑。
+ *
+ * 回放时间轴与打法摘要共用这一份几何判断，各自只保留时间合并规则。
+ * 坐标非有限数时沿用保守结果（近端坑、无穷远），由调用方决定是否丢弃采样。
+ */
+export function nearestRoshanPit(x: number, y: number): NearestRoshanPit {
+	if (!Number.isFinite(x) || !Number.isFinite(y)) return { pit: 0, side: 0, distance: Number.POSITIVE_INFINITY };
+	let pit: 0 | 1 = 0;
+	let best = Number.POSITIVE_INFINITY;
+	ROSHAN_PITS.forEach(([px, py], index) => {
+		const distance = Math.hypot(x - px, y - py);
+		if (distance < best) {
+			best = distance;
+			pit = index === 1 ? 1 : 0;
+		}
+	});
+	return { pit, side: pit === 0 ? 0 : 1, distance: best };
+}
+
 /**
  * 可行走区域的外框：10 万分位以上的位置点都落在这个范围内，四角是圆的——
  * 实测各方位 99 分位半径在正方向约 63 格、对角方向约 78 格，所以是个圆角方形而不是矩形。
@@ -181,18 +208,4 @@ export const BARRACKS_PER_SIDE = 6;
  */
 export function toCanvas(x: number, y: number): [number, number] {
 	return [x, GRID_SIZE - y];
-}
-
-/** 天辉 / 夜魇的标记色，与记分板一致。 */
-export const SIDE_COLOR: [string, string] = ['#4ade80', '#f87171'];
-
-/**
- * 眼位描点的填充色：**按真假眼分**，不按阵营分。
- *
- * 「一眼看出这是个假眼还是真眼」比「这是谁插的」更常被问——真眼要在对方假眼旁边才生效、
- * 假眼要躲着真眼插，这两种判断都只需要知道类型。插眼方改由描边色承载（见 `SIDE_COLOR`），
- * 于是两个信息都不用丢。认不出的类型按假眼上色。
- */
-export function wardKindColor(kind: string | null | undefined): string {
-	return kind === 'SENTRY' ? '#38bdf8' : '#4ade80';
 }

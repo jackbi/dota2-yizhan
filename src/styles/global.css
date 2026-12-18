@@ -15,6 +15,7 @@
 	--color-dota-deep: #401b19;
 	--color-dota-light: #ff8875;
 	--color-gold: #ecc080;
+	--color-gold-soft: #f5d6a6;
 	--color-gold-deep: #80542c;
 	--color-ink: #101316;
 	--color-ink-2: #13171b;
@@ -25,6 +26,27 @@
 	--color-cream: #f1f3f5;
 	--color-muted: #bbc4cc;
 	--color-faint: #9caab6;
+	/*
+	 * 活动梯度、回放阵营与地图标记共用的语义色。
+	 * Canvas 脚本通过 `getComputedStyle()` 读取这些变量，组件与数据文件不再各存一套色值。
+	 */
+	--color-radiant: #4ade80;
+	--color-radiant-alt: #34d399;
+	--color-radiant-lime: #a3e635;
+	--color-radiant-cyan: #22d3ee;
+	--color-radiant-soft: #86efac;
+	--color-dire: #f87171;
+	--color-dire-orange: #fb923c;
+	--color-dire-pink: #f472b6;
+	--color-dire-purple: #e879f9;
+	--color-dire-soft: #fca5a5;
+	--color-ward-sentry: #38bdf8;
+	--color-map-void: #0b1014;
+	--color-tier-apex: #ecc080;
+	--color-tier-strong: #ff8875;
+	--color-tier-stable: #70c9c3;
+	--color-tier-weak: #a8b4c0;
+	--color-tier-low: #c0847c;
 	--radius-xl: .45rem;
 	--radius-2xl: .5rem;
 

@@ -1,4 +1,4 @@
-import { buildingLabel, ROSHAN_PITS, type MapSide } from './dotaMap.ts';
+import { buildingLabel, nearestRoshanPit, type MapSide } from './dotaMap.ts';
 import type { MatchPlayback } from './matchReview.ts';
 
 export type ReplayMomentKind = 'fall' | 'roshan';
@@ -11,6 +11,12 @@ export interface ReplayMoment {
 	detail: string;
 	side: MapSide | null;
 }
+
+/**
+ * 真实位置采样都落在两个坑位附近；超过 32 格视为英雄/野怪等误入字段的离群点，
+ * 既不能猜成某个坑，也不该拿来做时间轴。
+ */
+const ROSHAN_PIT_SAMPLE_RADIUS = 32;
 
 /**
  * 把回放里能明确读出来的节点排成时间轴：建筑倒塌 + 肉山位置采样。
@@ -48,16 +54,9 @@ export function buildReplayMoments(playback: Pick<MatchPlayback, 'falls' | 'rosh
 		if (typeof t !== 'number' || typeof x !== 'number' || typeof y !== 'number') continue;
 		if (!Number.isFinite(t) || !Number.isFinite(x) || !Number.isFinite(y) || t < 0) continue;
 
-		let pit = 0;
-		let best = Number.POSITIVE_INFINITY;
-		ROSHAN_PITS.forEach(([px, py], pitIndex) => {
-			const distance = Math.hypot(x - px, y - py);
-			if (distance < best) {
-				best = distance;
-				pit = pitIndex;
-			}
-		});
-		if (best > 32) continue;
+		const match = nearestRoshanPit(x, y);
+		if (match.distance > ROSHAN_PIT_SAMPLE_RADIUS) continue;
+		const pit = match.pit;
 
 		const changed = pit !== lastPit || lastSampleAt === null || t - lastSampleAt > 240;
 		if (changed) {
@@ -67,7 +66,7 @@ export function buildReplayMoments(playback: Pick<MatchPlayback, 'falls' | 'rosh
 				kind: 'roshan',
 				label: pit === 0 ? '肉山出现在近端坑' : '肉山出现在远端坑',
 				detail: '位置采样，不代表击杀',
-				side: pit === 0 ? 0 : 1,
+			side: match.side,
 			});
 		}
 		lastPit = pit;

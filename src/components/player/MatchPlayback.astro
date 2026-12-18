@@ -2,6 +2,7 @@
 import type { HeroRef } from '../../lib/gameRefs';
 import { inlineJson } from '../../lib/inlineJson';
 import type { ReviewPlayer } from '../../lib/matchReview';
+import { replayPlayerColorToken } from '../../lib/replayPalette';
 import type { WardSummary } from '../../lib/wardStats';
 import Panel from './Panel.astro';
 
@@ -34,10 +35,6 @@ interface Props {
 const { matchId, durationSeconds, players, heroes, recorded, wards, source = 'stratz' } = Astro.props;
 const degraded = source === 'opendota';
 
-/** 天辉偏绿、夜魇偏红；同一份配色同时喂给名单描边与地图轨迹。 */
-const RADIANT_COLORS = ['#4ade80', '#34d399', '#a3e635', '#22d3ee', '#86efac'];
-const DIRE_COLORS = ['#f87171', '#fb923c', '#f472b6', '#e879f9', '#fca5a5'];
-
 function heroName(heroId: number): string {
 	return heroes.get(heroId)?.name ?? `英雄 #${heroId}`;
 }
@@ -45,7 +42,6 @@ function heroName(heroId: number): string {
 let radiantSeen = 0;
 let direSeen = 0;
 const metaPlayers = players.map((player) => {
-	const palette = player.isRadiant ? RADIANT_COLORS : DIRE_COLORS;
 	const index = player.isRadiant ? radiantSeen++ : direSeen++;
 	const hero = heroes.get(player.heroId);
 	const wardRow = wards?.rows.find((row) => row.heroId === player.heroId);
@@ -61,12 +57,16 @@ const metaPlayers = players.map((player) => {
 		observer: wardRow?.observer ?? 0,
 		sentry: wardRow?.sentry ?? 0,
 		taken: wardRow?.taken ?? 0,
-		color: palette[index % palette.length] ?? palette[0] ?? '#f4ebe3',
+		colorToken: replayPlayerColorToken(player.isRadiant, index),
 	};
 });
 
 const radiantPlayers = metaPlayers.filter((player) => player.isRadiant);
 const direPlayers = metaPlayers.filter((player) => !player.isRadiant);
+const rosterSections = [
+	{ side: 'radiant' as const, title: '天辉', players: radiantPlayers, sideWards: wards?.sides[0] },
+	{ side: 'dire' as const, title: '夜魇', players: direPlayers, sideWards: wards?.sides[1] },
+];
 const meta = inlineJson({ matchId, duration: durationSeconds, players: metaPlayers });
 const panelHint = degraded
 	? 'OpenDota 降级模式 · 逐秒轨迹暂缺'
@@ -79,7 +79,7 @@ const panelHint = degraded
 	<div id="replay-root" data-api={`/api/replay/${matchId}`} class="space-y-4">
 		<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
 			<div class="min-w-0">
-				<div class="relative overflow-hidden rounded-2xl border border-line bg-[#0b0f13] shadow-[inset_0_1px_0_rgba(255,255,255,.04),0_18px_50px_-30px_rgba(0,0,0,.9)]">
+				<div class="replay-canvas-frame relative overflow-hidden rounded-2xl border border-line">
 					<canvas
 						id="replay-canvas"
 						width="1024"
@@ -89,7 +89,7 @@ const panelHint = degraded
 
 					<div class="pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between gap-2">
 						<span class="inline-flex items-center gap-1.5 rounded-md border border-cream/10 bg-ink/75 px-2 py-1 text-[10px] font-semibold text-cream backdrop-blur">
-							<span class="h-1.5 w-1.5 rounded-full bg-[#4ade80]"></span>
+							<span class="h-1.5 w-1.5 rounded-full bg-radiant"></span>
 							真实坐标轨迹
 						</span>
 						<span
@@ -107,7 +107,7 @@ const panelHint = degraded
 						{
 							recorded ? (
 								<>
-									<div class="flex h-12 w-12 items-center justify-center rounded-2xl border border-dota/35 bg-dota/15 text-dota-light shadow-[0_0_36px_rgba(191,66,51,.18)]">
+									<div class="replay-gate-icon flex h-12 w-12 items-center justify-center rounded-2xl border border-dota/35 bg-dota/15 text-dota-light">
 										<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
 											<path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
 											<circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.8" />
@@ -124,7 +124,7 @@ const panelHint = degraded
 										type="button"
 										class="inline-flex items-center gap-2 rounded-lg border border-dota/60 bg-dota/20 px-4 py-2 text-sm font-medium text-dota-light transition hover:border-dota hover:bg-dota/30 disabled:cursor-wait disabled:opacity-60"
 									>
-										<span id="replay-load-spinner" hidden class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-dota-light/30 border-t-dota-light"></span>
+										<span id="replay-load-spinner" hidden class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-gold/30 border-t-gold"></span>
 										<span id="replay-load-label">载入英雄轨迹</span>
 									</button>
 									<p id="replay-hint" class="min-h-4 text-xs text-faint"></p>
@@ -209,99 +209,67 @@ const panelHint = degraded
 
 			<aside class="min-w-0 space-y-3">
 				<div id="replay-roster" class="space-y-2.5">
-					<div class="rounded-xl border border-line bg-ink-2 p-2">
-						<div class="flex items-center justify-between px-1.5 pb-2">
-							<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#86efac]">
-								<span class="h-1.5 w-1.5 rounded-full bg-[#4ade80]"></span>天辉
-							</span>
-							{
-								wards ? (
-									<span class="text-[10px] text-faint">插眼 {wards.sides[0].placed} · 反眼 {wards.sides[0].taken}</span>
-								) : null
-							}
-						</div>
-						<div class="space-y-1">
-							{
-								radiantPlayers.map((player) => (
-									<button
-										type="button"
-										data-replay-player
-										data-hero={player.heroId}
-										aria-pressed="false"
-										class="replay-player group flex w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition hover:border-line hover:bg-surface"
-										title={`${player.accountName} · 点击锁定高亮`}
-									>
-										<span class="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border border-line bg-ink">
-											{player.img ? <img src={player.img} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-full w-full object-cover object-top" /> : null}
-											<span class="absolute inset-x-0 bottom-0 h-0.5" style={`background:${player.color}`}></span>
+						{
+							rosterSections.map((section) => (
+								<div class="rounded-xl border border-line bg-ink-2 p-2">
+									<div class="flex items-center justify-between px-1.5 pb-2">
+										<span
+											class:list={[
+												'inline-flex items-center gap-1.5 text-[11px] font-semibold',
+												section.side === 'radiant' ? 'text-radiant-soft' : 'text-dire-soft',
+											]}
+										>
+											<span
+												class:list={[
+													'h-1.5 w-1.5 rounded-full',
+													section.side === 'radiant' ? 'bg-radiant' : 'bg-dire',
+												]}
+											></span>
+											{section.title}
 										</span>
-										<span class="min-w-0 flex-1">
-											<span class="block truncate text-xs font-medium text-cream">{player.name}</span>
-											<span class="mt-0.5 block truncate text-[10px] text-faint">{player.accountName}</span>
-										</span>
-										<span class="shrink-0 text-right">
-											<span class="block text-[11px] tabular-nums text-muted">{player.kills}/{player.deaths}/{player.assists}</span>
-											{
-												wards ? (
-													<span class="block text-[9px] tabular-nums text-faint">
-														眼 {player.observer + player.sentry}
-														{player.taken > 0 ? ` · 排 ${player.taken}` : ''}
-													</span>
-												) : null
-											}
-										</span>
-									</button>
-								))
-							}
-						</div>
-					</div>
-
-					<div class="rounded-xl border border-line bg-ink-2 p-2">
-						<div class="flex items-center justify-between px-1.5 pb-2">
-							<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#fca5a5]">
-								<span class="h-1.5 w-1.5 rounded-full bg-[#f87171]"></span>夜魇
-							</span>
-							{
-								wards ? (
-									<span class="text-[10px] text-faint">插眼 {wards.sides[1].placed} · 反眼 {wards.sides[1].taken}</span>
-								) : null
-							}
-						</div>
-						<div class="space-y-1">
-							{
-								direPlayers.map((player) => (
-									<button
-										type="button"
-										data-replay-player
-										data-hero={player.heroId}
-										aria-pressed="false"
-										class="replay-player group flex w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition hover:border-line hover:bg-surface"
-										title={`${player.accountName} · 点击锁定高亮`}
-									>
-										<span class="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border border-line bg-ink">
-											{player.img ? <img src={player.img} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-full w-full object-cover object-top" /> : null}
-											<span class="absolute inset-x-0 bottom-0 h-0.5" style={`background:${player.color}`}></span>
-										</span>
-										<span class="min-w-0 flex-1">
-											<span class="block truncate text-xs font-medium text-cream">{player.name}</span>
-											<span class="mt-0.5 block truncate text-[10px] text-faint">{player.accountName}</span>
-										</span>
-										<span class="shrink-0 text-right">
-											<span class="block text-[11px] tabular-nums text-muted">{player.kills}/{player.deaths}/{player.assists}</span>
-											{
-												wards ? (
-													<span class="block text-[9px] tabular-nums text-faint">
-														眼 {player.observer + player.sentry}
-														{player.taken > 0 ? ` · 排 ${player.taken}` : ''}
-													</span>
-												) : null
-											}
-										</span>
-									</button>
-								))
-							}
-						</div>
-					</div>
+										{
+											section.sideWards ? (
+												<span class="text-[10px] text-faint">
+													插眼 {section.sideWards.placed} · 反眼 {section.sideWards.taken}
+												</span>
+											) : null
+										}
+									</div>
+									<div class="space-y-1">
+										{section.players.map((player) => (
+											<button
+												type="button"
+												data-replay-player
+												data-hero={player.heroId}
+												aria-pressed="false"
+												class="replay-player group flex w-full items-center gap-2 rounded-lg border border-transparent px-1.5 py-1.5 text-left transition hover:border-line hover:bg-surface"
+												title={`${player.accountName} · 点击锁定高亮`}
+											>
+												<span class="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border border-line bg-ink">
+													{player.img ? <img src={player.img} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class="h-full w-full object-cover object-top" /> : null}
+													<span class="absolute inset-x-0 bottom-0 h-0.5" style={`background:var(${player.colorToken})`}></span>
+												</span>
+												<span class="min-w-0 flex-1">
+													<span class="block truncate text-xs font-medium text-cream">{player.name}</span>
+													<span class="mt-0.5 block truncate text-[10px] text-faint">{player.accountName}</span>
+												</span>
+												<span class="shrink-0 text-right">
+													<span class="block text-[11px] tabular-nums text-muted">{player.kills}/{player.deaths}/{player.assists}</span>
+													{
+														wards ? (
+															<span class="block text-[9px] tabular-nums text-faint">
+																眼 {player.observer + player.sentry}
+																{player.taken > 0 ? ` · 排 ${player.taken}` : ''}
+															</span>
+														) : null
+													}
+												</span>
+											</button>
+										))}
+									</div>
+								</div>
+							))
+						}
 				</div>
 
 				<div id="replay-moments" hidden class="rounded-xl border border-line bg-ink-2 p-3">
@@ -315,12 +283,12 @@ const panelHint = degraded
 				<div class="rounded-xl border border-line bg-ink-2 p-3">
 					<p class="text-[11px] font-semibold text-cream">图例</p>
 					<div class="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[10px] leading-4 text-faint">
-						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-[#4ade80] bg-ink"></i>天辉英雄</span>
-						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-[#f87171] bg-ink"></i>夜魇英雄</span>
-						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rotate-45 border border-[#4ade80] bg-[#4ade80]/30"></i>存活建筑</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-radiant bg-ink"></i>天辉英雄</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full border-2 border-dire bg-ink"></i>夜魇英雄</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rotate-45 border border-radiant bg-radiant/30"></i>存活建筑</span>
 						<span class="flex items-center gap-1.5"><i class="text-[11px] not-italic text-muted">×</i>已被推掉</span>
-						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[#38bdf8]"></i>真眼</span>
-						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-[#4ade80]"></i>假眼</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-ward-sentry"></i>真眼</span>
+						<span class="flex items-center gap-1.5"><i class="h-2.5 w-2.5 rounded-full bg-radiant"></i>假眼</span>
 					</div>
 					<p class="mt-2.5 border-t border-line pt-2 text-[10px] leading-4 text-faint">
 						底图为真实坐标示意图，不是游戏内贴图。点击地图头像或右侧名单可锁定高亮，再点一次取消。
@@ -341,6 +309,15 @@ const panelHint = degraded
 </script>
 
 <style>
+	.replay-canvas-frame {
+		background: var(--color-map-void);
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, var(--color-cream) 4%, transparent),
+			0 18px 50px -30px var(--color-ink);
+	}
+	.replay-gate-icon {
+		box-shadow: 0 0 36px color-mix(in srgb, var(--color-dota) 18%, transparent);
+	}
 	.replay-range {
 		appearance: none;
 		height: 6px;
@@ -361,7 +338,7 @@ const panelHint = degraded
 		border-radius: 50%;
 		border: 3px solid var(--color-dota);
 		background: var(--color-cream);
-		box-shadow: 0 0 0 3px rgb(191 66 51 / 0.18);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-dota) 18%, transparent);
 	}
 	.replay-range::-moz-range-thumb {
 		width: 12px;
@@ -369,14 +346,27 @@ const panelHint = degraded
 		border-radius: 50%;
 		border: 3px solid var(--color-dota);
 		background: var(--color-cream);
-		box-shadow: 0 0 0 3px rgb(191 66 51 / 0.18);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-dota) 18%, transparent);
 	}
 	.replay-player[aria-pressed='true'] {
-		border-color: rgb(236 192 128 / 0.45);
-		background: rgb(236 192 128 / 0.08);
+		border-color: color-mix(in srgb, var(--color-gold) 45%, transparent);
+		background: color-mix(in srgb, var(--color-gold) 8%, transparent);
 	}
 	.replay-player[data-hover='true'] {
-		border-color: rgb(241 243 245 / 0.16);
-		background: rgb(32 39 46 / 0.75);
+		border-color: color-mix(in srgb, var(--color-cream) 16%, transparent);
+		background: color-mix(in srgb, var(--color-surface-2) 75%, transparent);
+	}
+	.replay-moment[aria-current='true'] {
+		border-color: color-mix(in srgb, var(--color-gold) 28%, transparent);
+		background: color-mix(in srgb, var(--color-gold) 7%, transparent);
+	}
+	.replay-moment-dot[data-kind='roshan'] {
+		background: var(--color-gold);
+	}
+	.replay-moment-dot[data-side='radiant'] {
+		background: var(--color-radiant);
+	}
+	.replay-moment-dot[data-side='dire'] {
+		background: var(--color-dire);
 	}
 </style>

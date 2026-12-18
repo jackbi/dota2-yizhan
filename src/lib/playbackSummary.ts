@@ -2,7 +2,7 @@
  * 相对导入带 `.ts` 后缀：这一层要能被 `scripts/*.check.ts` 用
  * `node --experimental-strip-types` 直接加载，Node 不做后缀补全。
  */
-import { LANE_PATHS, ROSHAN_PITS } from './dotaMap.ts';
+import { LANE_PATHS, nearestRoshanPit } from './dotaMap.ts';
 import type { MatchPlayback, PlaybackWard } from './matchReview.ts';
 
 /**
@@ -163,16 +163,7 @@ function weight(event: PlaybackEvent): number {
 function summariseRoshan(flat: number[]): RoshanWindow[] {
 	const windows: RoshanWindow[] = [];
 	for (const point of toPoints(flat)) {
-		let pitIndex = 0;
-		let best = Number.POSITIVE_INFINITY;
-		ROSHAN_PITS.forEach(([px, py], index) => {
-			const distance = Math.hypot(point.x - px, point.y - py);
-			if (distance < best) {
-				best = distance;
-				pitIndex = index;
-			}
-		});
-		const pit = pitIndex === 0 ? '近端坑' : '远端坑';
+		const pit = nearestRoshanPit(point.x, point.y).pit === 0 ? '近端坑' : '远端坑';
 		const last = windows[windows.length - 1];
 		if (last && last.pit === pit && point.t - last.to <= 120) {
 			last.to = point.t;
