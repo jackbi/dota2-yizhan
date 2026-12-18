@@ -1,20 +1,20 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T16:52:16+08:00"
+updated_at: "2026-12-18T16:53:01+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "add419835512d69257706586741f19ba1a0e8274"
-head_subject: "fix(events): 修正迷乱奇境图鉴数据口径"
+recorded_head: "cfa639bbcc741088711a8e6e5d2a5742a795c871"
+head_subject: "docs(handoff): 记录迷乱奇境审查修复验收"
 upstream: null
 ahead: 0
 behind: 0
-worktree_dirty: true
-dirty_code_files: ["docs/events.md"]
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
-code_worktree_fingerprint: "1f494b97cc7eb1ea420f9d072570e005236a19196bdb39bcdfc8eee50beb5ff8"
+worktree_dirty: false
+dirty_code_files: []
+dirty_handoff_files: []
+code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
 # Project Handoff
@@ -25,7 +25,7 @@ code_worktree_fingerprint: "1f494b97cc7eb1ea420f9d072570e005236a19196bdb39bcdfc8
 
 ## Status
 
-2026-12-18，`develop`，当前功能提交 `add4198`（`fix(events): 修正迷乱奇境图鉴数据口径`），位于上一轮活动攻略提交 `e5a1928` 之后。代码、生成数据、自检、离线构建与 Codex IAB 桌面/移动端验收均完成。`docs/events.md` 与两份 handoff 正在工作区等待一个独立文档提交；尚未推送、部署、改版本号或创建 Release。
+2026-12-18，`develop`，功能提交 `add4198`（`fix(events): 修正迷乱奇境图鉴数据口径`），文档提交 `cfa639b`，位于上一轮活动攻略提交 `e5a1928` 之后。代码、生成数据、自检、离线构建、文档与 Codex IAB 桌面/移动端验收均完成；本交接只把检查点刷新到文档提交。尚未推送、部署、改版本号或创建 Release。
 
 ## Completed
 
@@ -70,14 +70,12 @@ code_worktree_fingerprint: "1f494b97cc7eb1ea420f9d072570e005236a19196bdb39bcdfc8
 
 ## Pending
 
-- 提交 `docs/events.md`、`docs/handoff/CURRENT.md` 与 `docs/handoff/STATE.md` 的文档更新。
 - 推送、发布、版本号变更和 Release 均等待后续明确授权。
 
 ## Next Steps
 
-1. 用独立 docs 提交保存本轮文档与交接，然后确认 `git status` 干净。
-2. 等待推送/发布授权；发布前重新执行目标环境构建与线上 IAB 验收。
-3. 后续若新增热修或图鉴快照，先替换两份 fixture、运行生成脚本，再核对 569/553/16、池外样本与 3 件空强化状态是否随来源变化。
+1. 等待推送/发布授权；发布前重新执行目标环境构建与线上 IAB 验收。
+2. 后续若新增热修或图鉴快照，先替换两份 fixture、运行生成脚本，再核对 569/553/16、池外样本与 3 件空强化状态是否随来源变化。
 
 ## Key Files
 
