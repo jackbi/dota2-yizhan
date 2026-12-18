@@ -1,0 +1,401 @@
+---
+import Layout from '../../layouts/Layout.astro';
+
+/**
+ * 迷乱奇境活动攻略正文。
+ *
+ * 生命周期由 `/events/[slug]` 路由与 `src/data/events.ts` 控制；这里只负责这一个活动的
+ * 正文与核对日期。新增活动时另建正文组件，不要把新内容塞进这份旧活动里。
+ */
+const checkedAt = '2026-12-18';
+
+const facts = [
+	{ label: '玩法', value: '四人合作 PvE 肉鸽', note: '可组队，也可单人匹配' },
+	{ label: '解锁', value: '暗黑狂欢最终幕', note: '解锁第一个节点即可进入' },
+	{ label: '奖励', value: '票券与局外成长', note: '主线故事与奖励免费开放' },
+	{ label: '当前难度', value: '1–5 档 + 疯魔', note: '疯魔每通关一次继续加难' },
+];
+
+const navItems = [
+	{ href: '#basics', label: '先懂循环' },
+	{ href: '#team', label: '阵容与定位' },
+	{ href: '#build', label: '纪念品与装备' },
+	{ href: '#boss', label: '高难与尾王' },
+	{ href: '#patch', label: '12·15 热修' },
+	{ href: '#sources', label: '资料来源' },
+];
+
+const roles = [
+	{
+		name: '前排与团队装',
+		heroes: '昆卡、伐木机、破晓辰星、黑暗贤者、军团指挥官、玛尔斯、朗戈',
+		core: '先站得住，再谈输出；大祭品、原力鞋 / 宽容之靴、秘术师铠甲',
+	},
+	{
+		name: '物理核心',
+		heroes: '狙击手、矮人直升机、莉娜、森海飞霞、风行者、凯、军团指挥官、昆卡',
+		core: '远程优先代达罗斯之殇与攻速鞋；近战看莫尔迪基安护足、回音战刃与吸血',
+	},
+	{
+		name: '法系与清怪',
+		heroes: '巨魔战将、斧王、昆卡、莉娜、矮人直升机、伐木机、虚无之灵、水晶室女',
+		core: '玲珑心、法术棱镜；脱手范围技能比站桩普攻更适配高难机制',
+	},
+	{
+		name: '辅助与保命',
+		heroes: '水晶室女、工程师、剧毒术士、戴泽、光之守卫、神谕者、贝格至友',
+		core: '先保证队伍有清怪与救人能力；原力鞋、大祭品、风之杖、推推与团队护甲',
+	},
+];
+
+const patchNotes = [
+	{ tone: '增强', text: '缚灵索、阿托斯之棍在本模式的冷却降到 10 秒并补了主动伤害；陨星锤、锻星炉可以吃物品强化。' },
+	{ tone: '增强', text: '物品主动技能强化上限提高；神谕者、剧毒术士、天穹守望者、风行者获得不同程度的技能或强化加强。' },
+	{ tone: '削弱', text: '玛尔斯竞技场、巨魔战将神杖飞斧、昆卡统帅朗姆酒与多项热门纪念品被收敛；凯的配装与掉落也有调整。' },
+	{ tone: '环境', text: '12 月 10 日追加贝格至友、新难度与疯魔模式。12 月 15 日这轮热修后，早期强度榜只能当上手指南。' },
+];
+
+interface GuideSource {
+	title: string;
+	date: string;
+	note: string;
+	/** 官方资讯用站内 id；外链直接给 href。 */
+	newsId?: string;
+	href?: string;
+	/** 侧栏只放两条官方入口，文案比来源列表短。 */
+	sidebarLabel?: string;
+}
+
+const sources: GuideSource[] = [
+	{
+		title: 'DOTA2 官方网站：全新 PVE 类肉鸽玩法上线，暗黑狂欢最终幕推出',
+		date: '2026-12-03',
+		newsId: '220545',
+		sidebarLabel: '暗黑狂欢最终幕与迷乱奇境上线 →',
+		note: '玩法形态、解锁条件、票券与局外成长、免费主线奖励的官方口径。',
+	},
+	{
+		title: 'DOTA2 官方网站：全新英雄贝格至友登场',
+		date: '2026-12-10',
+		newsId: '220546',
+		sidebarLabel: '贝格至友、新难度与疯魔模式 →',
+		note: '新英雄、花衣小丑与木偶王难度、疯魔模式与奖励的官方口径。',
+	},
+	{
+		title: 'NGA：[YES！RPG！] 新手向迷乱奇境攻略',
+		date: '2026-12-14',
+		href: 'https://bbs.nga.cn/read.php?tid=48101189',
+		note: '阵容分工、纪念品与装备路线、技能强化、尾王机制与局外成长的社区整理。',
+	},
+	{
+		title: 'NGA：[更新日志] 近期迷乱奇境更新汇总',
+		date: '2026-12-15',
+		href: 'https://bbs.nga.cn/read.php?tid=48107787',
+		note: '本页「热修速览」的依据；具体数值以游戏内为准。',
+	},
+	{
+		title: 'NGA：迷乱奇境大炮数值讨论 / 虚无之灵高难思路 / 木偶王减伤思路',
+		date: '2026-12-07 至 12-10',
+		href: 'https://bbs.nga.cn/read.php?tid=48056193',
+		note: '只用于交叉核对「高难先保命」「集中强化核心技能」等共性体验，未照搬单一流派。',
+	},
+];
+
+const resolvedSources = sources.map((source) => {
+	const href = source.newsId ? `/news/${source.newsId}/` : (source.href ?? '');
+	return { ...source, href };
+});
+---
+
+<Layout
+	title="迷乱奇境攻略：入门、装备与高难尾王 · DOTA2 驿站"
+	description="迷乱奇境限时活动攻略：玩法循环、阵容搭配、纪念品与技能强化、装备方向、木偶王与疯魔难度注意事项，以及 12 月 15 日热修后的时效说明。"
+	breadcrumbs={[{ name: '迷乱奇境攻略' }]}
+>
+	<article class="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+		<header class="border-b border-line pb-8">
+			<div class="flex flex-wrap items-center gap-2 text-xs">
+				<span class="rounded-md bg-dota/15 px-2 py-1 font-semibold text-dota-light">限时活动攻略</span>
+				<span class="text-faint">攻略核对 {checkedAt}</span>
+				<span class="text-faint">·</span>
+				<span class="text-faint">官方未公布结束日期</span>
+			</div>
+			<h1 class="mt-4 font-display text-3xl leading-tight text-cream sm:text-5xl">
+				迷乱奇境<span class="mt-1 block text-xl text-muted sm:text-2xl">从第一把到木偶王，先把生存和清怪做对</span>
+			</h1>
+			<p class="mt-5 max-w-3xl text-sm leading-7 text-muted sm:text-base">
+				12 月 3 日随「暗黑狂欢」最终幕上线的四人 PvE 肉鸽模式。它的核心不是把天梯出装照搬进来，
+				而是用<strong class="font-medium text-cream">阵容、纪念品、局内装备与技能强化</strong>拼出一套能过机制的组合；
+				局外成长只负责让下一把更稳。本页把官方规则与社区实战经验分开标注，并写明哪些内容会随热修过期。
+			</p>
+			<nav aria-label="攻略目录" class="mt-6 flex flex-wrap gap-2 text-xs">
+				{navItems.map((item) => (
+					<a href={item.href} class="rounded-md border border-line px-2.5 py-1.5 text-muted transition hover:border-dota/50 hover:text-cream">
+						{item.label}
+					</a>
+				))}
+			</nav>
+		</header>
+
+		<section class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="活动要点">
+			{
+				facts.map((fact) => (
+					<div class="rounded-xl border border-line bg-surface px-4 py-3.5">
+						<p class="text-xs text-faint">{fact.label}</p>
+						<p class="mt-1.5 text-sm font-semibold text-cream">{fact.value}</p>
+						<p class="mt-1 text-xs text-muted">{fact.note}</p>
+					</div>
+				))
+			}
+		</section>
+
+		<div class="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_15rem]">
+			<div class="min-w-0 space-y-10">
+				<section id="basics" class="scroll-mt-24">
+					<h2 class="font-display text-2xl text-cream">一、先搞懂一局怎么变强</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						官方把核心循环说得很直白：收集有独特效果的纪念品，购买并组合每局带特殊附魔的装备，
+						用打破常规的效果去对付同样不讲道理的敌人。局外解锁的新角色和升级会保留到后续对局，
+						所以第一把没通关很正常，关键是每一把都在推进解锁与熟练度。
+					</p>
+					<div class="mt-5 grid gap-3 md:grid-cols-3">
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<p class="text-xs font-semibold text-gold">01 · 纪念品决定玩法</p>
+							<p class="mt-2 text-sm leading-6 text-muted">
+								前期优先拿能放大主力技能、又能帮你清怪的纪念品。社区实测里，贴合英雄的纪念品不一定比通用强；
+								拿到核心后再围绕它找对应技能强化。
+							</p>
+						</div>
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<p class="text-xs font-semibold text-gold">02 · 清怪决定下限</p>
+							<p class="mt-2 text-sm leading-6 text-muted">
+								前中期最缺的是范围伤害。别只点被动或单体普攻，至少保证队伍有一到两个能稳定处理成片小怪的技能；
+								打到第三章再补单体爆发也不迟。
+							</p>
+						</div>
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<p class="text-xs font-semibold text-gold">03 · 经济和命都要留</p>
+							<p class="mt-2 text-sm leading-6 text-muted">
+								前期别为了刷完美散件把商店刷新掏空，关键刷新留给后两章。有人没命时先买命，
+								活着带走的收益比团灭后掉的钱多。BOSS 战前尤其要留至少一件保命装。
+							</p>
+						</div>
+					</div>
+					<div class="mt-4 rounded-xl border border-gold/30 bg-gold/5 p-4 text-sm leading-7 text-muted">
+						<p>
+							<strong class="text-cream">新玩家最容易忽略的一条：</strong>每张图都有时间限制。快到时先往绿色出口靠，
+							<span class="text-cream">没三星可以接受，有命被肉山或时间拖没不行</span>。部分词缀怪在前几关根本打不动，
+							该绕开就绕开，别为了一只精英把整局经济打崩。
+						</p>
+					</div>
+				</section>
+
+				<section id="team" class="scroll-mt-24">
+					<h2 class="font-display text-2xl text-cream">二、阵容与定位：先保证有前排、有清怪、有尾刀</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						社区新手攻略建议至少带两个能承担前排职责的英雄，输出端可以一主一副或双核。单人匹配同样能玩，
+						但高难更看重队伍是否凑齐了功能，而不是四个英雄各自面板有多高。下面是按功能归纳的常见人选，
+						不是强度榜；英雄解锁进度与当轮纪念品都会改变实际体验。
+					</p>
+					<div class="mt-5 space-y-3">
+						{
+							roles.map((role) => (
+								<div class="rounded-xl border border-line bg-surface p-4">
+									<div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
+										<h3 class="shrink-0 text-sm font-semibold text-gold">{role.name}</h3>
+										<p class="text-xs leading-5 text-faint">{role.heroes}</p>
+									</div>
+									<p class="mt-2 text-sm leading-6 text-muted">{role.core}</p>
+								</div>
+							))
+						}
+					</div>
+					<p class="mt-4 text-xs leading-6 text-faint">
+						说明：角色归类来自 12 月中旬社区攻略；12 月 15 日热修已经改动了一批英雄与纪念品，
+						具体强度会继续变化。新英雄贝格至友偏远程控制与先手，是否适合你的队伍要看当轮拿到的纪念品。
+					</p>
+				</section>
+
+				<section id="build" class="scroll-mt-24">
+					<h2 class="font-display text-2xl text-cream">三、纪念品、装备与强化：把资源集中到一个乘区</h2>
+					<div class="mt-4 grid gap-4 md:grid-cols-2">
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<h3 class="text-sm font-semibold text-cream">纪念品怎么选</h3>
+							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
+								<li>• 前几章先拿能立刻提升清怪或生存的纪念品，别为了凑“毕业套”空过前期。</li>
+								<li>• 社区经验提到，后续出现“随机已有纪念品”类选项时，等于给核心纪念品继续加码；前期只有一个核心时更容易集中。</li>
+								<li>• 专属纪念品不一定是答案。例如虚无之灵早期专属偏弱，通用属性或功能纪念品反而撑起了高难。</li>
+							</ul>
+						</div>
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<h3 class="text-sm font-semibold text-cream">技能与物品强化怎么点</h3>
+							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
+								<li>• 先确定这套构筑的主要伤害来源，再把强化集中到它对应的技能、冷却或范围上。</li>
+								<li>• 物品基础属性对物理核心的暴击装收益很高；法系更需要冷却与施法环境。</li>
+								<li>• 带多个插槽的核心装备适合叠同类强化；但别把所有钱都买成强化，前排一碰就碎照样过不了关。</li>
+							</ul>
+						</div>
+					</div>
+
+					<div class="mt-4 overflow-x-auto rounded-xl border border-line">
+						<table class="w-full min-w-[42rem] border-collapse text-left text-sm">
+							<thead class="bg-surface-2/70 text-xs text-faint">
+								<tr>
+									<th class="px-4 py-3 font-normal">定位</th>
+									<th class="px-4 py-3 font-normal">常见核心装 / 过渡装</th>
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-line text-muted">
+								<tr>
+									<td class="whitespace-nowrap px-4 py-3 font-medium text-cream">全队通用</td>
+									<td class="px-4 py-3 leading-6">弗拉基米尔祭品 → 瑞斯图尔奉献（大祭品）；看到折扣祭品或自身装备栏刷出时优先考虑。</td>
+								</tr>
+								<tr>
+									<td class="whitespace-nowrap px-4 py-3 font-medium text-cream">远程物理</td>
+									<td class="px-4 py-3 leading-6">代达罗斯之殇、艾莫克之足 / 深渊便鞋；雷神之锤、蝴蝶、金箍棒按局面补，尾王留一件保命或位移。</td>
+								</tr>
+								<tr>
+									<td class="whitespace-nowrap px-4 py-3 font-medium text-cream">近战物理</td>
+									<td class="px-4 py-3 leading-6">代达罗斯之殇、莫尔迪基安护足、回音战刃；吸血与肉装不能省，高难还要考虑吃机制。</td>
+								</tr>
+								<tr>
+									<td class="whitespace-nowrap px-4 py-3 font-medium text-cream">法系核心</td>
+									<td class="px-4 py-3 leading-6">玲珑心、法术棱镜；闪烁匕首、BKB、风杖这类自保位比继续堆面板更重要。</td>
+								</tr>
+								<tr>
+									<td class="whitespace-nowrap px-4 py-3 font-medium text-cream">坦克与辅助</td>
+									<td class="px-4 py-3 leading-6">原力鞋 / 宽容之靴、大祭品、秘术师铠甲；风杖、推推、团队护甲负责把队友从滚球和轮盘里捞出来。</td>
+								</tr>
+							</tbody>
+						</table>
+					</div>
+					<p class="mt-3 text-xs leading-6 text-faint">
+						装备思路来自社区新手攻略。该模式有很多只在本模式生效的附魔与古董合成，装备面板上的特殊词条有时比成品本身更关键；
+						遇到看不懂的合成先看词条，不要只看装备名字。
+					</p>
+				</section>
+
+				<section id="boss" class="scroll-mt-24">
+					<h2 class="font-display text-2xl text-cream">四、高难与木偶王：输出够用就行，先别死</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						高难与前两档是两种游戏。社区多个高难帖的共同结论是：N4 之后 BOSS 有第二阶段，机制伤害远高于小怪，
+						纯站桩物理在聚光灯、滚球和轮盘面前很难把输出打完。法系脱手技能、持续回复、护盾、位移与团队保命装优先级都会上升。
+					</p>
+					<div class="mt-5 grid gap-3 sm:grid-cols-2">
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<h3 class="text-sm font-semibold text-cream">木偶王重点机制</h3>
+							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
+								<li><strong class="text-cream">箱子：</strong>被关进箱子会锁住一件装备，清掉对应箱子才能拿回；留范围技能处理箱子。</li>
+								<li><strong class="text-cream">滚球与轮盘：</strong>高难常见减员点。提前留跳刀、风杖、推推、BKB 或团队护甲，不要等看到前摇才找按钮。</li>
+								<li><strong class="text-cream">聚光灯：</strong>场地边缘持续伤害，必须跟着安全区走。带位移或加速的英雄更从容。</li>
+								<li><strong class="text-cream">鞭子与恐惧：</strong>脚下预警圈很好躲，别因为贪一刀吃到第二段。</li>
+							</ul>
+						</div>
+						<div class="rounded-xl border border-line bg-surface p-4">
+							<h3 class="text-sm font-semibold text-cream">难度和奖励怎么看</h3>
+							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
+								<li>• 12 月 10 日更新后开放花衣小丑与木偶王（难度 5），并追加贝格至友等可用英雄。</li>
+								<li>• 在木偶王难度击败科里奥克奇，可获得百戏大王不朽套装「宇宙之王」。</li>
+								<li>• 用全部 31 个英雄在木偶王或更高难度击败 BOSS，可获得信使「混乱寰宇肉山宝宝」。</li>
+								<li>• 疯魔模式下，每次击败科里奥克奇，下一次难度都会提高，属于无上限挑战；先把 1–5 档的机制练熟再碰。</li>
+							</ul>
+						</div>
+					</div>
+					<div class="mt-4 rounded-xl border border-line bg-surface-2/40 p-4 text-sm leading-7 text-muted">
+						<p>
+							<strong class="text-cream">社区高难思路参考：</strong>有玩家用高减伤或高冷却缩减把关键保命技能压到几乎无缝，
+							也有人用脱手范围技能在躲机制时维持输出。它们共同说明的是「生存与输出时机」比面板伤害更重要，
+							并不是保证每一局都能复刻的固定答案。具体英雄强度、词条掉率与数值都可能被热修。
+						</p>
+					</div>
+				</section>
+
+				<section id="patch" class="scroll-mt-24">
+					<h2 class="font-display text-2xl text-cream">五、12 月 15 日热修速览：旧强度榜先别照抄</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						这一轮更新不仅调了英雄，也动了装备池、纪念品和强化数值。看 12 月初的攻略时，先确认它有没有按这轮更新修正。
+					</p>
+					<div class="mt-4 space-y-2.5">
+						{
+							patchNotes.map((note) => (
+								<div class="flex gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm leading-6">
+									<span
+										class:list={[
+											'mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold',
+											note.tone === '增强'
+												? 'bg-emerald-400/10 text-emerald-300'
+												: note.tone === '削弱'
+													? 'bg-red-400/10 text-red-300'
+													: 'bg-gold/10 text-gold',
+										]}
+									>
+										{note.tone}
+									</span>
+									<p class="text-muted">{note.text}</p>
+								</div>
+							))
+						}
+					</div>
+					<p class="mt-3 text-xs leading-6 text-faint">
+						本节只摘影响选择方向的变化，完整逐项改动请看
+						<a href="https://bbs.nga.cn/read.php?tid=48107787" target="_blank" rel="noopener noreferrer" class="text-dota-light hover:text-gold">NGA 更新汇总原帖 ↗</a>。
+					</p>
+				</section>
+
+				<section id="sources" class="scroll-mt-24 border-t border-line pt-8">
+					<h2 class="font-display text-xl text-cream">资料来源与时效说明</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						官方公告负责规则、奖励与版本节点；社区帖子负责实战经验，其观点不等同于官方结论。
+						本页最后核对于 {checkedAt}，暂定的本站复核截止时间为
+						<strong class="font-medium text-cream">2027 年 1 月 18 日</strong>，这不是官方活动结束日期。
+						官方若公布结束日期，或活动提前结束、热修改动足以影响本页结论，会提前下线入口并停止生成页面。
+					</p>
+					<ul class="mt-4 space-y-2.5">
+						{
+							resolvedSources.map((source) => (
+								<li class="rounded-lg border border-line bg-surface px-4 py-3">
+									<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+										<a href={source.href} class="font-medium text-cream transition hover:text-gold">
+											{source.title}
+										</a>
+										<span class="text-xs text-faint">{source.date}</span>
+									</div>
+									<p class="mt-1.5 text-xs leading-5 text-muted">{source.note}</p>
+								</li>
+							))
+						}
+					</ul>
+				</section>
+			</div>
+
+			<aside class="min-w-0 space-y-4 lg:sticky lg:top-24 lg:self-start">
+				<div class="rounded-xl border border-gold/30 bg-gold/5 p-4">
+					<p class="text-xs font-semibold text-gold">限时内容</p>
+					<p class="mt-2 text-sm leading-6 text-cream">先看这三点</p>
+					<ol class="mt-3 space-y-3 text-xs leading-5 text-muted">
+						<li><span class="font-semibold text-cream">1. 前中期堆清怪</span><br />别只顾单体输出和被动。</li>
+						<li><span class="font-semibold text-cream">2. 资源押一个核心</span><br />纪念品、技能强化、装备特效要互相放大。</li>
+						<li><span class="font-semibold text-cream">3. 高难先保命</span><br />尾王前至少留一件位移、护盾或团队救命装。</li>
+					</ol>
+				</div>
+				<div class="rounded-xl border border-line bg-surface p-4">
+					<p class="text-xs font-semibold text-cream">官方资讯</p>
+					<div class="mt-3 space-y-2.5 text-xs leading-5">
+						{
+							resolvedSources
+								.filter((source) => source.sidebarLabel)
+								.map((source) => (
+									<a href={source.href} class="block text-muted transition hover:text-gold">
+										{source.sidebarLabel}
+									</a>
+								))
+						}
+					</div>
+				</div>
+				<p class="px-1 text-[11px] leading-5 text-faint">
+					活动攻略不是常驻资料。到期后本页与首页入口会自动移除，避免过期构筑继续影响新玩家。
+				</p>
+			</aside>
+		</div>
+	</article>
+</Layout>

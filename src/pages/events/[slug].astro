@@ -1,0 +1,23 @@
+---
+import MiliGuide from '../../components/events/MiliGuide.astro';
+import { EVENTS, EVENT_GUIDE_SLUGS } from '../../data/events';
+import { activeEvents } from '../../lib/eventLifecycle';
+
+/**
+ * 限时活动攻略路由。
+ *
+ * 只在活动处于可见期时生成：`activeEvents()` 用构建时刻判断，过了官方结束时间或本站
+ * 复核截止时间，下一次构建就不再产出这个路由，首页入口同时消失。每个活动有独立正文组件，
+ * 新增时先补正文与 `EVENT_GUIDE_SLUGS`，避免误把旧活动内容挂到新地址上。
+ */
+export function getStaticPaths() {
+	return activeEvents(EVENTS)
+		.filter((event) => EVENT_GUIDE_SLUGS.has(event.slug))
+		.map((event) => ({ params: { slug: event.slug } }));
+}
+
+const { slug } = Astro.params;
+if (slug !== 'mili') return Astro.redirect('/');
+---
+
+<MiliGuide />

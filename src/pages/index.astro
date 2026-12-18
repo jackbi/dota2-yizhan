@@ -7,6 +7,8 @@ import LiveCard from '../components/LiveCard.astro';
 import PlayerCount from '../components/PlayerCount.astro';
 import { formatDay } from '../lib/format';
 import { OB_MEMBERS } from '../data/ob';
+import { EVENTS, EVENT_GUIDE_SLUGS } from '../data/events';
+import { activeEvents, eventHref } from '../lib/eventLifecycle';
 import { getTournaments } from '../lib/tournamentsApi';
 import { fetchLiveSnapshot } from '../lib/liveApi';
 import { localizeAvatars } from '../lib/avatars';
@@ -71,6 +73,7 @@ const notFinished = bundle.events.filter((e) => e.status !== 'completed');
 const upcoming = (notFinished.length > 0 ? notFinished : bundle.events).slice(0, 3);
 
 const [lead, ...moreNews] = featuredNews;
+const activeEventGuides = activeEvents(EVENTS).filter((event) => EVENT_GUIDE_SLUGS.has(event.slug));
 const matches = bundle.events.flatMap(event => event.matches);
 const next = matches.filter(m => m.status === 'upcoming' && m.startTime > now).sort((a,b) => a.startTime - b.startTime);
 const recent = matches.filter(m => m.status === 'completed').sort((a,b) => b.startTime - a.startTime);
@@ -84,13 +87,22 @@ const leaders = heroes.flatMap(hero => {
 <Layout>
 	<h1 class="sr-only">DOTA2 驿站</h1>
 	<div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-		<div class="flex items-center gap-4 border-b border-line py-3 text-sm">
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line py-3 text-sm">
 			<a href="/live/" class="flex items-center gap-2 font-semibold hover:text-dota-light">
 				<span class:list={['size-2 rounded-full', liveMembers.length ? 'bg-emerald-400':'bg-faint']}></span>
 				分屏直播 {liveMembers.length || ''}
 			</a>
 			<a href="/ob/" class="text-muted hover:text-cream">OB 大家庭</a>
-			{latestPatch && <a class="ml-auto text-gold" href={`/patches/${latestPatch.id}/`}>版本 {latestPatch.version} →</a>}
+			<div class="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+				{
+					activeEventGuides.map((event) => (
+						<a class="font-medium text-gold transition hover:text-cream" href={eventHref(event)}>
+							限时 · {event.shortTitle}攻略 →
+						</a>
+					))
+				}
+				{latestPatch && <a class="text-gold" href={`/patches/${latestPatch.id}/`}>版本 {latestPatch.version} →</a>}
+			</div>
 		</div>
 		<div class="portal">
 			<section class="min-w-0 lg:col-start-2 lg:row-start-1">
