@@ -1,19 +1,19 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T14:00:03+08:00"
+updated_at: "2026-12-18T14:00:14+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "3a31d85078c70fe24f9f8db6d6abc23a84068539"
+recorded_head: "a8e422fdfa7f66dbdab119a075b5869612c9f1f9"
 head_subject: "docs: 更新活动攻略、回放与交接说明"
 upstream: null
 ahead: 0
 behind: 0
 worktree_dirty: false
 dirty_code_files: []
-dirty_handoff_files: ["docs/handoff/CURRENT.md"]
+dirty_handoff_files: []
 code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
