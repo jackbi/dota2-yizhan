@@ -33,8 +33,15 @@ const payload = inlineJson(data);
 	<Panel title="AI 赛后分析" hint="用你自己的模型复盘这一局">
 		<p class="text-sm leading-relaxed text-muted">
 			让模型把这一局从头到尾讲一遍：胜方靠什么赢、负方输在哪、负方要怎么打才有机会赢，覆盖对线、
-			节奏与转折、团战与输出、推进与建筑、视野。
+			节奏与转折、团战与输出、推进与建筑，以及已有数据能支持的视野与轨迹。
 		</p>
+		{
+			review.source === 'opendota' ? (
+				<p class="mt-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2 text-xs leading-relaxed text-muted">
+					当前是 OpenDota 降级数据，胜率模型、三路结果、眼位与轨迹缺失；分析只使用已有数据，并会明确说明看不到的部分。
+				</p>
+			) : null
+		}
 
 		<div class="mt-3 flex flex-wrap items-center gap-3">
 			<button
@@ -50,7 +57,7 @@ const payload = inlineJson(data);
 		<div id="match-ai-result" class="mt-4 space-y-3"></div>
 
 		<p class="mt-4 border-t border-line pt-3 text-xs leading-relaxed text-faint">
-			数字（经济与经验差、胜率模型、伤害、建筑、眼位）都来自上面那份复盘数据，由本站算好再交给模型；
+			数字（经济与经验差、伤害、建筑等）都来自上面那份复盘数据，由本站算好再交给模型；
 			模型只负责措辞，不会自己给一个胜率。请求由你的浏览器直接发给<a href="/settings/" class="text-muted transition hover:text-gold">设置</a>里填的那个地址，
 			本站不经手、不落库。没配模型时这一块不会发起任何请求。
 		</p>

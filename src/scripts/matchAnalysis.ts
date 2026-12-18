@@ -31,10 +31,10 @@ import { chatErrorMessage, requestChat } from '../lib/aiChat.ts';
  * 的对象**，老条目不会自己长出新字段，页面只会安静地少一块。这条规矩在仓库里记过一次
  * （见 docs/data-sources.md 的「加头像没升版本」）。
  *
- * v3 是因为**提示词与输入换了**（加了打法与出装时间轴）：键没变的话，读者回来看到的还是上一版
- * 那段「把表格念一遍」的文字，会以为改动没生效。结构没变、内容变了，同样要作废。
+ * v3 加了打法与出装时间轴，v4 补了数据来源口径与 OpenDota 降级限制：提示词或输入换过但键没变，
+ * 读者回来看到的还是上一版那段话，会以为改动没生效。
  */
-const CACHE_KEY = 'd2s-match-ai-v3';
+const CACHE_KEY = 'd2s-match-ai-v4';
 /** 最多留几场的分析。常用浏览器会翻很多场，不留上限会一直长。 */
 const CACHE_LIMIT = 20;
 

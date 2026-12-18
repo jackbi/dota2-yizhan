@@ -24,6 +24,7 @@ interface Props {
 }
 
 const { review, heroes } = Astro.props;
+const sourceLabel = review.source === 'opendota' ? 'OpenDota（降级）' : 'STRATZ';
 
 const lead = buildLeadChart(review.minutes);
 const rate = buildRateChart(review.minutes);
@@ -49,9 +50,10 @@ const lanes = [
 	{ name: '中路', value: review.lanes.mid },
 	{ name: '下路', value: review.lanes.bottom },
 ];
+const hasLanes = lanes.some((lane) => lane.value !== null);
 ---
 
-<Panel title="复盘" hint={`${review.minutes.length} 分钟 · 数据来自 STRATZ`}>
+<Panel title="复盘" hint={`${review.minutes.length} 分钟 · 数据来自 ${sourceLabel}`}>
 	{
 		lead ? (
 			<div>
@@ -170,14 +172,16 @@ const lanes = [
 		) : null
 	}
 
-	<div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+	<div class:list={['mt-5 grid gap-3', hasLanes ? 'grid-cols-1 sm:grid-cols-4' : 'max-w-xs grid-cols-1']}>
 		{
-			lanes.map((lane) => (
-				<div class="rounded-lg border border-line bg-surface-2/50 px-3 py-2">
-					<p class="text-[11px] text-faint">{lane.name}</p>
-					<p class="mt-0.5 text-sm text-cream">{laneOutcomeLabel(lane.value)}</p>
-				</div>
-			))
+			hasLanes
+				? lanes.map((lane) => (
+						<div class="rounded-lg border border-line bg-surface-2/50 px-3 py-2">
+							<p class="text-[11px] text-faint">{lane.name}</p>
+							<p class="mt-0.5 text-sm text-cream">{laneOutcomeLabel(lane.value)}</p>
+						</div>
+					))
+				: null
 		}
 		<div class="rounded-lg border border-line bg-surface-2/50 px-3 py-2">
 			<p class="text-[11px] text-faint">一血</p>

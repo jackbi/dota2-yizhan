@@ -6,6 +6,7 @@ import type { HeroMatchups } from './draftMatchup';
 import { dayInWeek, daysCoverWeek, previousStatWeek, weekAnchorSeconds, type StatWeek } from './metaWindow';
 import { createPace } from './pace';
 import { resolveStratzEndpoint } from './stratzEndpoint';
+import { markStratzBuildRateLimited, stratzBuildRateLimited } from './stratzQuota';
 import { byStartTime, draftFieldsComplete, incompleteDetailTtlSeconds } from './matchSeries.ts';
 
 /**
@@ -19,9 +20,10 @@ import { byStartTime, draftFieldsComplete, incompleteDetailTtlSeconds } from './
  * 失败时不会联网，但有缓存就复用上次结果；完全拿不到数据时返回 null，调用方回落到
  * OpenDota 或直接不展示。
  *
- * 限速：响应头给出 8/秒、150/分、1500/时、15000/天。单看 160ms 只约束了每秒，
- * 持续补数会超过 150/分；这里按每分钟均匀到 2.5/秒（400ms 起一次请求），
- * 调用方可以并发等待响应，但请求起跑仍由这把锁依次放行。
+ * 限速：响应头给出 8/秒、150/分、1500/时、15000/天。这份额度与运行时（个人战绩、
+ * 攻略、复盘）共用。原先按 400ms 起一次可吃满 150/分，每 30 分钟一轮的重建一旦集中
+ * 补数，同一分钟的访客请求就会被 429。现在把构建侧降到 750ms（约 80/分），给交互
+ * 请求留出余量；调用方仍可并发等待响应，但请求起跑由这把锁依次放行。
  *
  * 请求头：接口前面挂着 Cloudflare，只对 `User-Agent: STRATZ_API`（官方文档指定的值）
  * 放行。实测浏览器 UA 与不带 UA 一律返回 "Just a moment..." 挑战页（HTTP 403），
@@ -78,7 +80,7 @@ export const HERO_META_WINDOW_LABEL = '上一个完整统计周';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const MIN_INTERVAL_MS = 400;
+const MIN_INTERVAL_MS = 750;
 /** 串行化限速，避免并发调用同时穿过限速窗口。 */
 const pace = createPace(MIN_INTERVAL_MS);
 
@@ -97,6 +99,7 @@ export function stratzFetchCount(): number {
 /** 查询失败返回 null：对构建来说"这个区块没有数据"永远是可接受的降级。 */
 async function query<T>(document: string, variables: Record<string, unknown>): Promise<T | null> {
 	if (OFFLINE || ENDPOINT.mode === 'none') return null;
+	if (stratzBuildRateLimited()) return null;
 	for (let attempt = 0; attempt < 3; attempt += 1) {
 		if (attempt > 0) await sleep(500 * attempt);
 		await pace();
@@ -109,9 +112,13 @@ async function query<T>(document: string, variables: Record<string, unknown>): P
 				headers: ENDPOINT.headers,
 				body: JSON.stringify({ query: document, variables }),
 			});
-			// 429、5xx，以及 Cloudflare 的挑战页都值得重试；挑战页是随机的，
-			// 而同为 403 的鉴权失败是 JSON，重试没有意义，直接放弃。
-			if (res.status === 429 || res.status >= 500) continue;
+			// 429 立即熔断，不再把同一轮里剩下几十个查询继续打向已经见底的额度。
+			if (res.status === 429) {
+				markStratzBuildRateLimited();
+				return null;
+			}
+			// 5xx 与 Cloudflare 的挑战页值得重试；同为 403 的鉴权失败是 JSON，重试没有意义。
+			if (res.status >= 500) continue;
 			if (res.status === 403 && (res.headers.get('content-type') ?? '').includes('text/html')) continue;
 			if (!res.ok) return null;
 			const body = (await res.json()) as GraphQLBody<T>;

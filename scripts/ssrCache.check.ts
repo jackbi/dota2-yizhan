@@ -145,4 +145,61 @@ const bigValue = (): string => 'x'.repeat(10 * 1024);
 	ok('并发合并与失败不缓存');
 }
 
+// 6. 过期加载失败时，只有显式给 staleMs 才允许旧值兜底；超期仍必须报错
+{
+	const originalNow = Date.now;
+	let now = 1_000_000;
+	Date.now = () => now;
+	try {
+		const cache = createCache({ maxEntries: 10, maxBytes: 10 * 1024 * 1024 });
+		let calls = 0;
+		assert.equal(await cache.cached('stale', 1_000, async () => (calls += 1, 'old')), 'old');
+		now += 2_000;
+		assert.equal(
+			await cache.cached(
+				'stale',
+				1_000,
+				async () => {
+					calls += 1;
+					throw new Error('上游限流');
+				},
+				{ staleMs: 10_000 },
+			),
+			'old',
+			'过期但仍在 staleMs 内时，加载失败要返回旧值',
+		);
+		assert.equal(calls, 2, '旧值兜底之前仍应尝试刷新一次');
+		now += 9_000;
+		await assert.rejects(
+			() =>
+				cache.cached(
+					'stale',
+					1_000,
+					async () => {
+						calls += 1;
+						throw new Error('仍不可用');
+					},
+					{ staleMs: 10_000 },
+				),
+			/仍不可用/,
+			'超过 staleMs 后不能无限挂旧值',
+		);
+
+		const strict = createCache({ maxEntries: 10, maxBytes: 10 * 1024 * 1024 });
+		await strict.cached('strict', 1_000, async () => 'old');
+		now += 2_000;
+		await assert.rejects(
+			() =>
+				strict.cached('strict', 1_000, async () => {
+					throw new Error('严格模式');
+				}),
+			/严格模式/,
+			'不传 staleMs 时保持原有的失败即抛错语义',
+		);
+	} finally {
+		Date.now = originalNow;
+	}
+	ok('staleMs：允许限流时短时兜底旧值，超期或未启用仍报错');
+}
+
 console.log(`ssrCache.check 通过（${cases} 组用例）`);

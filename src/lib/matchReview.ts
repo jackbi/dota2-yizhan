@@ -1,5 +1,6 @@
 import type { MapSide } from './dotaMap.ts';
 import { buildingLabel } from './dotaMap.ts';
+import { fetchOpenDotaReview } from './opendotaReview.ts';
 import { cached } from './ssrCache';
 import { StratzError, stratzGql as gql, stratzRuntimeConfigured } from './stratzRuntime';
 import { summarizeWards, type WardEventRaw, type WardOwner, type WardSummary } from './wardStats.ts';
@@ -28,6 +29,10 @@ import { summarizeWards, type WardEventRaw, type WardOwner, type WardSummary } f
 
 const REVIEW_TTL_MS = 30 * 60 * 1000;
 const PLAYBACK_TTL_MS = 60 * 60 * 1000;
+/** 已结束对局的复盘结果不会再变；上游限流时允许退回一天前同一场的结果。 */
+const REVIEW_STALE_MS = 24 * 60 * 60 * 1000;
+/** 降级数据只短暂记在内存里：STRATZ 恢复后尽快换回完整数据。 */
+const FALLBACK_TTL_MS = 5 * 60 * 1000;
 
 export { StratzError };
 
@@ -101,6 +106,8 @@ export interface ReviewFall {
 
 export interface MatchReview {
 	matchId: number;
+	/** 数据来源。STRATZ 限流时可能是 OpenDota 降级数据，页面必须如实标注。 */
+	source: 'stratz' | 'opendota';
 	startTime: number;
 	durationSeconds: number;
 	radiantWin: boolean | null;
@@ -405,6 +412,7 @@ function toReview(raw: RawReviewMatch): MatchReview | null {
 
 	return {
 		matchId: raw.id,
+		source: 'stratz',
 		startTime: raw.startDateTime ?? 0,
 		durationSeconds: raw.durationSeconds ?? 0,
 		radiantWin: typeof raw.didRadiantWin === 'boolean' ? raw.didRadiantWin : null,
@@ -506,28 +514,61 @@ interface RawPositionEvents {
 // ---------------------------------------------------------------- 对外
 
 /**
- * 复盘面板的数据。取不到数据返回 null；上游故障抛 `StratzError`——「这场没有复盘」
- * 与「STRATZ 挂了」在页面上要分开说。
+ * 复盘面板的数据。优先取 STRATZ；限流或故障时先吃同实例旧缓存，再降级到 OpenDota。
+ * 两边都取不到时，STRATZ 故障抛 `StratzError`，由页面区分「没有复盘」和「上游不可用」。
  */
 export async function loadMatchReview(matchId: number): Promise<MatchReview | null> {
 	// 键里带版本号：给解析后的对象加字段（v2 是 `wards` 与 `playerSlot`，v3 是对抗明细的
-	// 伤害/背包/中立物品，v4 是选手的号位与分路，v5 是购买时间轴）时必须换键。
+	// 伤害/背包/中立物品，v4 是选手的号位与分路，v5 是购买时间轴，v6 是数据来源）时必须换键。
 	// 仓库里记过「加头像没升版本」那次的教训
 	// （见 docs/data-sources.md）——内存缓存里那些旧形状的条目会缺字段，页面只会安静地少一块，
 	// 不报错。别指望缓存自己长出新字段。
-	return cached(`review:v5:match:${matchId}`, REVIEW_TTL_MS, async () => {
-		const data = await gql<{ match: RawReviewMatch | null }>(REVIEW_DOCUMENT, { id: matchId });
-		return data.match ? toReview(data.match) : null;
-	});
+	try {
+		const review = await cached(
+			`review:v6:match:${matchId}`,
+			REVIEW_TTL_MS,
+			async () => {
+				const data = await gql<{ match: RawReviewMatch | null }>(REVIEW_DOCUMENT, { id: matchId });
+				return data.match ? toReview(data.match) : null;
+			},
+			{ staleMs: REVIEW_STALE_MS },
+		);
+		if (review) return review;
+		return await loadOpenDotaFallback(matchId);
+	} catch (error) {
+		// STRATZ 限流、挑战页或网络故障时，先拿同实例里的旧 STRATZ 缓存（由 cached 处理）；
+		// 没有旧缓存才降级到 OpenDota。降级也没有时才把原始故障抛给页面。
+		const fallback = await loadOpenDotaFallback(matchId);
+		if (fallback) return fallback;
+		throw error;
+	}
+}
+
+async function loadOpenDotaFallback(matchId: number): Promise<MatchReview | null> {
+	try {
+		return await cached(
+			`review:opendota:v1:match:${matchId}`,
+			FALLBACK_TTL_MS,
+			() => fetchOpenDotaReview(matchId),
+			{ staleMs: REVIEW_STALE_MS },
+		);
+	} catch {
+		return null;
+	}
 }
 
 /** 地图回放的数据。同理：没有数据是 null（覆盖率问题），故障是抛错。 */
 export async function loadMatchPlayback(matchId: number): Promise<MatchPlayback | null> {
 	// 键里的 v2：眼位多了 `side`（按插眼方上色）。
-	return cached(`playback:v2:match:${matchId}`, PLAYBACK_TTL_MS, async () => {
-		const data = await gql<{ match: (RawReviewMatch & { playbackData?: RawPlayback | null }) | null }>(PLAYBACK_DOCUMENT, {
-			id: matchId,
-		});
-		return data.match ? toPlayback(data.match) : null;
-	});
+	return cached(
+		`playback:v2:match:${matchId}`,
+		PLAYBACK_TTL_MS,
+		async () => {
+			const data = await gql<{ match: (RawReviewMatch & { playbackData?: RawPlayback | null }) | null }>(PLAYBACK_DOCUMENT, {
+				id: matchId,
+			});
+			return data.match ? toPlayback(data.match) : null;
+		},
+		{ staleMs: REVIEW_STALE_MS },
+	);
 }

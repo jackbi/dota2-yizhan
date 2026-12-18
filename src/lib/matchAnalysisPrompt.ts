@@ -137,13 +137,13 @@ export function buildAnalysisUserPrompt(input: MatchAnalysisInput, playback?: Pl
 	const radiantRows = input.players.filter((row) => row.side === '天辉');
 	const direRows = input.players.filter((row) => row.side === '夜魇');
 	const names: Record<'天辉' | '夜魇', string> = { 天辉: input.radiantName, 夜魇: input.direName };
+	const recordedLanes = input.lanes.filter((lane) => lane.outcome !== '未记录');
+	const missingLanes = input.lanes.filter((lane) => lane.outcome === '未记录').map((lane) => lane.lane);
 
 	const lines: string[] = [
 		`对局：${input.radiantName}（天辉） vs ${input.direName}（夜魇）。`,
 		`时长 ${formatElapsed(input.durationSeconds)}，结果：${winner}，一血：${input.firstBloodTime === null ? '未记录' : formatElapsed(input.firstBloodTime)}。`,
-		'',
-		'三路结果（对线期）：',
-		...input.lanes.map((lane) => `- ${lane.lane}：${lane.outcome}`),
+		...(recordedLanes.length > 0 ? ['', '三路结果（对线期）：', ...recordedLanes.map((lane) => `- ${lane.lane}：${lane.outcome}`)] : []),
 		'',
 		'建筑（结束时还剩多少）：',
 		...input.buildings.map((side) => {
@@ -211,8 +211,19 @@ export function buildAnalysisUserPrompt(input: MatchAnalysisInput, playback?: Pl
 	// 打法那一段放在人数的后面：它回答的正是「这些人是怎么打起来的」，接在地图与账单之后最顺。
 	if (playback) lines.push('', renderPlayback(playback));
 
-	lines.push('', '口径与限制：', '- 数据来自 STRATZ 已解析的公开对局，胜负与全部数字都以它为准，不要另行推断。');
-	lines.push('- 物品只给了「成型件的购买时间」，没有逐次击杀与施法的时间点；要归因请用曲线拐点、建筑时间轴、出装时间与人员数据，归不了就明说。');
+	lines.push(
+		'',
+		'口径与限制：',
+		input.source === 'opendota'
+			? '- 基础账单来自 OpenDota 公开对局的降级数据（STRATZ 当前未返回完整复盘）。它没有胜率模型、三路结果、眼位与逐次购买时间，这些缺失不要用「均势」或常识补值。'
+			: '- 数据来自 STRATZ 已解析的公开对局，胜负与全部数字都以它为准，不要另行推断。',
+	);
+	if (input.source === 'stratz') {
+		lines.push('- 物品只给了「成型件的购买时间」，没有逐次击杀与施法的时间点；要归因请用曲线拐点、建筑时间轴、出装时间与人员数据，归不了就明说。');
+	} else {
+		lines.push('- 选手的号位与分路没有可靠样本时按未知处理；不能据此断言谁该做视野或谁该带线。');
+	}
+	if (missingLanes.length > 0) lines.push(`- ${missingLanes.join('、')}的对线结果未记录，不能判断哪一路占优。`);
 	if (playback) {
 		lines.push(
 			'- 轨迹能看出「谁在哪一段时间聚到了哪一带」，但**没有击杀与施法事件**：谁先手、谁被秒、交了什么技能，这份数据都答不了，不要编。',
@@ -221,7 +232,13 @@ export function buildAnalysisUserPrompt(input: MatchAnalysisInput, playback?: Pl
 		lines.push('- 这一局没有回放轨迹数据（STRATZ 只对下载过录像的近期对局提供），打法只能从建筑时间轴与人员数据反推，不要编出具体的位置与时间点。');
 	}
 	if (!input.curve) lines.push('- 这一局没有逐分钟曲线，节奏与转折只能从建筑时间轴和选手数据判断，不要编造时间点。');
-	if (!input.wards) lines.push('- 这一局没有眼位数据（未下载录像），视野这一角直接跳过，不要编。');
+	if (!input.wards) {
+		lines.push(
+			input.source === 'opendota'
+				? '- 当前降级数据不含眼位，视野这一角直接跳过，不要编。'
+				: '- 这一局没有眼位数据（未下载录像），视野这一角直接跳过，不要编。',
+		);
+	}
 
 	return lines.filter((line) => line !== '').join('\n');
 }

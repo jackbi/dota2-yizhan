@@ -29,9 +29,12 @@ interface Props {
 	recorded: boolean;
 	/** 视野统计；有它才在地图上说明「眼位画的是什么」，也为图例补上每人插眼数。 */
 	wards: WardSummary | null;
+	/** 当前复盘的数据来源；OpenDota 降级时不会假装 STRATZ 的逐秒轨迹可用。 */
+	source?: 'stratz' | 'opendota';
 }
 
-const { matchId, durationSeconds, players, heroes, recorded, wards } = Astro.props;
+const { matchId, durationSeconds, players, heroes, recorded, wards, source = 'stratz' } = Astro.props;
+const degraded = source === 'opendota';
 
 /**
  * 十个人的配色：天辉偏绿、夜魇偏红，**同一份表喂给图例与画布**，
@@ -68,7 +71,7 @@ const metaPlayers = players.map((player) => {
 const meta = inlineJson({ matchId, duration: durationSeconds, players: metaPlayers });
 ---
 
-<Panel title="地图回放" hint={recorded ? '英雄逐秒位置 · 眼位 · 肉山 · 建筑' : '这场没有录像数据'}>
+<Panel title="地图回放" hint={degraded ? 'OpenDota 降级模式 · 逐秒轨迹暂缺' : recorded ? '英雄逐秒位置 · 眼位 · 肉山 · 建筑' : '这场没有录像数据'}>
 	<div
 		id="replay-root"
 		data-api={`/api/replay/${matchId}`}
@@ -100,6 +103,11 @@ const meta = inlineJson({ matchId, duration: durationSeconds, players: metaPlaye
 							</button>
 							<p id="replay-hint" class="text-xs text-faint"></p>
 						</>
+					) : degraded ? (
+						<p class="max-w-md text-sm text-muted">
+							当前是 OpenDota 降级数据，逐秒位置、眼位与肉山事件仍由 STRATZ 提供。等数据源恢复后重新打开本页，
+							有录像的对局就会出现「载入英雄轨迹」。上面的复盘与对抗明细不受影响。
+						</p>
 					) : (
 						<p class="max-w-md text-sm text-muted">
 							STRATZ 只为「下载并解析过录像」的对局提供逐秒数据，而且录像有保留期。这一局没有，

@@ -1,9 +1,11 @@
 import { STRATZ_RELAY_TOKEN, STRATZ_RELAY_URL, STRATZ_TOKEN } from 'astro:env/server';
 import { pace } from './ssrCache';
+import { createCooldown, retryAfterMs } from './stratzCooldown';
 import { resolveStratzEndpoint } from './stratzEndpoint';
+import { stratzBuildRateLimited } from './stratzQuota';
 
 /**
- * 运行时（SSR）访问 STRATZ 的公共底座：解析端点、发 GraphQL、重试。
+ * 运行时（SSR）访问 STRATZ 的公共底座：解析端点、发 GraphQL、5xx/挑战页重试与 429 熔断。
  *
  * 单独抽一层是因为运行时有**两个**互不相干的用途——个人战绩页（`stratzPlayer.ts`）
  * 和开黑页之外的队伍阵容（`stratzTeamForm.ts`）。两者共用的是「怎么把一次查询发出去、
@@ -60,28 +62,38 @@ export class StratzError extends Error {
 	}
 }
 
+/**
+ * 429 后整个实例一起冷静：一次限流不是某一个页面的错，继续让其它请求排队重试只会把
+ * 同一份额度打得更空。冷却只在本 isolate 内生效，是保护层而非跨实例队列。
+ */
+const cooldown = createCooldown();
+
+function coolingMessage(remainingMs: number): string {
+	return `STRATZ 额度或频率限制（HTTP 429），约 ${Math.max(1, Math.ceil(remainingMs / 1000))} 秒后再试`;
+}
+
 interface GraphQLBody<T> {
 	data?: T | null;
 	errors?: unknown[];
 }
 
 /**
- * 发一次 GraphQL。失败重试三次（STRATZ 偶发 TLS ECONNRESET，构建期也踩过），
- * 重试耗尽后抛错——**不返回 null**，免得把上游故障当成「这个队伍不存在」缓存起来。
+ * 发一次 GraphQL。5xx 与挑战页最多重试三次，429 立即进入冷却并抛错——**不返回 null**，
+ * 免得把上游故障当成「这个队伍不存在」缓存起来。
  */
 export async function stratzGql<T>(document: string, variables: Record<string, unknown>): Promise<T> {
 	// 没配 token 也没配中转是「没开这个功能」，与请求失败不是一回事，交给调用方按未配置处理。
 	if (ENDPOINT.mode === 'none') {
 		throw new StratzError(stratzConfigProblem());
 	}
+	if (stratzBuildRateLimited()) {
+		throw new StratzError('STRATZ 额度或频率限制（HTTP 429），本轮构建已停止继续查询', { rateLimited: true });
+	}
+	const cooling = cooldown.remaining();
+	if (cooling > 0) throw new StratzError(coolingMessage(cooling), { rateLimited: true });
 
 	let lastError = '请求失败';
-	/**
-	 * **最后一次尝试**是不是 429。
-	 *
-	 * 只看最后一次：前两次撞 429、第三次换成挑战页时，该报的是挑战页。写成"整串里出现过
-	 * 429 就算额度限制"，运维会照着去查额度，而真正的原因在别处。
-	 */
+	/** 本轮是否因 429 熔断；它不是最后一次尝试的泛化状态，而是整批退让的标记。 */
 	let lastRateLimited = false;
 	for (let attempt = 0; attempt < 3; attempt += 1) {
 		if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
@@ -93,9 +105,19 @@ export async function stratzGql<T>(document: string, variables: Record<string, u
 				headers: ENDPOINT.headers,
 				body: JSON.stringify({ query: document, variables }),
 			});
-			// 429 与 5xx 值得重试；403 要读完 body 才能分辨原因（见下）。
-			if (res.status === 429 || res.status >= 500) {
-				lastRateLimited = res.status === 429;
+			/*
+			 * 429 不在一轮里重试：额度/频率限制不会因为 400ms 后重试一次就消失，连发三次
+			 * 只会挤占构建与其它访客的同一份额度。记下冷却，后续请求直接走缓存或降级。
+			 * 5xx 是偶发故障，保留重试；403 要读完 body 才能分辨原因（见下）。
+			 */
+			if (res.status === 429) {
+				lastRateLimited = true;
+				lastError = `HTTP ${res.status}`;
+				cooldown.open(retryAfterMs(res.headers.get('retry-after')));
+				break;
+			}
+			if (res.status >= 500) {
+				lastRateLimited = false;
 				lastError = `HTTP ${res.status}`;
 				continue;
 			}
@@ -131,6 +153,9 @@ export async function stratzGql<T>(document: string, variables: Record<string, u
 			lastRateLimited = false;
 			lastError = error instanceof Error ? error.message : String(error);
 		}
+	}
+	if (lastRateLimited) {
+		throw new StratzError(coolingMessage(cooldown.remaining() || 1000), { rateLimited: lastRateLimited });
 	}
 	throw new StratzError(`STRATZ 请求失败：${lastError}`, { rateLimited: lastRateLimited });
 }

@@ -70,6 +70,7 @@ const [loaded, heroMap, itemMap] = await Promise.all([
 ]);
 
 const review = loaded.ok ? loaded.review : null;
+const isFallback = review?.source === 'opendota';
 const radiantName = review?.radiantName ?? '天辉';
 const direName = review?.direName ?? '夜魇';
 const winner = review?.radiantWin === null || review?.radiantWin === undefined ? null : review.radiantWin ? radiantName : direName;
@@ -157,15 +158,27 @@ const title = `${radiantName} vs ${direName} · 对局复盘 · DOTA2 驿站`;
 				<span class="tabular-nums">对局 {matchId}</span>
 				{winner ? <span class="text-cream">{winner}获胜</span> : null}
 				<a
-					href={`https://stratz.com/matches/${matchId}`}
+					href={isFallback ? `https://www.opendota.com/matches/${matchId}` : `https://stratz.com/matches/${matchId}`}
 					target="_blank"
 					rel="noopener noreferrer"
 					class="transition hover:text-gold"
 				>
-					在 STRATZ 查看 ↗
+					{isFallback ? '在 OpenDota 查看 ↗' : '在 STRATZ 查看 ↗'}
 				</a>
 			</div>
 		</header>
+
+		{
+			isFallback ? (
+				<div class="mt-6 rounded-2xl border border-gold/35 bg-gold/10 px-5 py-4">
+					<p class="text-sm text-cream">STRATZ 暂未返回完整复盘（可能触发限流或尚未收录），本页已自动切换到 OpenDota 公开对局数据。</p>
+					<p class="mt-2 text-xs leading-relaxed text-muted">
+						对抗明细、经济与经验曲线、建筑时间轴仍可查看；STRATZ 独有的胜率模型、三路结果、眼位与逐秒轨迹暂时隐藏，
+						不会用估算值补位。数据源恢复后重新打开本页即可换回完整数据。
+					</p>
+				</div>
+			) : null
+		}
 
 		{
 			!loaded.ok ? (
@@ -196,7 +209,7 @@ const title = `${radiantName} vs ${direName} · 对局复盘 · DOTA2 驿站`;
 
 					<div class="mt-6 space-y-6">
 						{/* 明细表放最前：读者最先想知道的就是「谁打得怎么样」，再往下才是「为什么」。 */}
-						<MatchTable players={review.players} heroes={heroMap} items={itemMap} radiantWin={review.radiantWin} />
+						<MatchTable players={review.players} heroes={heroMap} items={itemMap} radiantWin={review.radiantWin} source={review.source} />
 						<MatchReviewPanel review={review} heroes={heroMap} />
 						{/* AI 分析在复盘面板之后、地图之前：数据现成、不点不请求，想深究的读者才往下走。 */}
 						<MatchAnalysis review={review} heroes={heroMap} items={itemMap} />
@@ -207,12 +220,16 @@ const title = `${radiantName} vs ${direName} · 对局复盘 · DOTA2 驿站`;
 							heroes={heroMap}
 							recorded={review.didRequestDownload}
 							wards={review.wards}
+							source={review.source}
 						/>
 					</div>
 
 					<p class="mt-6 border-t border-line pt-4 text-xs leading-relaxed text-faint">
-						数据来自 STRATZ 已解析的公开对局。地图回放画的是**按真实坐标绘制的示意图**，
-						三路、河、肉山坑与每座建筑的位置都取自对局数据本身，不是游戏内地图贴图。
+						{
+							isFallback
+								? '当前降级数据来自 OpenDota 公开对局；STRATZ 恢复后会自动换回完整复盘。'
+								: '数据来自 STRATZ 已解析的公开对局。地图回放画的是按真实坐标绘制的示意图，三路、河、肉山坑与每座建筑的位置都取自对局数据本身，不是游戏内地图贴图。'
+						}
 					</p>
 				</>
 			)

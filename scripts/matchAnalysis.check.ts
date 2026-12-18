@@ -71,6 +71,7 @@ const wards: WardSummary = {
 /** 一份 12 分钟的合成对局：曲线前段天辉领先、第 8 分钟被反超，最后又赢回来。 */
 const review: MatchReview = {
 	matchId: 9012488967,
+	source: 'stratz',
 	startTime: 1_700_000_000,
 	durationSeconds: 2130,
 	radiantWin: true,
@@ -114,6 +115,7 @@ const review: MatchReview = {
 // ---------------------------------------------------------------- 摘要
 
 const input = buildAnalysisInput(review, heroes, items);
+assert.equal(input.source, 'stratz', '正常摘要要带上 STRATZ 来源');
 assert.equal(input.radiantName, 'Team XG');
 assert.equal(input.winner, '天辉');
 assert.equal(input.lanes[0]?.outcome, '天辉碾压', '三路结果要翻成中文');
@@ -274,6 +276,7 @@ assert.match(user!.content, /当时天辉经济 \+6,000/, '推塔那一行要带
 assert.match(user!.content, /两队合计/, '要有队与队的合计，逐人表看不出谁在扛输出');
 assert.match(user!.content, /关键道具：狂战斧 6:40、黑皇杖 20:00/, '成型件要带购买时间，出装顺序说明打法窗口');
 assert.match(user!.content, /没有逐次击杀与施法的时间点/, '要交代事件流缺失，别让它假装知道过程');
+assert.match(user!.content, /数据来自 STRATZ 已解析的公开对局/, '正常复盘要在提示词里说明真实来源');
 assert.doesNotMatch(user!.content, /打法（来自逐秒位置/, '没有轨迹数据时不该出现打法那一段');
 assert.match(user!.content, /没有回放轨迹数据/, '没有轨迹时要说明，并提醒别编位置与时间点');
 assert.ok(!/undefined|NaN/.test(user!.content), '提示词里不许出现 undefined/NaN');
@@ -296,6 +299,29 @@ assert.doesNotMatch(bareUser, /天辉最大领先/, '没有曲线时不许出现
 assert.doesNotMatch(bareUser, /每 10 分钟的净变化/, '没有曲线时也不该有分段净变化');
 assert.match(bareUser, /没有逐分钟曲线|没有眼位数据/, '缺哪一块要明说，别让模型自己补');
 assert.ok(ANALYSIS_MAX_TOKENS >= 1400, '整局分析要写三大段，上限不能比阵容复盘还小');
+
+// OpenDota 降级：不能把来源说成 STRATZ，也不能把缺失的三路结果伪装成三行“未记录”。
+const fallbackInput = buildAnalysisInput(
+	{
+		...review,
+		source: 'opendota',
+		lanes: { top: null, mid: null, bottom: null },
+		minutes: [],
+		wards: null,
+		didRequestDownload: false,
+		players: review.players.map((row) => ({ ...row, position: null, lane: null, purchases: [], imp: null })),
+	},
+	heroes,
+	items,
+);
+const fallbackUser = buildAnalysisMessages(fallbackInput)[1]!.content;
+assert.match(fallbackUser, /基础账单来自 OpenDota 公开对局的降级数据/, '降级数据必须如实标注来源');
+assert.doesNotMatch(fallbackUser, /数据来自 STRATZ 已解析的公开对局/, '降级数据不能冒充 STRATZ');
+assert.doesNotMatch(fallbackUser, /三路结果（对线期）：/, '三路全缺失时不要给模型一排假空位');
+assert.match(fallbackUser, /上路、中路、下路的对线结果未记录/, '三路缺失要单独说明，不能默认均势');
+assert.match(fallbackUser, /当前降级数据不含眼位/, '缺眼位的原因要符合降级来源');
+assert.doesNotMatch(fallbackUser, /没有下载录像/, 'OpenDota 缺眼位不等于没下载录像');
+assert.match(fallbackUser, /不能据此断言谁该做视野或谁该带线/, '不能拿缺失的号位分路硬下结论');
 
 // ---------------------------------------------------------------- 回复解析
 

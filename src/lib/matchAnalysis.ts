@@ -119,6 +119,8 @@ export interface AnalysisWards {
 
 export interface MatchAnalysisInput {
 	matchId: number;
+	/** 基础复盘来自哪一边；OpenDota 降级数据没有胜率、三路、眼位与轨迹。 */
+	source: 'stratz' | 'opendota';
 	durationSeconds: number;
 	radiantName: string;
 	direName: string;
@@ -331,6 +333,7 @@ export function buildAnalysisInput(
 
 	return {
 		matchId: review.matchId,
+		source: review.source,
 		durationSeconds: review.durationSeconds,
 		radiantName: review.radiantName ?? '天辉',
 		direName: review.direName ?? '夜魇',

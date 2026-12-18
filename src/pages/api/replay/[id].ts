@@ -46,6 +46,12 @@ export const GET: APIRoute = async ({ params }) => {
 		}
 		return respond({ ok: true, playback }, 200, 3600);
 	} catch (error) {
-		return respond({ ok: false, reason: error instanceof StratzError ? error.message : '取轨迹数据失败' }, 200);
+		const reason =
+			error instanceof StratzError
+				? error.rateLimited
+					? 'STRATZ 当前触发限流，逐秒轨迹稍后再试；复盘面板仍可查看'
+					: error.message
+				: '取轨迹数据失败';
+		return respond({ ok: false, reason }, 200);
 	}
 };

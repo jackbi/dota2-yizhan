@@ -25,6 +25,15 @@ export interface CacheLimits {
 	maxBytes: number;
 }
 
+export interface CacheReadOptions {
+	/**
+	 * 过期后加载失败时，还允许多旧的值顶上来。只适合“已经定稿的展示数据”：
+	 * 对局复盘过期后若撞上上游限流，用户看几十分钟前的同一份结果，比整块不可用更好。
+	 * 不传就是原来的严格语义——失败直接把错误抛给调用方。
+	 */
+	staleMs?: number;
+}
+
 /**
  * 估算一份缓存值占多少字节。
  *
@@ -122,7 +131,12 @@ export function createCache(limits: CacheLimits) {
 	 * `load` 抛错时**不写缓存**并把错误抛给调用方：个人页要能把「上游挂了」和
 	 * 「这个玩家没有数据」区分开，不能把失败当空结果缓存下来。
 	 */
-	async function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+	async function cached<T>(
+		key: string,
+		ttlMs: number,
+		load: () => Promise<T>,
+		options: CacheReadOptions = {},
+	): Promise<T> {
 		const hit = store.get(key);
 		if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
 
@@ -134,6 +148,11 @@ export function createCache(limits: CacheLimits) {
 				const value = await load();
 				remember(key, value);
 				return value;
+			} catch (error) {
+				if (hit && options.staleMs && Date.now() - hit.at <= options.staleMs) {
+					return hit.value as T;
+				}
+				throw error;
 			} finally {
 				inflight.delete(key);
 			}

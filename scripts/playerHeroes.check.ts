@@ -298,9 +298,9 @@ const DAY = 24 * 3600 * 1000;
 		'招牌英雄的 TTL 取 24 小时：一位选手一个请求，缩短 TTL 等于把名单人数乘上刷新次数',
 	);
 	assert.match(flow, /stopReason: batchStopReason/, '熔断判据要接线，不能只写在注释里');
-	assert.match(runtime, /lastRateLimited = res\.status === 429;/, '429 必须标成额度限制，否则熔断认不出来');
+	assert.match(runtime, /lastRateLimited = true;/, '429 必须标成额度限制，否则熔断认不出来');
 	assert.match(runtime, /systemic: false/, 'GraphQL 报错要标成非整批级，否则会误停整批');
-	assert.match(runtime, /\{ rateLimited: lastRateLimited \}/, '按**最后一次**尝试分类，别把前一次的 429 带进结论');
+	assert.match(runtime, /\{ rateLimited: lastRateLimited \}/, '429 退出循环后仍要带着额度标记抛错');
 	ok('接线：TTL 与 429 标记都还在');
 }
 

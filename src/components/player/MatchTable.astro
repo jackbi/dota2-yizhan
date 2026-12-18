@@ -21,9 +21,12 @@ interface Props {
 	items: Map<number, ItemRef>;
 	/** 天辉是否获胜；null 表示上游还没给结果。 */
 	radiantWin: boolean | null;
+	/** 数据来源。OpenDota 是 STRATZ 不可用时的降级数据，必须让读者一眼看出来。 */
+	source?: 'stratz' | 'opendota';
 }
 
-const { players, heroes, items, radiantWin } = Astro.props;
+const { players, heroes, items, radiantWin, source = 'stratz' } = Astro.props;
+const sourceLabel = source === 'opendota' ? 'OpenDota（降级）' : 'STRATZ';
 
 const teams = [
 	{ radiant: true, name: '天辉', accent: 'text-[#4ade80]', dot: 'bg-[#4ade80]' },
@@ -36,6 +39,8 @@ const teams = [
 /** 条形图的定标：NW 按全场最高经济，IMP 按全场最大绝对值。 */
 const networthMax = maxValue(players.map((player) => player.networth));
 const impMax = maxAbs(players.map((player) => player.imp));
+/** OpenDota 不提供 IMP；全员缺值时整列隐藏，合计不能显示成 +0。 */
+const hasImp = players.some((player) => typeof player.imp === 'number' && Number.isFinite(player.imp));
 
 /**
  * 合计行的条形**只跟对面比**：两条合计条互相之间谁长谁短是有意义的，
@@ -45,10 +50,10 @@ const totalsNetworthMax = Math.max(teams[0]?.totals.networth ?? 0, teams[1]?.tot
 const totalsImpMax = Math.max(1, Math.abs(teams[0]?.totals.imp ?? 0), Math.abs(teams[1]?.totals.imp ?? 0));
 
 /** 列数（英雄与玩家合成第一列），队伍分隔行用它铺满整行。 */
-const COLUMNS = 10;
+const COLUMNS = hasImp ? 10 : 9;
 ---
 
-<Panel title="对抗明细" hint={`共 ${players.length} 名选手 · 数据来自 STRATZ`}>
+<Panel title="对抗明细" hint={`共 ${players.length} 名选手 · 数据来自 ${sourceLabel}`}>
 	<p class="mb-2 text-xs text-faint sm:hidden">手机上可以横向滑动查看全部列</p>
 
 	<div class="overflow-x-auto">
@@ -59,7 +64,7 @@ const COLUMNS = 10;
 					<th class="py-1 pr-2 text-left font-normal">英雄 / 玩家</th>
 					<th class="px-2 py-1 text-center font-normal">杀 / 死 / 助</th>
 					<th class="px-3 py-1 text-left font-normal">NW</th>
-					<th class="px-2 py-1 text-center font-normal">IMP</th>
+					{hasImp && <th class="px-2 py-1 text-center font-normal">IMP</th>}
 					<th class="px-2 py-1 text-center font-normal">LH / DN</th>
 					<th class="px-2 py-1 text-center font-normal">GPM / XPM</th>
 					<th class="px-2 py-1 text-right font-normal">伤</th>
@@ -123,27 +128,31 @@ const COLUMNS = 10;
 							</td>
 
 							{/* IMP 条：宽度按绝对值，正负靠颜色——负值直接当宽度会画出一个反向的条。 */}
-							<td class="px-2 py-1">
-								<span class="flex items-center gap-2">
-									<span
-										class:list={[
-											'w-8 text-right tabular-nums',
-											impTone(row.imp) === 'good' ? 'text-gold' : impTone(row.imp) === 'bad' ? 'text-muted' : 'text-faint',
-										]}
-									>
-										{row.imp === null ? '—' : signedInt(row.imp)}
-									</span>
-									<span class="h-2 w-8 overflow-hidden rounded-full bg-surface-3">
-										<span
-											class:list={[
-												'block h-full rounded-full',
-												impTone(row.imp) === 'good' ? 'bg-gold/80' : impTone(row.imp) === 'bad' ? 'bg-[#8a6ac2]' : 'bg-line',
-											]}
-											style={`width: ${signedBarWidth(row.imp ?? 0, impMax)}%`}
-										/>
-									</span>
-								</span>
-							</td>
+							{
+								hasImp && (
+									<td class="px-2 py-1">
+										<span class="flex items-center gap-2">
+											<span
+												class:list={[
+													'w-8 text-right tabular-nums',
+													impTone(row.imp) === 'good' ? 'text-gold' : impTone(row.imp) === 'bad' ? 'text-muted' : 'text-faint',
+												]}
+											>
+												{row.imp === null ? '—' : signedInt(row.imp)}
+											</span>
+											<span class="h-2 w-8 overflow-hidden rounded-full bg-surface-3">
+												<span
+													class:list={[
+														'block h-full rounded-full',
+														impTone(row.imp) === 'good' ? 'bg-gold/80' : impTone(row.imp) === 'bad' ? 'bg-[#8a6ac2]' : 'bg-line',
+													]}
+													style={`width: ${signedBarWidth(row.imp ?? 0, impMax)}%`}
+												/>
+											</span>
+										</span>
+									</td>
+								)
+							}
 
 							<td class="px-2 text-center tabular-nums text-muted">
 								{row.lastHits}
@@ -226,17 +235,21 @@ const COLUMNS = 10;
 								</span>
 							</span>
 						</td>
-						<td class="px-2">
-							<span class="flex items-center gap-2">
-								<span class="w-8 text-right tabular-nums">{signedInt(team.totals.imp)}</span>
-								<span class="h-2 w-8 overflow-hidden rounded-full bg-surface-3">
-									<span
-										class="block h-full rounded-full bg-line"
-										style={`width: ${signedBarWidth(team.totals.imp, totalsImpMax)}%`}
-									/>
-								</span>
-							</span>
-						</td>
+						{
+							hasImp && (
+								<td class="px-2">
+									<span class="flex items-center gap-2">
+										<span class="w-8 text-right tabular-nums">{signedInt(team.totals.imp)}</span>
+										<span class="h-2 w-8 overflow-hidden rounded-full bg-surface-3">
+											<span
+												class="block h-full rounded-full bg-line"
+												style={`width: ${signedBarWidth(team.totals.imp, totalsImpMax)}%`}
+											/>
+										</span>
+									</span>
+								</td>
+							)
+						}
 						<td class="px-2 text-center tabular-nums">
 							{team.totals.lastHits}
 							<span class="text-faint"> / </span>
