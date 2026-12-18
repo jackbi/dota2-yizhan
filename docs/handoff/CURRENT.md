@@ -1,19 +1,19 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T16:53:01+08:00"
+updated_at: "2026-12-18T17:06:18+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "cfa639bbcc741088711a8e6e5d2a5742a795c871"
-head_subject: "docs(handoff): 记录迷乱奇境审查修复验收"
+recorded_head: "4dbb8f0138a36ad429d2debeb7937d6524074f14"
+head_subject: "chore(release): 版本号定为 0.10.0"
 upstream: null
 ahead: 0
 behind: 0
 worktree_dirty: false
 dirty_code_files: []
-dirty_handoff_files: []
+dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
 code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
@@ -21,82 +21,86 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 ## Objective
 
-修复迷乱奇境攻略第二轮代码审查发现的 9 项口径、数据完整性与实现问题，完成重新验证并在 `develop` 本地提交；不推送、不部署、不改版本号或 Release。
+将已验收的迷乱奇境第二轮攻略更新发布为 v0.10.0，完成推送、生产部署、GitHub Release 与线上页面验收。
 
 ## Status
 
-2026-12-18，`develop`，功能提交 `add4198`（`fix(events): 修正迷乱奇境图鉴数据口径`），文档提交 `cfa639b`，位于上一轮活动攻略提交 `e5a1928` 之后。代码、生成数据、自检、离线构建、文档与 Codex IAB 桌面/移动端验收均完成；本交接只把检查点刷新到文档提交。尚未推送、部署、改版本号或创建 Release。
+2026-12-18，v0.10.0 已发布。版本提交 `4dbb8f0` 已推送到远端 develop 与 main，标签 v0.10.0 已推送，GitHub Release 已创建，生产重建工作流 `50261211096` 成功，Cloudflare Worker 当前版本为 8f2d6e98-ef89-42a3-9f99-e8780653626b。线上 https://dota2.hiwenbin.com/events/mili/ 已通过 HTTP 与 Codex 内置浏览器桌面、移动端验收；本交接文档在发布后单独提交，不改变发布标签指向。
 
 ## Completed
 
-### 1. 英雄强化完整性与缺失样本
+### 1. 迷乱奇境攻略内容
 
-- `MILI_HEROES[*].augments` 从每位英雄前 8 条统计改为图鉴完整清单，31 位英雄合计 569 条全部进入生成数据和浏览器 payload。
-- 当前快照中 553 条有难 5+ 公开胜利构筑样本，16 条没有样本。无样本条目的 `pickRate` 与 `sample` 保持 `null`，页面显示“暂无样本”，不再伪装成 0% 或 50%。
-- 每位英雄面板仍先显示前 8 条有样本的高频强化，并增加可展开的完整强化清单；凯、巨魔战将、贝格至友的同一强化 ID 多形态条目按 `id + abilityName` 完整保留，不误删形态。
-- 熊战士正式 key 与热修旧 key 同时存在时优先采用正式 key，`ursa_fury_swipes_dc_bonus_reset_time` 不再作为重复条目叠进同一位英雄。
+- 人工维护的版本强度梯队覆盖 31 位英雄，分「夯、强、稳、弱、拉」五档，明确是本站编辑判断，不使用全服通关率阈值自动计算。
+- 25 件古董总览与 31 位英雄完整古董池均已上线，每个英雄行按价格降序展示可刷古董图标。
+- 186 件纪念品图鉴、四档强化数值和 569 条英雄强化全部进入页面；其中 553 条有公开高难构筑样本，16 条保留 `null` 并明确显示“暂无样本”。
+- 纪念品按英雄展示当前英雄池、扩展池与高频强化，支持英雄切换、方向键切换、完整强化展开、纪念品搜索与四档数值查看。
 
-### 2. 纪念品当前池状态与来源缺口
+### 2. 审查口径修复
 
-- `MiliSouvenirPick` 增加 `availability: primary | flex | outside`，由生成阶段对照当前英雄池计算。
-- 玛尔斯的青蛙铃铛与朗戈的巫毒法杖只作为 `outside` 历史构筑样本保留，从当前可刷池的 8 件推荐中排除，并在英雄面板单独展示“历史构筑中的当前池外样本 / 当前池外”，不再标成“扩展池”。
-- 图鉴来源未列出猴爪、影墟水晶、扭曲锯刃的强化档位。生成器保留空数组，页面明确说明来源未列出，只展示已知名称、图标与价格，不臆造四档数值。
+- 玛尔斯的青蛙铃铛与朗戈的巫毒法杖属于历史构筑样本但当前池外，页面单列为“当前池外”，不进入当前推荐。
+- 猴爪、影墟水晶、扭曲锯刃的来源未列出强化档位，页面明确说明并仅展示名称、图标与价格。
+- 共享 fixture 类型、四档格式化与生成层排序已统一，避免服务端与浏览器展示口径漂移。
 
-### 3. 结构去重与派生位置
+### 3. 版本、推送与发布
 
-- 新增 `scripts/miliGuideFixtures.ts`，集中原始 fixture 类型与唯一熊战士热修别名；生成器和自检不再各自复制原始接口。
-- 新增 `src/lib/miliUpgradeFormat.ts`，Astro 服务端组件与浏览器脚本统一使用同一套 `0` / `0%` → `—`、档位分隔符和强化行格式化。
-- 浏览器脚本改为从生成数据导入 `MiliHeroAugment` 等类型，样本口径从内嵌 payload 的 communityBuilds 与 communityMinDifficulty 字段读取，不再写死 1,745。
-- 25 件英雄古董池的“价格降序、同价名称升序”移到生成数据阶段，页面直接消费，不再在渲染层重排。
-- 完整纪念品图鉴的 `<summary>` 已改为纯 phrasing 内容，不再直接包含块级 `<div>`。
+- `package.json` 与 `mcp/package.json` 版本号均已更新为 0.10.0，版本提交为 `4dbb8f0`（chore(release): 版本号定为 0.10.0）。
+- 远端 develop、main 与标签 v0.10.0 均已推送；`main` 通过 fast-forward 对齐 `develop`。
+- GitHub Release：https://github.com/jackbi/dota2-yizhan/releases/tag/v0.10.0 ，标题 v0.10.0，正式版且非草稿。
+- 手动触发 `.github/workflows/rebuild.yml`，运行 `50261211096`（job `155020053384`）成功；Cloudflare 上传 2,111 个文件，部署成功，当前 Worker 版本 ID 为 8f2d6e98-ef89-42a3-9f99-e8780653626b。
 
-### 4. 文档
+### 4. 线上验收
 
-- `docs/events.md` 已更新 569 条强化的 553/16 口径、`outside` 历史样本、3 件无强化档位条目、共享模块职责与新的自检范围。
+- `https://dota2.hiwenbin.com/events/mili/` 返回 HTTP 200，页面标题为“迷乱奇境攻略：强度梯队、古董池、纪念品强化与出装图鉴 · DOTA2 驿站”。
+- 线上内嵌 payload 与页面 DOM：31 位英雄、5 档强度梯队、25 件古董总览、31 行英雄古董池、186 件纪念品、569 条英雄强化。
+- 玛尔斯与朗戈在线切换正常，均显示“历史构筑中的当前池外样本 / 当前池外”；风行者完整强化 18 条中包含 1 条“暂无样本 / 公开胜利构筑中暂未出现”。
+- 搜索“扭曲锯刃”“猴爪”“影墟水晶”均得到“找到 1 / 186 件”，展开后均显示“图鉴来源未列出强化档位，当前仅展示名称、图标与价格。”
+- 图片加载：页面共 1,133 张图片，强制加载剩余懒加载图片后全部完成，破图数为 0；强度梯队 31 张、古董区 451 张全部加载。
+- 浏览器控制台：无 error 或 warn。
+- 移动端（Chrome 设备模拟 390×844、DPR 3、移动与触控）：页面 `clientWidth = scrollWidth = 390`，无整页横向溢出；英雄标签条为容器内 `overflow-x: auto` 横向滚动，搜索框、强度、古董与纪念品区域均在视口内。
 
 ## Decisions
 
-- 当前可刷纪念品推荐只展示 `primary` / `flex`；历史构筑出现但当前池外的样本另列，保留事实同时避免误导当前选择。
-- 缺失英雄强化样本必须保留 `null` 并显示“暂无样本”，不能补成 0%。图鉴来源没有强化档位的 3 件纪念品不推导或补造四档。
-- 古董池顺序、纪念品可用状态和强化缺失状态属于数据事实，在生成层完成；服务端与客户端共享展示格式化，但自检保留独立预期计算和断言。
-- 本轮只做本地提交。推送、生产发布、版本号与 GitHub Release 均未获得本轮授权。
+- 本轮为功能发布，版本号采用 0.10.0，而不是补丁版本。
+- Release 说明按「新增 / 优化 / 修复 / 其他变更」分类，末尾保留 v0.9.2...v0.10.0 完整变更链接。
+- 迷乱奇境强度梯队保持人工编辑判断，不与 Steam 通关率混为一谈。
+- 当前池外历史纪念品、缺失强化样本与来源缺失档位必须继续如实标注，不得用 0 或扩展池伪造。
+- GitHub Release 与生产部署已完成；后续发布仍遵循推送、发布、版本号与 Release 分别授权的约束。
 
 ## Risks And Blockers
 
-- 攻略仍基于固定快照：统计采集日 2026-12-18，图鉴日期 2026-12-17、客户端版本 7038。上游热修、加池或移除条目后需要替换 fixture 并重新生成。
-- 569 条是图鉴条目数，其中同一数值 ID 可因英雄双形态对应不同 `abilityName`；去重断言按 `id + abilityName`，不能改回仅按 ID 去重。
-- 离线构建仍带既有赛事数据告警：Liquipedia 主表旧快照，系列 172/218，另有 OpenDota 单局；与本轮活动修复无关。
-- 本轮没有重新抓取 Steam、图鉴站点或线上数据，也没有实体手机触控测试。
+- 无发布阻塞。后续若上游热修、英雄池或图鉴变动，需要更新 fixture、人工强度判断与生成数据后重新发布。
+- 本次线上验收使用 Codex 内置浏览器与 390×844 设备模拟，未做实体手机触控测试。
+- 生产构建仍会输出站点已有数据源状态与缓存告警，属于站点持续运行中的上游波动，不影响本次发布成功。
 
 ## Pending
 
-- 推送、发布、版本号变更和 Release 均等待后续明确授权。
+- 无待处理的发布或线上修复事项。
 
 ## Next Steps
 
-1. 等待推送/发布授权；发布前重新执行目标环境构建与线上 IAB 验收。
-2. 后续若新增热修或图鉴快照，先替换两份 fixture、运行生成脚本，再核对 569/553/16、池外样本与 3 件空强化状态是否随来源变化。
+1. 后续若迷乱奇境再次热修或加池，先更新 `scripts/fixtures/` 快照与 `src/data/miliGuideStrength.ts`，重跑生成器和 `pnpm check` 后走新版本发布。
+2. 定期检查 Cloudflare 定时重建工作流与线上活动页，活动超过 `reviewBy` 后由生命周期机制自动下线。
 
 ## Key Files
 
-- 数据生成与结构：`scripts/buildMiliGuideData.ts`、`scripts/miliGuideFixtures.ts`、`src/data/miliGuideData.ts`。
-- 展示与交互：`src/components/events/MiliGuide.astro`、`src/components/events/MiliUpgradeRows.astro`、`src/scripts/miliSouvenirBrowser.ts`、`src/lib/miliUpgradeFormat.ts`。
-- 自检：`scripts/miliGuide.check.ts`。
-- 文档：`docs/events.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
+- 版本与发布：`package.json`、`mcp/package.json`、`.github/workflows/rebuild.yml`。
+- 活动数据：`scripts/fixtures/midway-meta-stats-2026-12-18.json`、`scripts/fixtures/midway-tujian-2026-12-17.json`、`src/data/miliGuideStrength.ts`、`src/data/miliGuideData.ts`。
+- 展示与交互：`src/components/events/MiliGuide.astro`、`src/components/events/MiliSouvenirCard.astro`、`src/components/events/MiliUpgradeRows.astro`、`src/scripts/miliSouvenirBrowser.ts`、`src/lib/miliUpgradeFormat.ts`。
+- 自检与文档：`scripts/miliGuide.check.ts`、`docs/events.md`、`docs/handoff/CURRENT.md`、`docs/handoff/STATE.md`。
 
 ## Validation
 
-- `node --experimental-strip-types scripts/buildMiliGuideData.ts`：成功重建，输出 31 位英雄、25 件古董、186 件纪念品、66 件目录装备。
-- `node --experimental-strip-types scripts/miliGuide.check.ts`：11 组断言全部通过，覆盖 569 条完整强化、553 条有样本、16 条无样本、两条池外历史样本、3 件无强化档位条目、古董池数据层排序、共享格式化和静态接线。
-- 使用 pnpm 并关闭运行前依赖校验执行全仓 check：检查链通过；线上英雄俗称对账因网络隔离跳过，其余断言通过。
+- 使用 `/usr/local/bin/pnpm` 并关闭运行前依赖校验执行全仓 check：通过，包含 `scripts/miliGuide.check.ts` 11 组断言与版本号一致性检查（两边都是 0.10.0）。
 - `git diff --check`：通过。
-- `TOURNAMENTS_OFFLINE=1 ./node_modules/.bin/astro build --outDir ./node_modules/.preview-mili19`：构建成功，活动页生成；Wrangler 本机日志 EPERM 警告不影响产物。
-- Codex IAB 桌面验收（1114×1313）：31 个英雄 tab 正常渲染，默认面板已加载；payload 含 569 条强化、16 条无样本、meta 为 1,745 条/难 5+。切换到玛尔斯和朗戈时，池外历史样本独立展示“当前池外”，当前推荐中没有错误“扩展池”；朗戈完整强化展开为 16 张卡并含 1 条“暂无样本”。
-- Codex IAB 搜索与空档位验收：搜索“训练瞄准镜”得到“找到 1 / 186 件”；完整图鉴中 3 件无强化档位条目均显示“图鉴来源未列出强化档位，当前仅展示名称、图标与价格”。
-- Codex IAB 键盘验收：聚焦英雄 tab 后按 `ArrowRight`，从朗戈切到熊战士，`aria-selected`、焦点、`tabIndex` 与面板标题同步更新。
-- Codex IAB 移动端验收（390×844）：文档 `scrollWidth = innerWidth = 390`，英雄面板 `clientWidth = scrollWidth = 322`；完整强化展开后仍无横向溢出，搜索框、池外提示与完整强化卡片可达。
-- 浏览器控制台：复验期间无 error 或 warn。
-- 未验证：线上生产页面、实体手机触控、上游实时数据重抓、推送与部署结果。
+- `TOURNAMENTS_OFFLINE=1 /usr/local/bin/pnpm exec astro build -- --outDir ./node_modules/.release-0.10.0`：构建成功；实际由 Astro 写入默认 `dist`，供发布前本地产物校验。
+- Git 推送：`develop`、`main` 与标签 v0.10.0 均成功。
+- GitHub Release 回读：isDraft=false、isPrerelease=false、tagName=v0.10.0、targetCommitish=main，正文包含完整变更链接。
+- GitHub Actions：运行 `50261211096` 的安装、全仓检查、构建、Cloudflare 部署、百度与 IndexNow 推送全部成功。
+- Cloudflare 部署日志：`Uploaded 2111 of 2111 assets`，`Deployed dota2-yizhan triggers`，`Current Version ID: 8f2d6e98-ef89-42a3-9f99-e8780653626b`。
+- 线上 HTTP：`curl https://dota2.hiwenbin.com/events/mili/` 返回 HTTP 200，Cloudflare 缓存 MISS，HTML 约 1.2 MB，标题正确。
+- 线上 Codex 内置浏览器验收：结构与数据计数正确；玛尔斯、朗戈当前池外样本正常；风行者无样本强化正常；三件空强化纪念品提示正常；1,133 张图片全部加载且 0 破图；控制台无 error/warn；390×844 设备模拟无整页横向溢出。
+- 未验证：实体手机触控、其他页面的逐页回归；本次仅对发布目标活动页和其静态资源做线上验收。
 
 ## Knowledge Base References
 
