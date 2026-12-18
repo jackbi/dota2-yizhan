@@ -1,13 +1,23 @@
 ---
 import MiliItemTile from './MiliItemTile.astro';
+import MiliSouvenirCard from './MiliSouvenirCard.astro';
+import MiliUpgradeRows from './MiliUpgradeRows.astro';
 import Layout from '../../layouts/Layout.astro';
 import {
+	MILI_ANTIQUES,
+	MILI_GENERIC_AUGMENTS,
 	MILI_GUIDE_META,
 	MILI_HEROES,
-	MILI_TIERS,
-	miliTierOf,
+	MILI_SOUVENIRS,
+	MILI_TOP_SOUVENIRS,
 	type MiliHero,
 } from '../../data/miliGuideData';
+import {
+	MILI_STRENGTH_META,
+	MILI_STRENGTH_NOTES,
+	MILI_STRENGTH_TIERS,
+	type MiliStrengthTier,
+} from '../../data/miliGuideStrength';
 import { MILI_ROLE_GROUPS } from '../../data/miliGuideRoles';
 import type { TimedEventGuide } from '../../lib/eventLifecycle';
 
@@ -50,22 +60,43 @@ const facts = [
 ];
 
 const navItems = [
-	{ href: '#team', label: '英雄梯度' },
-	{ href: '#roles', label: '阵容分工' },
+	{ href: '#strength', label: '强度梯队' },
+	{ href: '#antiques', label: '古董池' },
+	{ href: '#souvenirs', label: '纪念品强化' },
+	{ href: '#performance', label: '通关表现' },
 	{ href: '#build', label: '出装图鉴' },
+	{ href: '#roles', label: '阵容分工' },
 	{ href: '#routes', label: '高难构筑' },
 	{ href: '#basics', label: '基础循环' },
 	{ href: '#boss', label: '尾王机制' },
-	{ href: '#patch', label: '12·15 热修' },
+	{ href: '#patch', label: '12·15–17 热修' },
 	{ href: '#sources', label: '来源与口径' },
 ];
 
 const heroById = new Map(MILI_HEROES.map((hero) => [hero.id, hero]));
+const antiqueByKey = new Map(MILI_ANTIQUES.map((item) => [item.key, item]));
+const souvenirByKey = new Map(MILI_SOUVENIRS.map((item) => [item.key, item]));
+const tierByHeroId = new Map<number, MiliStrengthTier>();
 
-const tiers = MILI_TIERS.map((tier) => ({
+const tieredHeroes = MILI_STRENGTH_TIERS.map((tier) => ({
 	...tier,
-	heroes: MILI_HEROES.filter((hero) => miliTierOf(hero.clear).key === tier.key),
+	heroes: tier.heroIds.map((id) => {
+		const hero = heroById.get(id);
+		if (!hero) throw new Error(`迷乱奇境强度梯队引用了不存在的英雄 id：${id}`);
+		const strengthNote = MILI_STRENGTH_NOTES[id];
+		if (!strengthNote) throw new Error(`迷乱奇境强度梯队缺少英雄 ${hero.name} 的判断说明`);
+		tierByHeroId.set(id, tier);
+		return { ...hero, strengthNote };
+	}),
 }));
+
+const editorialHeroes = tieredHeroes.flatMap((tier) => tier.heroes);
+
+function tierFor(heroId: number): MiliStrengthTier {
+	const tier = tierByHeroId.get(heroId);
+	if (!tier) throw new Error(`迷乱奇境英雄 ${heroId} 未归入强度梯队`);
+	return tier;
+}
 
 const roleCards = MILI_ROLE_GROUPS.map((role) => ({
 	...role,
@@ -84,11 +115,92 @@ const showcaseBuilds = [...MILI_HEROES]
 	})
 	.slice(0, 6);
 
+const antiqueRows = editorialHeroes.map((hero) => ({
+	hero,
+	antiques: hero.antiques
+		.map((key) => {
+			const item = antiqueByKey.get(key);
+			if (!item) throw new Error(`迷乱奇境古董池缺少 ${key}`);
+			return item;
+		})
+		.sort((left, right) => right.cost - left.cost || left.name.localeCompare(right.name, 'zh-CN')),
+}));
+
+const topSouvenirCards = MILI_TOP_SOUVENIRS.map((pick) => {
+	const item = souvenirByKey.get(pick.key);
+	if (!item) throw new Error(`迷乱奇境热门纪念品缺少 ${pick.key}`);
+	return { item, pick };
+});
+
+const genericAugments = [...MILI_GENERIC_AUGMENTS].sort(
+	(left, right) => right.pickRate - left.pickRate || left.name.localeCompare(right.name, 'zh-CN'),
+);
+
+const souvenirDictionary = Object.fromEntries(
+	MILI_SOUVENIRS.map((item) => [
+		item.key,
+		{
+			key: item.key,
+			name: item.name,
+			img: item.img,
+			cost: item.cost,
+			upgrades: item.upgrades,
+		},
+	]),
+);
+
+const heroSouvenirPayload = {
+	souvenirs: souvenirDictionary,
+	heroes: editorialHeroes.map((hero) => {
+		const primarySet = new Set(hero.souvenirPool.primary);
+		const pickMap = new Map(hero.souvenirs.map((pick) => [pick.key, pick]));
+		const poolKeys = [...new Set([...hero.souvenirPool.primary, ...hero.souvenirPool.flex])];
+		const picks = hero.souvenirs.slice(0, 8).map((pick) => ({
+			key: pick.key,
+			group: primarySet.has(pick.key) ? 'primary' : 'flex',
+			pickRate: pick.pickRate,
+			sample: pick.sample,
+		}));
+		const pool = poolKeys.map((key) => {
+			if (!souvenirByKey.has(key)) throw new Error(`${hero.name} 的纪念品池缺少 ${key}`);
+			return {
+				key,
+				group: primarySet.has(key) ? 'primary' : 'flex',
+				pickRate: pickMap.get(key)?.pickRate ?? null,
+			};
+		});
+		return {
+			id: hero.id,
+			name: hero.name,
+			img: hero.img,
+			tier: tierFor(hero.id).key,
+			clear: hero.clear,
+			picks,
+			pool,
+			augments: hero.augments,
+		};
+	}),
+};
+
+const heroSouvenirJson = JSON.stringify(heroSouvenirPayload).replace(/</g, '\\u003c');
+
 const patchNotes = [
-	{ tone: '增强', text: '缚灵索、阿托斯之棍在本模式的冷却降到 10 秒并补了主动伤害；陨星锤、锻星炉可以吃物品强化。' },
-	{ tone: '增强', text: '物品主动技能强化上限提高；神谕者、剧毒术士、天穹守望者、风行者获得不同程度的技能或强化加强。' },
-	{ tone: '削弱', text: '玛尔斯竞技场、巨魔战将神杖飞斧、昆卡统帅朗姆酒与多项热门纪念品被收敛；凯的配装与掉落也有调整。' },
-	{ tone: '环境', text: '12 月 10 日追加贝格至友、新难度与疯魔模式。12 月 15 日这轮热修后，更早的强度榜只能当上手指南。' },
+	{
+		tone: '增强',
+		text: '12·15：神谕者、剧毒术士、天穹守望者、风行者获得技能或强化加强；缚灵索、阿托斯之棍等物品主动伤害与冷却改善。',
+	},
+	{
+		tone: '增强',
+		text: '12·17：凯的暴击成长、巨魔飞斧、熊战士最大层数、水晶室女冰封伤害与剧毒术士持续伤害继续加强。',
+	},
+	{
+		tone: '削弱',
+		text: '12·15：玛尔斯竞技场、昆卡统帅朗姆酒与多项热门纪念品被收敛；12·17 朗戈的纪念品池移除巫毒法杖。',
+	},
+	{
+		tone: '环境',
+		text: '12·10 追加贝格至友、新难度与疯魔模式。强度梯队已按 12·15–17 两轮热修改写，不沿用 12 月初的旧图。',
+	},
 ];
 
 interface GuideSource {
@@ -121,7 +233,13 @@ const sources: GuideSource[] = [
 		title: 'Onyu1551/dota2-midway_helper：全服样本与高难构筑统计（MIT）',
 		date: '2026-12-18',
 		href: 'https://github.com/Onyu1551/dota2-midway_helper',
-		note: '本页英雄梯度、出场率、通关携带率与高难构筑快照的来源；Steam 连续 5,000 局样本，社区构筑截至 2026-12-17。',
+		note: '本页全服通关表现、出场率、核心装携带率与高难构筑示例的来源；Steam 连续 5,000 局样本，社区构筑截至 2026-12-17。',
+	},
+	{
+		title: '迷乱奇境图鉴：英雄池、古董、纪念品与强化数值',
+		date: '2026-12-17',
+		href: 'https://miluantujian.com/',
+		note: '31 位英雄完整古董池、186 件纪念品、569 个英雄强化与 5 项物品强化的图鉴来源；玩家整理的非官方资料，具体数值以游戏内为准。',
 	},
 	{
 		title: 'Midway of Madness：公开胜利构筑',
@@ -139,13 +257,7 @@ const sources: GuideSource[] = [
 		title: 'NGA：[更新日志] 近期迷乱奇境更新汇总',
 		date: '2026-12-15',
 		href: 'https://bbs.nga.cn/read.php?tid=48107787',
-		note: '本页「热修速览」的依据；具体数值以游戏内为准。',
-	},
-	{
-		title: 'NGA：迷乱奇境大炮数值讨论 / 虚无之灵高难思路 / 木偶王减伤思路',
-		date: '2026-12-07 至 12-10',
-		href: 'https://bbs.nga.cn/read.php?tid=48056193',
-		note: '只用于交叉核对「高难先保命」「集中强化核心技能」等共性体验，未照搬单一流派。',
+		note: '12 月 15 日热修摘要的依据；12 月 17 日追加改动与图鉴强化数值相互核对，具体以游戏内为准。',
 	},
 ];
 
@@ -156,8 +268,8 @@ const resolvedSources = sources.map((source) => {
 ---
 
 <Layout
-	title="迷乱奇境攻略：英雄梯度、出装图鉴与高难尾王 · DOTA2 驿站"
-	description="迷乱奇境限时活动攻略：用英雄头像和装备图标直接看从夯到拉的 31 位英雄梯度、通关携带率出装、高难胜利构筑，以及基础循环、木偶王与疯魔难度注意事项。"
+	title="迷乱奇境攻略：强度梯队、古董池、纪念品强化与出装图鉴 · DOTA2 驿站"
+	description="迷乱奇境限时活动攻略：用英雄头像和装备图标查看从夯到拉的版本强度梯队、31 位英雄完整古董池、纪念品强化、全服通关表现与高难出装构筑。"
 	breadcrumbs={[{ name: '迷乱奇境攻略' }]}
 >
 	<article class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -174,13 +286,13 @@ const resolvedSources = sources.map((source) => {
 				<h1 class="mt-4 font-display text-3xl leading-tight text-cream sm:text-5xl">
 					迷乱奇境
 					<span class="mt-2 block text-lg font-body font-medium text-muted sm:text-2xl">
-						先看英雄梯队，再照着装备图拼一套能通关的构筑
+						英雄强度、古董池与纪念品强化，一页按图查
 					</span>
 				</h1>
 				<p class="mt-5 max-w-3xl text-sm leading-7 text-muted">
-					别再翻一大段英雄名字和成排出装表了。下面按全服样本把 31 位英雄排成
-					<strong class="font-semibold text-gold">夯 → 拉</strong> 五档，直接看头像、通关率和出场率；
-					出装区把每位英雄最常带的 5 件核心装做成装备图鉴，还附了社区高难胜利构筑。
+					版本强度梯队改成<strong class="font-semibold text-gold">本站编辑判断</strong>，不再把全服通关率直接套成“夯到拉”；
+					通关率单独放在表现区。下面用头像与图标铺开 31 位英雄的完整古董池、纪念品池、四档强化和核心出装，
+					不用在几段纯文字里来回找名字。
 				</p>
 				<nav aria-label="攻略目录" class="mt-6 flex flex-wrap gap-2 text-xs">
 					{
@@ -209,14 +321,387 @@ const resolvedSources = sources.map((source) => {
 			}
 		</section>
 
-		<section id="team" class="mt-10 scroll-mt-24">
+		<section id="strength" class="mt-10 scroll-mt-24">
+			<div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">本站编辑判断 · {MILI_STRENGTH_META.updatedAt}</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">版本强度梯队：从夯到拉</h2>
+					<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+						综合高难机制、成型速度、生存容错、12 月 15–17 日热修与公开高难构筑，逐位英雄人工归类。
+						这不是官方榜，也不是用通关率阈值算出来的；同档内不分先后。
+					</p>
+					<div class="mt-3 flex flex-wrap gap-1.5">
+						{
+							MILI_STRENGTH_META.basis.map((basis) => (
+								<span class="rounded-md border border-line bg-ink/35 px-2 py-1 text-[10px] text-muted">{basis}</span>
+							))
+						}
+					</div>
+				</div>
+				<div class="max-w-sm shrink-0 rounded-xl border border-gold/30 bg-gold/5 px-3.5 py-3 text-xs leading-5 text-muted">
+					<p class="font-semibold text-gold">怎么读这张榜</p>
+					<p class="mt-1">
+						“夯 → 拉”只表示当前版本的高难优先级。Steam 通关率、热度和样本量另列在
+						<a href="#performance" class="text-dota-light hover:text-gold">全服通关表现</a>，避免把热门英雄直接当成强英雄。
+					</p>
+				</div>
+			</div>
+
+			<div class="mt-5 space-y-3">
+				{
+					tieredHeroes.map((tier) => (
+						<div
+							data-tier={tier.key}
+							class="grid gap-3 rounded-2xl border border-line bg-surface/75 p-3 lg:grid-cols-[8rem_minmax(0,1fr)]"
+						>
+							<div class="tier-summary flex items-center gap-3 rounded-xl border border-[color:var(--tier-accent)]/25 bg-[var(--tier-soft)] px-3 py-3 lg:flex-col lg:items-start lg:justify-center lg:px-4">
+								<span class="tier-mark font-display text-3xl leading-none text-[var(--tier-accent)] lg:text-4xl">{tier.key}</span>
+								<div>
+									<p class="text-xs font-semibold text-cream">{tier.title}</p>
+									<p class="mt-1 text-[11px] leading-4 text-muted">{tier.description}</p>
+								</div>
+							</div>
+							<div class="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+								{tier.heroes.map((hero) => (
+									<article class="group overflow-hidden rounded-xl border border-line bg-ink-2 transition duration-200 hover:-translate-y-0.5 hover:border-[color:var(--tier-accent)]/45">
+										<div class="relative aspect-[16/10] overflow-hidden bg-surface-2">
+											<img
+												src={hero.img}
+												alt={hero.name}
+												loading="lazy"
+												decoding="async"
+												referrerpolicy="no-referrer"
+												class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.05]"
+											/>
+											<div class="absolute inset-0 bg-gradient-to-t from-ink via-ink/10 to-transparent"></div>
+										</div>
+										<div class="p-2.5">
+											<h3 class="truncate text-sm font-semibold text-cream">{hero.name}</h3>
+											<p class="mt-1 line-clamp-2 min-h-10 text-[10px] leading-5 text-muted">{hero.strengthNote}</p>
+											<p class="mt-1.5 text-[9px] leading-4 text-faint tabular-nums">
+												参考通关率 {hero.clear.toFixed(1)}%
+											</p>
+										</div>
+									</article>
+								))}
+							</div>
+						</div>
+					))
+				}
+			</div>
+
+			<div class="mt-4 rounded-xl border border-line bg-surface/60 px-4 py-3 text-xs leading-5 text-faint">
+				<strong class="font-semibold text-muted">为什么不用通关率直接排：</strong>
+				Steam 样本会把英雄热度、玩家熟练度和低难度对局一起算进去。例如狙击手出场样本很大，天穹守望者样本小得多；
+				两者放同一张“强度榜”时，需要额外判断机制和热修，而不是拿百分比当答案。
+			</div>
+		</section>
+
+		<section id="antiques" class="mt-10 scroll-mt-24">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">25 件古董 · 31 位英雄完整池</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">古董池子：每位英雄能刷到什么</h2>
+					<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+						先看 25 件古董总览，再按英雄查整行图标。这里展示的是游戏静态池里该英雄可刷到的全部古董，
+						不是通关携带率排行；每行 11–16 件，按价格从高到低排列。
+					</p>
+				</div>
+				<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+					图鉴核对 <span class="text-cream">{MILI_GUIDE_META.tujianBuilt}</span> · 版本 {MILI_GUIDE_META.tujianGameVersion}
+				</div>
+			</div>
+
+			<div class="mt-5 rounded-2xl border border-line bg-surface/65 p-3.5">
+				<div class="flex items-baseline justify-between gap-2">
+					<h3 class="text-sm font-semibold text-cream">25 件古董总览</h3>
+					<span class="text-[10px] text-faint">图标与名称用于对照下方英雄池</span>
+				</div>
+				<div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+					{
+						MILI_ANTIQUES.map((item) => (
+							<div class="flex min-w-0 items-center gap-2 rounded-lg border border-line/75 bg-ink/35 p-2" title={`${item.name} · ${item.cost.toLocaleString('zh-CN')} 金`}>
+								<img
+									src={item.img}
+									alt={item.name}
+									width="40"
+									height="30"
+									loading="lazy"
+									decoding="async"
+									class="h-8 w-10 shrink-0 rounded border border-line/80 bg-ink-2 object-contain p-0.5"
+								/>
+								<div class="min-w-0">
+									<p class="truncate text-[11px] font-medium leading-4 text-cream">{item.name}</p>
+									<p class="text-[10px] leading-4 text-faint tabular-nums">{item.cost.toLocaleString('zh-CN')}</p>
+								</div>
+							</div>
+						))
+					}
+				</div>
+			</div>
+
+			<div class="mt-4 overflow-hidden rounded-2xl border border-line bg-surface/65">
+				<div class="hidden grid-cols-[9.5rem_minmax(0,1fr)] gap-2 border-b border-line bg-ink/35 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-faint sm:grid">
+					<span>英雄</span>
+					<span>可刷古董池</span>
+				</div>
+				<div class="divide-y divide-line/70">
+					{
+						antiqueRows.map(({ hero, antiques }) => (
+							<div class="grid items-center gap-2 px-3 py-2.5 sm:grid-cols-[9.5rem_minmax(0,1fr)]">
+								<div class="flex min-w-0 items-center gap-2.5">
+									<img
+										src={hero.img}
+										alt={hero.name}
+										width="52"
+										height="32"
+										loading="lazy"
+										decoding="async"
+										referrerpolicy="no-referrer"
+										class="h-8 w-12 shrink-0 rounded-md border border-line/80 bg-ink-2 object-cover object-top"
+									/>
+									<div class="min-w-0">
+										<p class="truncate text-xs font-semibold text-cream">{hero.name}</p>
+										<p class="text-[10px] text-faint tabular-nums">{antiques.length} 件 · 强度 {tierFor(hero.id).key}</p>
+									</div>
+								</div>
+								<div class="flex flex-wrap gap-1.5">
+									{antiques.map((item) => (
+										<div
+											class="flex h-9 w-12 items-center justify-center rounded-md border border-line/80 bg-ink-2 p-1 transition hover:border-gold/55"
+											title={`${item.name} · ${item.cost.toLocaleString('zh-CN')} 金`}
+										>
+											<img
+												src={item.img}
+												alt={item.name}
+												loading="lazy"
+												decoding="async"
+												class="h-full w-full object-contain"
+											/>
+										</div>
+									))}
+								</div>
+							</div>
+						))
+					}
+				</div>
+			</div>
+			<p class="mt-3 text-xs leading-5 text-faint">
+				古董池来自游戏静态映射与迷乱奇境图鉴（核对日 {MILI_GUIDE_META.tujianBuilt}），商店与掉落仍以游戏内为准。
+				同一件古董可能同时出现在多位英雄池中，这不表示掉率相同。
+			</p>
+		</section>
+
+		<section id="souvenirs" class="mt-10 scroll-mt-24">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">186 件图鉴 · 四档强化数值</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">纪念品与强化：按图挑核心，再看升级</h2>
+					<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+						“选取率”来自 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条难 {MILI_GUIDE_META.communityMinDifficulty}+
+						公开胜利构筑，是该纪念品或强化被带进通关构筑的比例，不是它的胜率。
+						强化数值按“普通 / 罕见 / 稀有 / 传说”四档排列。
+					</p>
+				</div>
+				<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+					图鉴 <span class="text-cream">{MILI_GUIDE_META.souvenirCount}</span> 件 · 英雄强化 <span class="text-cream">{MILI_GUIDE_META.heroAugmentCount}</span> 个
+				</div>
+			</div>
+
+			<div class="mt-5">
+				<div class="flex flex-wrap items-baseline justify-between gap-2">
+					<h3 class="font-display text-xl text-cream">难 5+ 最常选的前 12 件纪念品</h3>
+					<span class="text-[10px] text-faint">四档顺序：普通 / 罕见 / 稀有 / 传说；“—” 表示该档无数值</span>
+				</div>
+				<div class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+					{
+						topSouvenirCards.map(({ item, pick }) => (
+							<MiliSouvenirCard
+								item={item}
+								pickRate={pick.pickRate}
+								sample={pick.sample}
+								total={pick.total}
+								upgradeLimit={6}
+							/>
+						))
+					}
+				</div>
+			</div>
+
+			<div
+				data-mili-souvenir-app
+				class="mt-8 rounded-2xl border border-line bg-surface/75 p-4 sm:p-5"
+			>
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+					<div>
+						<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">按英雄切换</p>
+						<h3 class="mt-1 font-display text-xl text-cream">这个英雄能刷什么纪念品，先强化什么</h3>
+					</div>
+					<p class="text-[11px] text-faint">点英雄头像切换，支持方向键</p>
+				</div>
+
+				<div
+					role="tablist"
+					aria-label="选择英雄查看纪念品池与强化"
+					class="mt-3 flex gap-1.5 overflow-x-auto pb-2"
+				>
+					{
+						editorialHeroes.map((hero, index) => (
+							<button
+								type="button"
+								id={`mili-hero-tab-${hero.id}`}
+								data-mili-hero-button
+								data-hero-id={hero.id}
+								role="tab"
+								aria-controls="mili-hero-souvenir-panel"
+								aria-selected={index === 0 ? 'true' : 'false'}
+								tabindex={index === 0 ? 0 : -1}
+								class:list={[
+									'shrink-0 rounded-lg border border-line bg-ink/35 px-2 py-1.5 text-center transition hover:border-gold/45',
+									index === 0 && 'border-gold/70 bg-gold/10',
+								]}
+								title={`${hero.name} · 编辑强度 ${tierFor(hero.id).key}`}
+							>
+								<img
+									src={hero.img}
+									alt=""
+									width="42"
+									height="26"
+									loading="lazy"
+									decoding="async"
+									referrerpolicy="no-referrer"
+									class="h-7 w-11 rounded object-cover object-top"
+								/>
+								<span class="mt-1 block max-w-14 truncate text-[10px] text-muted">{hero.name}</span>
+							</button>
+						))
+					}
+				</div>
+
+				<div
+					id="mili-hero-souvenir-panel"
+					data-mili-hero-panel
+					role="tabpanel"
+					aria-labelledby={`mili-hero-tab-${editorialHeroes[0]?.id}`}
+					class="mt-3 min-w-0 rounded-xl border border-line bg-ink/25 p-3 sm:p-4"
+				>
+					<p class="text-sm text-muted">正在载入英雄纪念品与强化…</p>
+				</div>
+				<noscript>
+					<p class="mt-2 text-xs leading-5 text-faint">
+						当前浏览器未启用脚本，英雄切换面板不会展开；上方热门纪念品与下方完整图鉴仍可查看。
+					</p>
+				</noscript>
+			</div>
+
+			<details class="group mt-5 rounded-2xl border border-line bg-surface/65 open:bg-surface/85">
+				<summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
+					<div>
+						<p class="text-sm font-semibold text-cream">完整纪念品图鉴与强化 · {MILI_GUIDE_META.souvenirCount} 件</p>
+						<p class="mt-1 text-[11px] text-faint">点开任意一件查看四档强化，或先搜索名称</p>
+					</div>
+					<span class="rounded-md border border-line bg-ink/40 px-2 py-1 text-[10px] text-muted transition group-open:border-gold/40 group-open:text-gold">
+						展开全部
+					</span>
+				</summary>
+				<div class="border-t border-line px-4 py-3.5">
+					<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+						<label class="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-ink/55 px-2.5 py-2 focus-within:border-gold/55">
+							<span class="text-xs text-faint">搜索</span>
+							<input
+								type="search"
+								data-mili-souvenir-search
+								placeholder="输入纪念品名称，例如 训练瞄准镜"
+								class="min-w-0 flex-1 bg-transparent text-xs text-cream outline-none placeholder:text-faint/70"
+							/>
+						</label>
+						<p data-mili-souvenir-count class="shrink-0 text-[11px] text-faint tabular-nums">
+							共 {MILI_SOUVENIRS.length} 件
+						</p>
+					</div>
+					<div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+						{
+							MILI_SOUVENIRS.map((item) => {
+								const upgradeRows = item.upgrades.flatMap((upgrade) => upgrade.rows);
+								return (
+									<details
+										data-mili-souvenir-item
+										data-search={`${item.name} ${item.key}`.toLowerCase()}
+										class="min-w-0 rounded-lg border border-line/80 bg-ink/35 open:border-gold/35"
+									>
+										<summary class="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2">
+											<img
+												src={item.img}
+												alt={item.name}
+												width="36"
+												height="36"
+												loading="lazy"
+												decoding="async"
+												class="h-9 w-9 shrink-0 rounded-md border border-line/80 bg-ink-2 object-contain p-1"
+											/>
+											<span class="min-w-0 flex-1 truncate text-xs font-medium text-cream">{item.name}</span>
+											<span class="shrink-0 text-[10px] text-gold tabular-nums">
+												{item.globalPickRate === null ? '—' : `${item.globalPickRate.toFixed(1)}%`}
+											</span>
+										</summary>
+										<div class="border-t border-line/70 px-2.5 py-2.5">
+											<p class="mb-2 text-[10px] leading-4 text-faint tabular-nums">
+												价格 {item.cost.toLocaleString('zh-CN')}
+												{item.globalPickRate !== null ? ` · 难 5+ 选取 ${item.globalPickRate.toFixed(1)}%` : ' · 暂无高难选取样本'}
+											</p>
+											{upgradeRows.length > 0 ? (
+												<MiliUpgradeRows rows={upgradeRows} />
+											) : (
+												<p class="text-[10px] leading-4 text-faint">图鉴暂未列出强化档位。</p>
+											)}
+										</div>
+									</details>
+								);
+							})
+						}
+					</div>
+				</div>
+			</details>
+
+			<div class="mt-5 rounded-2xl border border-line bg-surface/65 p-4">
+				<div class="flex flex-wrap items-baseline justify-between gap-2">
+					<div>
+						<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">物品强化</p>
+						<h3 class="mt-1 font-display text-xl text-cream">5 项通用物品强化</h3>
+					</div>
+					<span class="text-[10px] text-faint">来自难 5+ 公开胜利构筑，不是胜率</span>
+				</div>
+				<div class="mt-3 grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+					{
+						genericAugments.map((augment) => (
+							<article class="rounded-xl border border-line bg-ink/35 p-3">
+								<div class="flex items-start justify-between gap-2">
+									<h4 class="text-sm font-semibold text-cream">{augment.name}</h4>
+									<span class="shrink-0 text-xs font-semibold text-gold tabular-nums">
+										{augment.sample > 0 ? `${augment.pickRate.toFixed(1)}%` : '暂无样本'}
+									</span>
+								</div>
+								<p class="mt-0.5 text-[10px] text-faint tabular-nums">
+									{augment.sample > 0 ? `难 5+ 选取 · ${augment.sample}/${augment.total}` : '公开胜利构筑中暂未出现'}
+								</p>
+								<div class="mt-2.5">
+									<MiliUpgradeRows rows={augment.rows} />
+								</div>
+							</article>
+						))
+					}
+				</div>
+			</div>
+		</section>
+
+		<section id="performance" class="mt-10 scroll-mt-24">
 			<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 				<div>
-					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">全服样本 · 从夯到拉</p>
-					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">英雄梯度榜</h2>
-					<p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-						按全模式通关率排序。每张卡都有英雄头像、排名、通关率、出场率与样本量，
-						下面三枚小图标是该英雄通关局里携带率最高的核心装。
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">Steam 样本 · 只描述表现</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">全服通关表现：不是强度公式</h2>
+					<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+						按全模式通关率排序，保留通关率、出场率、样本人次与高难构筑数。
+						它会受到英雄热度、玩家熟练度和低难度场次影响，所以不作为上方强度梯队的计算依据。
 					</p>
 				</div>
 				<dl class="grid shrink-0 grid-cols-3 gap-2 rounded-xl border border-line bg-surface p-3 text-center">
@@ -237,82 +722,131 @@ const resolvedSources = sources.map((source) => {
 				</dl>
 			</div>
 
-			<div class="mt-5 space-y-3">
+			<div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{
-					tiers.map((tier) => (
-						<div
-							data-tier={tier.key}
-							class="grid gap-3 rounded-2xl border border-line bg-surface/75 p-3 lg:grid-cols-[7.5rem_minmax(0,1fr)]"
-						>
-							<div class="tier-summary flex items-center gap-3 rounded-xl border border-[color:var(--tier-accent)]/25 bg-[var(--tier-soft)] px-3 py-3 lg:flex-col lg:items-start lg:justify-center lg:px-4">
-								<span class="tier-mark font-display text-3xl leading-none text-[var(--tier-accent)] lg:text-4xl">{tier.key}</span>
-								<div>
-									<p class="text-xs font-semibold text-cream">{tier.range}</p>
-									<p class="mt-1 text-[11px] leading-4 text-muted">{tier.description}</p>
-								</div>
-							</div>
-							<div class="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-								{tier.heroes.map((hero) => (
-									<article class="group overflow-hidden rounded-xl border border-line bg-ink-2 transition duration-200 hover:-translate-y-0.5 hover:border-[color:var(--tier-accent)]/45">
-										<div class="relative aspect-[16/10] overflow-hidden bg-surface-2">
-											<img
-												src={hero.img}
-												alt={hero.name}
-												loading="lazy"
-												decoding="async"
-												referrerpolicy="no-referrer"
-												class="h-full w-full object-cover object-top transition duration-500 group-hover:scale-[1.05]"
-											/>
-											<div class="absolute inset-0 bg-gradient-to-t from-ink via-ink/10 to-transparent"></div>
-											<span class="absolute left-2 top-2 rounded-md border border-cream/10 bg-ink/80 px-1.5 py-0.5 text-[10px] font-semibold text-muted tabular-nums">
-												#{hero.rank}
-											</span>
-											<span
-												class="absolute bottom-2 right-2 rounded-md border border-[color:var(--tier-accent)]/35 bg-ink/90 px-1.5 py-0.5 text-xs font-semibold text-[var(--tier-accent)] tabular-nums"
-												title="全模式通关率"
-											>
-												{hero.clear.toFixed(1)}%
-											</span>
-										</div>
-										<div class="p-2.5">
+					MILI_HEROES.map((hero) => {
+						const strength = tierFor(hero.id);
+						return (
+							<article data-tier={strength.key} class="rounded-xl border border-line bg-surface p-3.5">
+								<header class="flex items-center gap-3">
+									<img
+										src={hero.img}
+										alt={hero.name}
+										loading="lazy"
+										decoding="async"
+										referrerpolicy="no-referrer"
+										class="h-11 w-16 shrink-0 rounded-lg border border-line bg-ink-2 object-cover object-top"
+									/>
+									<div class="min-w-0 flex-1">
+										<div class="flex items-center gap-2">
+											<span class="text-[10px] text-faint tabular-nums">#{hero.rank}</span>
 											<h3 class="truncate text-sm font-semibold text-cream">{hero.name}</h3>
-											<div class="mt-1.5 flex items-center justify-between gap-1 text-[10px] text-faint tabular-nums">
-												<span>出场 {hero.matchRate.toFixed(1)}%</span>
-												<span>{hero.slots.toLocaleString('zh-CN')} 人次</span>
-											</div>
-											<div class="mt-2 h-1 overflow-hidden rounded-full bg-surface-3">
-												<div
-													class="h-full rounded-full bg-[var(--tier-accent)]"
-													style={`width:${Math.min(100, hero.clear / 50 * 100).toFixed(1)}%`}
-												></div>
-											</div>
-											<div class="mt-2.5 flex items-center gap-1">
-												{hero.items.slice(0, 3).map((item) => (
-													<img
-														src={item.img}
-														alt=""
-														title={`${item.name} · 通关携带率 ${item.carryRate.toFixed(1)}%`}
-														loading="lazy"
-														decoding="async"
-														referrerpolicy="no-referrer"
-														class="h-6 w-7 rounded border border-line/80 bg-ink object-contain p-0.5"
-													/>
-												))}
-												<span class="ml-1 text-[9px] text-faint">核心装</span>
-											</div>
+											<span
+												title="本站编辑强度梯队，不由通关率计算"
+												class="rounded border border-[color:var(--tier-accent)]/30 bg-[var(--tier-accent)]/10 px-1 text-[10px] font-semibold text-[var(--tier-accent)]"
+											>
+												强度 {strength.key}
+											</span>
 										</div>
-									</article>
-								))}
-							</div>
-						</div>
-					))
+										<p class="mt-1 text-[11px] text-faint tabular-nums">
+											通关 {hero.clear.toFixed(1)}% · 出场 {hero.matchRate.toFixed(1)}% · {hero.slots.toLocaleString('zh-CN')} 人次
+										</p>
+									</div>
+								</header>
+								<div class="mt-3 flex items-center gap-2">
+									<div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-3">
+										<div
+											class="h-full rounded-full bg-[var(--tier-accent)]"
+											style={`width:${Math.min(100, hero.clear / 50 * 100).toFixed(1)}%`}
+										></div>
+									</div>
+									<span class="shrink-0 text-[10px] text-faint tabular-nums">{hero.hardWinBuilds} 套难 5+</span>
+								</div>
+								<div class="mt-2.5 flex items-center gap-1">
+									{hero.items.slice(0, 3).map((item) => (
+										<img
+											src={item.img}
+											alt=""
+											title={`${item.name} · 通关携带率 ${item.carryRate.toFixed(1)}%`}
+											loading="lazy"
+											decoding="async"
+											referrerpolicy="no-referrer"
+											class="h-6 w-7 rounded border border-line/80 bg-ink object-contain p-0.5"
+										/>
+									))}
+									<span class="ml-1 text-[9px] text-faint">通关局核心装</span>
+								</div>
+							</article>
+						);
+					})
 				}
 			</div>
-
 			<p class="mt-3 text-xs leading-5 text-faint">
-				口径：Steam 连续 {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局、{MILI_GUIDE_META.steamPlayers.toLocaleString('zh-CN')} 个人次，
-					{MILI_GUIDE_META.steamClearPlayers.toLocaleString('zh-CN')} 个通关人次、{MILI_GUIDE_META.steamMatchWins.toLocaleString('zh-CN')} 局通关，整体通关率 {MILI_GUIDE_META.overallClearRate}%。
-					「通关率」是该英雄的全模式通关率，不是木偶王或疯魔专项胜率；它反映玩家选择与熟练度，不是官方强度榜。
+				口径：Steam 连续 {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局、
+				{MILI_GUIDE_META.steamPlayers.toLocaleString('zh-CN')} 个人次，
+				{MILI_GUIDE_META.steamClearPlayers.toLocaleString('zh-CN')} 个通关人次、
+				{MILI_GUIDE_META.steamMatchWins.toLocaleString('zh-CN')} 局通关，整体通关率 {MILI_GUIDE_META.overallClearRate}%。
+				「通关率」是全模式样本表现，不是木偶王或疯魔专项胜率，也不是官方强度榜。
+			</p>
+		</section>
+
+		<section id="build" class="mt-10 scroll-mt-24">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+				<div>
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">装备图片速查</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">31 位英雄 · 核心出装图鉴</h2>
+					<p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
+						每位英雄按通关局携带率排出 5 件核心装，直接看图标、名称和占比。占比是该英雄通关局中携带这件装备的比例，
+						不是单件装备的胜率；右侧强度徽章来自上方编辑梯队。
+					</p>
+				</div>
+				<div class="flex items-center gap-2 text-[11px] text-faint">
+					<img src={MILI_HEROES[0]?.items[0]?.img} alt="" class="h-8 w-10 rounded border border-line bg-ink-2 object-contain p-0.5" />
+					<span>装备图标来自官方装备库与活动公开图鉴</span>
+				</div>
+			</div>
+
+			<div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+				{
+					MILI_HEROES.map((hero) => {
+						const strength = tierFor(hero.id);
+						return (
+							<article data-tier={strength.key} class="rounded-xl border border-line bg-surface p-3.5">
+								<header class="flex items-center gap-3">
+									<img
+										src={hero.img}
+										alt={hero.name}
+										loading="lazy"
+										decoding="async"
+										referrerpolicy="no-referrer"
+										class="h-11 w-16 shrink-0 rounded-lg border border-line bg-ink-2 object-cover object-top"
+									/>
+									<div class="min-w-0 flex-1">
+										<div class="flex items-center gap-2">
+											<h3 class="truncate text-sm font-semibold text-cream">{hero.name}</h3>
+											<span
+												title="本站编辑强度梯队"
+												class="rounded border border-[color:var(--tier-accent)]/30 bg-[var(--tier-accent)]/10 px-1 text-[10px] font-semibold text-[var(--tier-accent)]"
+											>
+												强度 {strength.key}
+											</span>
+										</div>
+										<p class="mt-1 text-[11px] text-faint tabular-nums">
+											参考通关率 {hero.clear.toFixed(1)}% · 出场 {hero.matchRate.toFixed(1)}%
+										</p>
+									</div>
+								</header>
+								<div class="mt-3 grid grid-cols-5 gap-1.5">
+									{hero.items.map((item) => <MiliItemTile item={item} rate={item.carryRate} compact />)}
+								</div>
+							</article>
+						);
+					})
+				}
+			</div>
+			<p class="mt-3 text-xs leading-5 text-faint">
+				数据来自 Onyu1551/dota2-midway_helper（MIT）对全服样本与社区胜利构筑的聚合，采集日 {checkedAt}。
+				活动装备会随热修改版，图标与名称仅供辨认。
 			</p>
 		</section>
 
@@ -359,63 +893,6 @@ const resolvedSources = sources.map((source) => {
 			</div>
 			<p class="mt-3 text-xs leading-5 text-faint">
 				前排职责建议至少两人；输出端一主一副或双核都可以。新英雄贝格至友偏远程控制与先手，是否顺手要看当轮纪念品。
-			</p>
-		</section>
-
-		<section id="build" class="mt-10 scroll-mt-24">
-			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-				<div>
-					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">装备图片速查</p>
-					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">31 位英雄 · 核心出装图鉴</h2>
-					<p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
-						每位英雄按通关局携带率排出 5 件核心装，直接看图标、名称和占比。占比是该英雄通关局中携带这件装备的比例，
-						不是单件装备的胜率。
-					</p>
-				</div>
-				<div class="flex items-center gap-2 text-[11px] text-faint">
-					<img src={MILI_HEROES[0]?.items[0]?.img} alt="" class="h-8 w-10 rounded border border-line bg-ink-2 object-contain p-0.5" />
-					<span>装备图标来自官方装备库与活动公开构筑页</span>
-				</div>
-			</div>
-
-			<div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-				{
-					MILI_HEROES.map((hero) => {
-						const tier = miliTierOf(hero.clear);
-						return (
-							<article data-tier={tier.key} class="rounded-xl border border-line bg-surface p-3.5">
-								<header class="flex items-center gap-3">
-									<img
-										src={hero.img}
-										alt={hero.name}
-										loading="lazy"
-										decoding="async"
-										referrerpolicy="no-referrer"
-										class="h-11 w-16 shrink-0 rounded-lg border border-line bg-ink-2 object-cover object-top"
-									/>
-									<div class="min-w-0 flex-1">
-										<div class="flex items-center gap-2">
-											<h3 class="truncate text-sm font-semibold text-cream">{hero.name}</h3>
-											<span class="rounded border border-[color:var(--tier-accent)]/30 bg-[var(--tier-accent)]/10 px-1 text-[10px] font-semibold text-[var(--tier-accent)]">
-												{tier.key}
-											</span>
-										</div>
-										<p class="mt-1 text-[11px] text-faint tabular-nums">
-											通关率 {hero.clear.toFixed(1)}% · 出场 {hero.matchRate.toFixed(1)}% · {hero.slots.toLocaleString('zh-CN')} 人次
-										</p>
-									</div>
-								</header>
-								<div class="mt-3 grid grid-cols-5 gap-1.5">
-									{hero.items.map((item) => <MiliItemTile item={item} rate={item.carryRate} compact />)}
-								</div>
-							</article>
-						);
-					})
-				}
-			</div>
-			<p class="mt-3 text-xs leading-5 text-faint">
-				数据来自 Onyu1551/dota2-midway_helper（MIT）对全服样本与社区胜利构筑的聚合，采集日 {checkedAt}。
-				活动装备会随热修改版，图标与名称仅供辨认。
 			</p>
 		</section>
 
@@ -544,9 +1021,9 @@ const resolvedSources = sources.map((source) => {
 				</section>
 
 				<section id="patch" class="scroll-mt-24">
-					<h2 class="font-display text-2xl text-cream">12 月 15 日热修速览：旧强度榜先别照抄</h2>
+					<h2 class="font-display text-2xl text-cream">12 月 15–17 日热修：旧强度榜先别照抄</h2>
 					<p class="mt-3 text-sm leading-7 text-muted">
-						这一轮更新不仅调了英雄，也动了装备池、纪念品和强化数值。看 12 月初的攻略时，先确认它有没有按这轮更新修正。
+						这一轮更新不仅调了英雄，也动了装备池、纪念品和强化数值。看 12 月初的攻略时，先确认它有没有按这两轮更新修正。
 					</p>
 					<div class="mt-4 space-y-2.5">
 						{
@@ -570,15 +1047,14 @@ const resolvedSources = sources.map((source) => {
 						}
 					</div>
 					<p class="mt-3 text-xs leading-6 text-faint">
-						本节只摘影响选择方向的变化，完整逐项改动请看
-						<a href="https://bbs.nga.cn/read.php?tid=48107787" target="_blank" rel="noopener noreferrer" class="text-dota-light hover:text-gold">NGA 更新汇总原帖 ↗</a>。
+						热修依据 NGA 更新汇总与迷乱奇境图鉴（版本 {MILI_GUIDE_META.tujianGameVersion}）交叉核对；完整逐项改动与具体数值以游戏内为准。
 					</p>
 				</section>
 
 				<section id="sources" class="scroll-mt-24 border-t border-line pt-8">
 					<h2 class="font-display text-xl text-cream">资料来源与时效说明</h2>
 					<p class="mt-3 text-sm leading-7 text-muted">
-						官方公告负责规则、奖励与版本节点；社区帖子与公开统计负责实战经验，其观点不等同于官方结论。
+						官方公告负责规则、奖励与版本节点；社区帖子、公开统计与玩家图鉴负责实战经验和数值整理，其观点不等同于官方结论。
 						本页最后核对于 {checkedAt}。{officialEnd ? `官方公布的结束时间为 ${officialEnd}` : '官方尚未公布结束日期'}，
 						本站复核截止时间为 <strong class="font-medium text-cream">{reviewBy ?? '待复核'}</strong>。
 						实际下线时间取两者中更早的一个，因此复核截止不会被当成官方结束日期。
@@ -612,6 +1088,21 @@ const resolvedSources = sources.map((source) => {
 					</ol>
 				</div>
 				<div class="rounded-xl border border-line bg-surface p-4">
+					<p class="text-xs font-semibold text-cream">梯队口径</p>
+					<p class="mt-2 text-[11px] leading-5 text-faint">
+						强度梯队是本站 {MILI_STRENGTH_META.updatedAt} 的人工编辑判断，综合高难机制、成型速度、容错和
+						{MILI_STRENGTH_META.patchWindow} 热修，不由通关率阈值计算。
+					</p>
+				</div>
+				<div class="rounded-xl border border-line bg-surface p-4">
+					<p class="text-xs font-semibold text-cream">数据口径</p>
+					<p class="mt-2 text-[11px] leading-5 text-faint">
+						通关表现与装备携带率来自 Steam {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局；
+						纪念品与强化选取率来自社区 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条难 5+ 公开胜利构筑；
+						古董池和强化数值来自 {MILI_GUIDE_META.tujianBuilt} 图鉴。它们都不是官方结论，也不代表下一局必胜。
+					</p>
+				</div>
+				<div class="rounded-xl border border-line bg-surface p-4">
 					<p class="text-xs font-semibold text-cream">官方资讯</p>
 					<div class="mt-3 space-y-2.5 text-xs leading-5">
 						{
@@ -625,20 +1116,18 @@ const resolvedSources = sources.map((source) => {
 						}
 					</div>
 				</div>
-				<div class="rounded-xl border border-line bg-surface p-4">
-					<p class="text-xs font-semibold text-cream">榜单口径</p>
-					<p class="mt-2 text-[11px] leading-5 text-faint">
-						英雄梯度与装备携带率来自全服 {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局聚合；
-						高难构筑来自社区 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条公开胜利记录。
-						两者都不是官方榜单，也不代表下一局必胜。
-					</p>
-				</div>
 				<p class="px-1 text-[11px] leading-5 text-faint">
 					活动攻略不是常驻资料。到期后本页与首页入口会自动移除，避免过期构筑继续影响新玩家。
 				</p>
 			</aside>
 		</div>
 	</article>
+
+	<script type="application/json" id="mili-hero-souvenir-data" set:html={heroSouvenirJson} is:inline></script>
+	<script>
+		import { initMiliSouvenirBrowser } from '../../scripts/miliSouvenirBrowser';
+		initMiliSouvenirBrowser();
+	</script>
 </Layout>
 
 <style>
@@ -661,5 +1150,11 @@ const resolvedSources = sources.map((source) => {
 	[data-tier='拉'] {
 		--tier-accent: var(--color-tier-low);
 		--tier-soft: color-mix(in srgb, var(--color-tier-low) 11%, transparent);
+	}
+	summary {
+		list-style: none;
+	}
+	summary::-webkit-details-marker {
+		display: none;
 	}
 </style>

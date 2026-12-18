@@ -1,0 +1,49 @@
+---
+import MiliUpgradeRows from './MiliUpgradeRows.astro';
+import type { MiliSouvenir } from '../../data/miliGuideData';
+
+interface Props {
+	item: MiliSouvenir;
+	pickRate?: number;
+	sample?: number;
+	total?: number;
+	upgradeLimit?: number;
+}
+
+const { item, pickRate, sample, total, upgradeLimit = 2 } = Astro.props;
+const rate = pickRate ?? item.globalPickRate;
+const sampleCount = sample ?? item.globalSample;
+const sampleTotal = total ?? item.globalTotal;
+---
+
+<article class="rounded-xl border border-line bg-surface p-3">
+	<header class="flex items-start gap-3">
+		<img
+			src={item.img}
+			alt={item.name}
+			width="52"
+			height="52"
+			loading="lazy"
+			decoding="async"
+			class="h-13 w-13 shrink-0 rounded-lg border border-line/80 bg-ink-2 object-contain p-1"
+		/>
+		<div class="min-w-0 flex-1">
+			<div class="flex items-start justify-between gap-2">
+				<h3 class="text-sm font-semibold leading-5 text-cream">{item.name}</h3>
+				<span class="shrink-0 rounded bg-ink/70 px-1.5 py-0.5 text-[10px] text-faint tabular-nums">
+					{item.cost.toLocaleString('zh-CN')}
+				</span>
+			</div>
+			<p class="mt-1 text-[11px] leading-4 text-muted tabular-nums">
+				{
+					rate !== null
+						? `难 5+ 选取 ${rate.toFixed(1)}%${sampleCount !== null && sampleTotal !== null ? ` · ${sampleCount}/${sampleTotal}` : ''}`
+						: '难 5+ 暂无选取样本'
+				}
+			</p>
+		</div>
+	</header>
+	<div class="mt-2.5">
+		<MiliUpgradeRows rows={item.upgrades.flatMap((upgrade) => upgrade.rows)} limit={upgradeLimit} />
+	</div>
+</article>
