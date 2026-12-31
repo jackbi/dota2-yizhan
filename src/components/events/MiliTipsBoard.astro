@@ -1,0 +1,97 @@
+---
+import { MILI_ATLAS_META, MILI_TIPS } from '../../data/miliAtlasData';
+
+const secrets = MILI_TIPS.filter((tip) => tip.kind === '秘闻').length;
+const skills = MILI_TIPS.filter((tip) => tip.kind === '奇技').length;
+const filters = [
+	{ key: 'all', label: '全部', count: MILI_TIPS.length },
+	{ key: '秘闻', label: '秘闻', count: secrets },
+	{ key: '奇技', label: '奇技', count: skills },
+];
+---
+
+<section id="tips" class="mt-10 scroll-mt-24">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">社区实战 · {MILI_TIPS.length} 条技巧与冷知识</p>
+			<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">实战技巧：效果、金币与首领机制</h2>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+				从玩家社区整理的机制技巧里挑出对通关最有帮助的一组：包括能直接改变伤害或生存的装备/强化组合、
+				容易错过的经济细节，以及首领固定出招顺序。属于玩家经验，不是官方结论，版本改动后可能失效。
+			</p>
+		</div>
+		<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+			图鉴核对 <span class="text-cream">{MILI_ATLAS_META.built}</span>
+		</div>
+	</div>
+
+	<div class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="flex flex-wrap items-center justify-between gap-2" role="group" aria-label="筛选实战技巧">
+			<div class="flex flex-wrap gap-1.5">
+				{
+					filters.map((filter, index) => (
+						<button
+							type="button"
+							data-mili-tips-filter={filter.key}
+							aria-pressed={index === 0 ? 'true' : 'false'}
+							class:list={[
+								'rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition',
+								index === 0
+									? 'border-gold/60 bg-gold/10 text-gold'
+									: 'border-line bg-ink/35 text-muted hover:border-gold/45 hover:text-cream',
+							]}
+						>
+							{filter.label}
+							<span class="ml-1 tabular-nums opacity-75">{filter.count}</span>
+						</button>
+					))
+				}
+			</div>
+			<p class="text-[11px] text-faint">点击标签可在秘闻与奇技之间筛选</p>
+		</div>
+		<div data-mili-tips-grid class="mt-3 grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+			{
+				MILI_TIPS.map((tip) => (
+					<article data-mili-tip data-kind={tip.kind} class="rounded-xl border border-line bg-ink/30 p-3.5">
+						<div class="flex items-center justify-between gap-2">
+							<span
+								class:list={[
+									'rounded px-1.5 py-0.5 text-[10px] font-semibold',
+									tip.kind === '奇技' ? 'bg-radiant/10 text-radiant-soft' : 'bg-gold/10 text-gold',
+								]}
+							>
+								{tip.kind}
+							</span>
+							<span class="text-right text-xs font-semibold text-gold tabular-nums">{tip.highlight}</span>
+						</div>
+						<h3 class="mt-2 text-sm font-semibold leading-5 text-cream">{tip.title}</h3>
+						<p class="mt-1.5 text-[11px] leading-5 text-muted">{tip.body}</p>
+					</article>
+				))
+			}
+		</div>
+	</div>
+</section>
+
+<script>
+	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-mili-tips-filter]')) {
+		button.addEventListener('click', () => {
+			const kind = button.dataset.miliTipsFilter ?? 'all';
+			for (const other of document.querySelectorAll<HTMLButtonElement>('[data-mili-tips-filter]')) {
+				const active = other === button;
+				other.setAttribute('aria-pressed', String(active));
+				other.classList.toggle('border-gold/60', active);
+				other.classList.toggle('bg-gold/10', active);
+				other.classList.toggle('text-gold', active);
+				other.classList.toggle('border-line', !active);
+				other.classList.toggle('bg-ink/35', !active);
+				other.classList.toggle('text-muted', !active);
+			}
+			for (const tip of document.querySelectorAll<HTMLElement>('[data-mili-tip]')) {
+				const matched = kind === 'all' || tip.dataset.kind === kind;
+				tip.hidden = !matched;
+				tip.classList.toggle('hidden', !matched);
+			}
+		});
+	}
+</script>

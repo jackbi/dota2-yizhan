@@ -1,0 +1,2444 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import type { TimedEventGuide } from '../../lib/eventLifecycle';
+import { localizeAvatars } from '../../lib/avatars';
+import { localizePatchIcons } from '../../lib/patchIcons';
+import { heroIconKey } from '../../lib/patchNotes';
+import Avatar from '../player/Avatar.astro';
+import {
+	CDEC_ARCHIVE,
+	CDEC_FUN_BOARDS,
+	CDEC_GUIDE_META,
+	CDEC_HEROES,
+	CDEC_MATCHES,
+	CDEC_PAIRS,
+	CDEC_PAIRS_TOTAL,
+	CDEC_PLAYERS,
+	CDEC_REPORTS,
+	CDEC_ROLE_DEFINITIONS,
+	CDEC_ROLE_LEADERS,
+	CDEC_RULES,
+	CDEC_SCHEDULE,
+	CDEC_TITLE,
+	type CdecMatch,
+	type CdecRoleKey,
+} from '../../data/cdecGuideData';
+
+interface Props {
+	event: TimedEventGuide;
+}
+
+const { event } = Astro.props;
+
+const dateTimeFormat = new Intl.DateTimeFormat('zh-CN', {
+	timeZone: 'Asia/Shanghai',
+	year: 'numeric',
+	month: 'long',
+	day: 'numeric',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+});
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+	timeZone: 'Asia/Shanghai',
+	year: 'numeric',
+	month: 'long',
+	day: 'numeric',
+});
+const clockFormat = new Intl.DateTimeFormat('zh-CN', {
+	timeZone: 'Asia/Shanghai',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+});
+
+function dateParts(value: Date) {
+	const parts = dateFormat.formatToParts(value);
+	const part = (type: Intl.DateTimeFormatPartTypes): string =>
+		parts.find((item) => item.type === type)?.value ?? '';
+	return { year: part('year'), month: part('month'), day: part('day') };
+}
+
+/** 赛事注册的截止时间用 00:00 表达“前一天 24:00”，展示时换回赛程日。 */
+function formatDeadline(iso: string | null): string | null {
+	if (!iso) return null;
+	const timestamp = Date.parse(iso);
+	if (!Number.isFinite(timestamp)) return null;
+	const parts = dateTimeFormat.formatToParts(new Date(timestamp));
+	const part = (type: Intl.DateTimeFormatPartTypes): string =>
+		parts.find((item) => item.type === type)?.value ?? '';
+	const hour = part('hour');
+	const minute = part('minute');
+	if (hour === '00' && minute === '00') {
+		const previous = dateParts(new Date(timestamp - 60_000));
+		return `${previous.year} 年 ${previous.month} 月 ${previous.day} 日 24:00`;
+	}
+	return `${part('year')} 年 ${part('month')} 月 ${part('day')} 日 ${hour}:${minute}`;
+}
+
+function formatDuration(seconds: number | null): string {
+	if (!Number.isFinite(seconds) || seconds == null || seconds <= 0) return '—';
+	const totalSeconds = Math.floor(seconds);
+	return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
+
+function signedScore(value: number): string {
+	const normalized = Math.round(value * 10) / 10;
+	if (normalized > 0) return `+${normalized}`;
+	return `${normalized}`;
+}
+
+const officialEnd = formatDeadline(event.officialEndsAt);
+const reviewDeadline = formatDeadline(event.reviewBy);
+const snapshotMs = Date.parse(CDEC_GUIDE_META.snapshotAt);
+const snapshotTime = CDEC_GUIDE_META.snapshotLabel.split(' ')[1] ?? CDEC_GUIDE_META.snapshotLabel;
+const snapshotDate = CDEC_GUIDE_META.snapshotAt.slice(0, 10);
+const startYear = CDEC_RULES.startDate.slice(0, 4);
+const endYear = CDEC_RULES.endDate.slice(0, 4);
+const cdecDescription = `斗鱼宝可梦碰碰车 S1（CDEC）站内完整专题：${CDEC_GUIDE_META.counts.players} 位选手总榜、${CDEC_MATCHES.length} 场逐局阵容、${CDEC_HEROES.length} 位英雄使用者明细、导师带飞榜、${CDEC_FUN_BOARDS.length} 个趣味榜与 ${CDEC_REPORTS.length} 日完整战报，全程站内阅读。`;
+
+const roleByKey = new Map(CDEC_ROLE_DEFINITIONS.map((role) => [role.key, role]));
+function roleFor(key: CdecRoleKey) {
+	const role = roleByKey.get(key);
+	if (!role) throw new Error(`CDEC 专题缺少身份配置：${key}`);
+	return role;
+}
+
+const avatarSources = new Map<string, string>();
+for (const player of [...CDEC_PLAYERS, ...CDEC_ARCHIVE.topPlayers]) {
+	if (player.avatar && player.avatarKey) avatarSources.set(player.avatarKey, player.avatar);
+}
+const avatarFiles = await localizeAvatars(
+	Array.from(avatarSources, ([key, avatar]) => ({ key, avatar })),
+);
+const heroIconFiles = await localizePatchIcons({
+	heroes: CDEC_HEROES.map((hero) => ({ key: hero.icon, name: hero.name })),
+	items: [],
+});
+const avatarFor = (key?: string) => (key ? avatarFiles.get(key) : undefined);
+const heroIconFor = (name?: string | null) => {
+	if (!name) return undefined;
+	const hero = CDEC_HEROES.find((item) => item.name === name);
+	return hero ? heroIconFiles.get(heroIconKey(hero.icon)) : undefined;
+};
+const heroById = new Map(CDEC_HEROES.map((hero) => [hero.heroId, hero]));
+const playerById = new Map(CDEC_PLAYERS.map((player) => [player.id, player]));
+const playerByName = new Map(CDEC_PLAYERS.map((player) => [player.name, player]));
+const avatarForPlayerId = (id: string) => avatarFor(playerById.get(id)?.avatarKey);
+
+const lineupCards = CDEC_RULES.lineups.map((lineup, index) => {
+	const parts = CDEC_ROLE_DEFINITIONS.flatMap((role) => {
+		const count = lineup[role.key];
+		return count > 0 ? [{ ...role, count }] : [];
+	});
+	return {
+		order: String(index + 1).padStart(2, '0'),
+		summary: parts.map((part) => `${part.count} ${part.name}`).join(' + '),
+		tokens: parts.flatMap((part) => Array.from({ length: part.count }, () => part)),
+		captain: lineup.captain,
+	};
+});
+
+const scoreExamples = [
+	{ wins: 4, losses: 3 },
+	{ wins: 3, losses: 4 },
+	{ wins: 2, losses: 3 },
+].map(({ wins, losses }) => {
+	const delta = wins * CDEC_RULES.winPoint + losses * CDEC_RULES.lossPoint;
+	return {
+		wins,
+		losses,
+		winRate: Math.round((wins / (wins + losses)) * 1000) / 10,
+		deltaLabel: signedScore(delta),
+		tone: delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat',
+	};
+});
+
+const roleCounts = CDEC_PLAYERS.reduce<Record<CdecRoleKey, number>>(
+	(counts, player) => {
+		counts[player.role] += 1;
+		return counts;
+	},
+	{ senior: 0, mid: 0, student: 0 },
+);
+
+const finishedMatches = CDEC_MATCHES.filter((match) => match.status === 'finished');
+const totalKills = finishedMatches.reduce(
+	(total, match) => total + (match.radiantScore ?? 0) + (match.direScore ?? 0),
+	0,
+);
+const averageDuration =
+	finishedMatches.reduce((total, match) => total + (match.durationSec ?? 0), 0) /
+	Math.max(1, finishedMatches.length);
+
+const overviewStats = [
+	{
+		label: '上榜选手',
+		value: CDEC_GUIDE_META.counts.players,
+		unit: '人',
+		note: `高级 ${roleCounts.senior} · 中级 ${roleCounts.mid} · 学员 ${roleCounts.student}`,
+	},
+	{
+		label: '已结算对局',
+		value: CDEC_GUIDE_META.counts.games,
+		unit: '场',
+		note: `共记录 ${CDEC_MATCHES.length} 场对局`,
+	},
+	{
+		label: '今日已结算',
+		value: CDEC_GUIDE_META.counts.todayGames,
+		unit: '场',
+		note: `第 ${CDEC_GUIDE_META.dayIndex} 比赛日`,
+	},
+	{
+		label: '进行中 / 待开局',
+		value: CDEC_GUIDE_META.counts.liveGames,
+		unit: '场',
+		note: '快照瞬间状态',
+	},
+	{
+		label: '英雄出场',
+		value: CDEC_GUIDE_META.aggregate.heroAppearances.toLocaleString('zh-CN'),
+		unit: '次',
+		note: `${CDEC_HEROES.length} 位英雄`,
+	},
+	{
+		label: '累计击杀',
+		value: totalKills.toLocaleString('zh-CN'),
+		unit: '次',
+		note: `场均 ${formatDuration(averageDuration)}`,
+	},
+];
+
+const navItems = [
+	{ href: '#rules', label: '赛制赛程' },
+	{ href: '#leaderboard', label: '完整总榜' },
+	{ href: '#matches', label: '全部对局' },
+	{ href: '#heroes', label: '英雄数据' },
+	{ href: '#pairs', label: '导师带飞' },
+	{ href: '#boards', label: '趣味榜单' },
+	{ href: '#reports', label: '每日战报' },
+	{ href: '#archive', label: '归档视图' },
+	{ href: '#sources', label: '来源与时效' },
+];
+
+const scheduleMaxGames = Math.max(1, ...CDEC_SCHEDULE.map((day) => day.games + day.pending));
+const scheduleDays = CDEC_SCHEDULE.map((day) => {
+	const total = day.games + day.pending;
+	return {
+		...day,
+		label: day.date.slice(5).replace('-', '.'),
+		total,
+		barPercent: total > 0 ? Math.max(12, Math.round((total / scheduleMaxGames) * 100)) : 0,
+	};
+});
+const completedDays = CDEC_SCHEDULE.filter((day) => day.status === 'done');
+const completedDayGames = completedDays.map((day) => day.games).join(' / ');
+const completedDayLabel = completedDays.map((day) => day.dayIndex).join('、');
+
+const leaderboard = CDEC_PLAYERS.map((player) => ({
+	...player,
+	avatar: avatarFor(player.avatarKey),
+	roleInfo: roleFor(player.role),
+	topHeroes: player.topHeroes.map((hero) => ({
+		...hero,
+		icon: heroIconFor(hero.name),
+	})),
+	deltaText: signedScore(player.delta),
+	rankMove:
+		player.rankDelta > 0
+			? `↑ ${player.rankDelta}`
+			: player.rankDelta < 0
+				? `↓ ${Math.abs(player.rankDelta)}`
+				: '—',
+	searchText: `${player.name} ${player.douyu} ${player.topHeroes.map((hero) => hero.name).join(' ')}`.toLowerCase(),
+}));
+
+const roleLeaders = CDEC_ROLE_LEADERS.map((leader) => ({
+	...leader,
+	avatar: avatarFor(leader.player.avatarKey),
+	deltaText: signedScore(leader.player.delta),
+}));
+
+const stageLabels: Record<string, string> = {
+	playing: '对局中',
+	starting: '开局准备',
+	joining: '房间集结',
+};
+
+function enrichMatch(match: CdecMatch, order: number) {
+	const players = match.players.map((player) => {
+		const hero = player.heroId == null ? null : heroById.get(player.heroId);
+		return {
+			...player,
+			roleInfo: roleFor(player.role),
+			avatar: avatarForPlayerId(player.id),
+			heroName: hero?.name ?? (player.heroId == null ? null : `英雄 ${player.heroId}`),
+			heroIcon: hero ? heroIconFiles.get(heroIconKey(hero.icon)) : undefined,
+			deltaText: player.delta == null ? null : signedScore(player.delta),
+		};
+	});
+	const daylight = match.start == null ? '—' : clockFormat.format(new Date(match.start * 1000));
+	const liveElapsed =
+		match.status === 'live' && match.start != null && snapshotMs > match.start * 1000
+			? Math.round((snapshotMs - match.start * 1000) / 1000)
+			: null;
+	return {
+		...match,
+		order,
+		players,
+		radiant: players.filter((player) => player.side === 1),
+		dire: players.filter((player) => player.side === 2),
+		timeLabel: daylight,
+		durationLabel:
+			match.durationSec != null
+				? formatDuration(match.durationSec)
+				: liveElapsed != null
+					? `已进行 ${formatDuration(liveElapsed)}`
+					: '—',
+		statusLabel:
+			match.status === 'finished'
+				? match.winner === 1
+					? '天辉胜'
+					: match.winner === 2
+						? '夜魇胜'
+						: '平局'
+				: (stageLabels[match.stage] ?? '进行中'),
+		scoreText:
+			match.radiantScore != null && match.direScore != null
+				? `${match.radiantScore} : ${match.direScore}`
+				: '待开局',
+		isLive: match.status === 'live',
+	};
+}
+
+const matchDays = CDEC_SCHEDULE.filter((day) => day.games + day.pending > 0).map((day) => {
+	const dayMatches = CDEC_MATCHES.filter((match) => match.day === day.date)
+		.sort((left, right) => (left.start ?? 0) - (right.start ?? 0))
+		.map((match, index) => enrichMatch(match, index + 1));
+	const finished = dayMatches.filter((match) => match.status === 'finished');
+	const kills = finished.reduce(
+		(total, match) => total + (match.radiantScore ?? 0) + (match.direScore ?? 0),
+		0,
+	);
+	const avgDuration =
+		finished.reduce((total, match) => total + (match.durationSec ?? 0), 0) /
+		Math.max(1, finished.length);
+	return {
+		...day,
+		label: `${day.date.slice(5, 7)} 月 ${day.date.slice(8, 10)} 日`,
+		matches: dayMatches,
+		finishedCount: finished.length,
+		liveCount: dayMatches.length - finished.length,
+		radiantWins: finished.filter((match) => match.winner === 1).length,
+		direWins: finished.filter((match) => match.winner === 2).length,
+		kills,
+		avgDuration,
+		isLatest: day.dayIndex === CDEC_GUIDE_META.dayIndex,
+	};
+});
+
+const heroMaxGames = Math.max(1, ...CDEC_HEROES.map((hero) => hero.games));
+const heroRows = CDEC_HEROES.map((hero) => ({
+	...hero,
+	icon: heroIconFor(hero.name),
+	width: Math.max(4, Math.round((hero.games / heroMaxGames) * 100)),
+	tone: hero.rate >= 55 ? 'hot' : hero.rate < 45 ? 'cold' : 'mid',
+	players: hero.players.map((player) => ({
+		...player,
+		avatar: avatarForPlayerId(player.id),
+		roleInfo: roleFor(player.role),
+	})),
+}));
+const totalHeroPickPlayers = CDEC_HEROES.reduce((total, hero) => total + hero.pickPlayers, 0);
+
+const pairs = CDEC_PAIRS.map((pair, index) => ({
+	...pair,
+	order: index + 1,
+	mentorAvatar: avatarForPlayerId(pair.mentor.id),
+	studentAvatar: avatarForPlayerId(pair.student.id),
+	mentorRole: roleFor(pair.mentor.role),
+	studentRole: roleFor(pair.student.role),
+}));
+
+const funBoards = CDEC_FUN_BOARDS.map((board) => ({
+	...board,
+	rows: board.rows.map((row) => ({
+		...row,
+		avatar: avatarFor(playerByName.get(row.name)?.avatarKey),
+		roleInfo: roleFor(row.role),
+	})),
+}));
+
+const reports = [...CDEC_REPORTS]
+	.sort((left, right) => right.date.localeCompare(left.date))
+	.map((report) => {
+		const reportHeroMax = Math.max(1, ...report.topHeroes.map((hero) => hero.games));
+		return {
+			...report,
+			avgDurationLabel: formatDuration(report.summary.avgDuration),
+			movers: {
+				up: report.movers.up.map((mover) => ({
+					...mover,
+					avatar: avatarForPlayerId(mover.id),
+					roleInfo: roleFor(mover.role),
+					deltaText: signedScore(mover.delta),
+				})),
+				down: report.movers.down.map((mover) => ({
+					...mover,
+					avatar: avatarForPlayerId(mover.id),
+					roleInfo: roleFor(mover.role),
+					deltaText: signedScore(mover.delta),
+				})),
+			},
+			redblack: {
+				red: report.redblack.red.map((mover) => ({
+					...mover,
+					avatar: avatarForPlayerId(mover.id),
+					roleInfo: roleFor(mover.role),
+					deltaText: signedScore(mover.delta),
+				})),
+				black: report.redblack.black.map((mover) => ({
+					...mover,
+					avatar: avatarForPlayerId(mover.id),
+					roleInfo: roleFor(mover.role),
+					deltaText: signedScore(mover.delta),
+				})),
+			},
+			topHeroes: report.topHeroes.map((hero) => ({
+				...hero,
+				icon: heroIconFor(hero.name),
+				width: Math.max(4, Math.round((hero.games / reportHeroMax) * 100)),
+			})),
+		};
+	});
+
+const archive = {
+	...CDEC_ARCHIVE,
+	topPlayers: CDEC_ARCHIVE.topPlayers.map((player) => ({
+		...player,
+		avatar: avatarFor(player.avatarKey),
+		roleInfo: roleFor(player.role),
+	})),
+};
+
+const observations = [
+	{
+		index: '01',
+		kicker: '阵容',
+		title: '导师配比，先决定这局怎么带队',
+		body:
+			'1 高 + 4 学更像单核带练；2 高 + 3 学把决策分给双导师；1 高 1 中 + 3 学又是另一种双导师结构。看阵容时，先数导师，再看学员池怎么补。',
+	},
+	{
+		index: '02',
+		kicker: '积分',
+		title: '胜率不过半，也可能在涨分',
+		body:
+			'因为胜 +2、负 −1.5，4 胜 3 负净赚 3.5 分，3 胜 4 负才刚好打平。榜单里真正拉开差距的，往往不是一场大胜，而是把该拿下的对局稳住。',
+	},
+	{
+		index: '03',
+		kicker: '选人',
+		title: '选人顺序，藏着队长的偏好',
+		body:
+			'学员由双方队长按顺序交替挑选，最后一名自动归队。谁先拿熟手、谁把位置留到最后，比最后的比分更能看出这支队提前准备了什么。',
+	},
+];
+
+const officialSources = CDEC_GUIDE_META.sources.filter((source) => source.kind === '官方口径');
+---
+
+<Layout
+	title={`${CDEC_TITLE} 完整数据与赛制手册 · DOTA2 驿站`}
+	description={cdecDescription}
+	breadcrumbs={[{ name: `${CDEC_TITLE} 完整专题` }]}
+>
+	<article class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+		<header class="cdec-hero relative overflow-hidden rounded-[28px] border border-line">
+			<div class="relative grid gap-8 px-5 py-8 sm:px-8 sm:py-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(17rem,0.8fr)] lg:gap-10">
+				<div class="min-w-0">
+					<div class="flex flex-wrap items-center gap-2 text-[11px]">
+						<span class="rounded-md bg-dota/20 px-2 py-1 font-semibold text-dota-light">限时活动专题</span>
+						<span class="rounded-md border border-line bg-ink/35 px-2 py-1 text-muted">CDEC · 斗鱼主播 5V5</span>
+						<span class="text-faint">{CDEC_GUIDE_META.dayLabel} · 共 {CDEC_GUIDE_META.dayTotal} 个比赛日</span>
+					</div>
+
+					<p class="mt-7 text-[11px] font-semibold uppercase tracking-[0.26em] text-gold">
+						DOTA2 驿站 · 完整数据手册
+					</p>
+					<h1 class="mt-3 max-w-2xl font-display text-4xl leading-[1.08] text-cream sm:text-5xl lg:text-6xl">
+						<span class="sr-only">{CDEC_TITLE}</span>
+						<span aria-hidden="true">
+							斗鱼宝可梦
+							<span class="cdec-title-accent block">碰碰车 S1</span>
+						</span>
+					</h1>
+					<p class="mt-5 max-w-2xl text-sm leading-7 text-muted sm:text-base">
+						完整收录当前公开快照的 {CDEC_GUIDE_META.counts.players} 位选手、{CDEC_MATCHES.length} 场对局记录、
+						{CDEC_HEROES.length} 位英雄与 {CDEC_FUN_BOARDS.length} 个社区趣味榜。规则、总榜、逐场阵容、英雄使用者、
+						导师搭档与每日战报都在本页拆开呈现，不跳转官网或社区站。
+					</p>
+
+					<div class="mt-6 flex flex-wrap gap-2 text-[11px]">
+						<span class="rounded-md border border-dota/45 bg-dota/15 px-2.5 py-1.5 font-medium text-cream">
+							{CDEC_GUIDE_META.counts.players} 位选手
+						</span>
+						<span class="rounded-md border border-line bg-ink/35 px-2.5 py-1.5 text-muted">
+							{CDEC_MATCHES.length} 场对局
+						</span>
+						<span class="rounded-md border border-line bg-ink/35 px-2.5 py-1.5 text-muted">
+							{CDEC_HEROES.length} 位英雄
+						</span>
+						<span class="rounded-md border border-line bg-ink/35 px-2.5 py-1.5 text-muted">
+							{CDEC_FUN_BOARDS.length} 个趣味榜
+						</span>
+						<span class="rounded-md border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-gold-soft">
+							全程站内阅读
+						</span>
+					</div>
+
+					<nav aria-label="专题目录" class="mt-7 flex flex-wrap gap-1.5 border-t border-line/70 pt-4 text-[11px]">
+						{
+							navItems.map((item) => (
+								<a
+									href={item.href}
+									class="rounded-md px-2.5 py-1.5 text-muted transition hover:bg-ink/40 hover:text-cream"
+								>
+									{item.label}
+								</a>
+							))
+						}
+					</nav>
+				</div>
+
+				<aside class="cdec-ticket relative flex min-w-0 flex-col justify-between rounded-2xl border border-gold/30 p-5 sm:p-6" aria-label="赛事票根">
+					<div class="flex items-start justify-between gap-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold/80">
+						<span>ADMIT ONE</span>
+						<span class="rounded border border-gold/30 px-1.5 py-0.5 text-gold">CDEC / S1</span>
+					</div>
+
+					<div class="mt-6">
+						<p class="text-xs text-faint">{startYear} → {endYear} · 赛期</p>
+						<p class="mt-1 font-display text-4xl leading-none text-cream tabular-nums sm:text-5xl">
+							{CDEC_RULES.startDate.slice(5).replace('-', '.')}
+							<span class="text-gold/65"> → </span>
+							{CDEC_RULES.endDate.slice(5).replace('-', '.')}
+						</p>
+						<p class="mt-2 text-xs text-muted">
+							{CDEC_GUIDE_META.dayLabel} / 共 {CDEC_GUIDE_META.dayTotal} 个比赛日
+						</p>
+					</div>
+
+					<div class="mt-6 border-t border-dashed border-gold/25 pt-4">
+						<dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+							<div>
+								<dt class="text-faint">模式</dt>
+								<dd class="mt-1 font-medium text-cream">{CDEC_RULES.format}</dd>
+							</div>
+							<div>
+								<dt class="text-faint">初始积分</dt>
+								<dd class="mt-1 font-medium text-cream tabular-nums">{CDEC_RULES.initialScore} 分</dd>
+							</div>
+							<div>
+								<dt class="text-faint">单场积分</dt>
+								<dd class="mt-1 font-medium text-cream tabular-nums">
+									胜 +{CDEC_RULES.winPoint} / 负 −{Math.abs(CDEC_RULES.lossPoint)}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-faint">快照时刻</dt>
+								<dd class="mt-1 font-medium text-cream tabular-nums">{CDEC_GUIDE_META.snapshotLabel}</dd>
+							</div>
+						</dl>
+					</div>
+
+					<div class="mt-5 grid grid-cols-2 gap-2">
+						<div class="rounded-lg border border-line/80 bg-ink/35 px-2.5 py-2">
+							<p class="text-[10px] text-faint">天辉胜场</p>
+							<p class="mt-0.5 font-display text-lg text-radiant-soft tabular-nums">{CDEC_GUIDE_META.aggregate.radiantWins}</p>
+						</div>
+						<div class="rounded-lg border border-line/80 bg-ink/35 px-2.5 py-2">
+							<p class="text-[10px] text-faint">夜魇胜场</p>
+							<p class="mt-0.5 font-display text-lg text-dire-soft tabular-nums">{CDEC_GUIDE_META.aggregate.direWins}</p>
+						</div>
+					</div>
+
+					<p class="mt-4 text-[10px] leading-4 text-faint">
+						快照 {CDEC_GUIDE_META.snapshotLabel} · {officialEnd ? `赛期至 ${officialEnd}` : '赛期待官方确认'}
+					</p>
+				</aside>
+			</div>
+		</header>
+
+		<div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+			{
+				overviewStats.map((stat) => (
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">{stat.label}</p>
+						<p class="mt-1 font-display text-2xl leading-none text-cream tabular-nums">
+							{stat.value}<span class="ml-1 text-[11px] font-sans text-muted">{stat.unit}</span>
+						</p>
+						<p class="mt-1.5 text-[10px] leading-4 text-faint">{stat.note}</p>
+					</div>
+				))
+			}
+		</div>
+
+		<div class="mt-12 space-y-16">
+			<section id="rules" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">01 · 赛制与赛程</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">三种身份，五套组队配方</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						双方各 5 人，导师级别与人数相同；每队至少 1 名导师、3–4 名学员。匹配成功后需在
+						<strong class="text-cream">{CDEC_RULES.acceptSeconds} 秒</strong>内确认，首场正式比赛结算后进入榜单。
+					</p>
+				</div>
+
+				<div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.18fr)_minmax(0,0.82fr)]">
+					<div class="cdec-panel p-5">
+						<div class="flex flex-wrap items-baseline justify-between gap-2">
+							<h3 class="text-sm font-semibold text-cream">组队配方</h3>
+							<span class="text-[10px] text-faint">每队 5 人 · 双方镜像</span>
+						</div>
+						<div class="mt-4 space-y-2.5">
+							{
+								lineupCards.map((lineup) => (
+									<div class="rounded-xl border border-line/80 bg-ink/35 p-3">
+										<div class="grid gap-2 sm:grid-cols-[2rem_minmax(0,1fr)_minmax(7rem,auto)] sm:items-center">
+											<span class="font-display text-[11px] text-gold tabular-nums">{lineup.order}</span>
+											<div class="min-w-0">
+												<div class="grid grid-cols-5 gap-1.5" aria-label={`${lineup.summary}，每队 5 人`}>
+													{lineup.tokens.map((token) => (
+														<span data-role={token.key} class="cdec-token" title={token.name}>
+															{token.short}
+														</span>
+													))}
+												</div>
+												<p class="mt-1.5 text-[11px] text-muted">{lineup.summary}</p>
+											</div>
+											<p class="text-[11px] leading-5 text-faint sm:text-right">
+												队长：<span class="text-muted">{lineup.captain}</span>
+											</p>
+										</div>
+									</div>
+								))
+							}
+						</div>
+
+						<div class="mt-5 grid gap-2 sm:grid-cols-3">
+							{
+								CDEC_ROLE_DEFINITIONS.map((role) => (
+									<div data-role={role.key} class="rounded-xl border border-line/80 bg-surface/55 p-3">
+										<div class="flex items-center gap-2">
+											<span class="cdec-token cdec-token-role shrink-0">{role.short}</span>
+											<div class="min-w-0">
+												<p class="text-xs font-semibold text-cream">{role.name}</p>
+												<p class="text-[10px] text-[var(--role-accent)]">{role.scope}</p>
+											</div>
+										</div>
+										<p class="mt-2 text-[11px] leading-5 text-muted">{role.note}</p>
+									</div>
+								))
+							}
+						</div>
+					</div>
+
+					<div class="cdec-panel cdec-scorebook p-5">
+						<div class="flex flex-wrap items-baseline justify-between gap-2">
+							<h3 class="text-sm font-semibold text-gold">积分账本</h3>
+							<span class="text-[10px] text-faint">胜 +{CDEC_RULES.winPoint} · 负 −{Math.abs(CDEC_RULES.lossPoint)} · 平 {CDEC_RULES.drawPoint}</span>
+						</div>
+
+						<div class="mt-4 grid grid-cols-4 gap-2 text-center">
+							<div class="rounded-lg border border-line/80 bg-ink/35 px-2 py-2.5">
+								<p class="text-[10px] text-faint">起始</p>
+								<p class="mt-1 font-display text-lg text-cream tabular-nums">{CDEC_RULES.initialScore}</p>
+							</div>
+							<div class="rounded-lg border border-line/80 bg-ink/35 px-2 py-2.5">
+								<p class="text-[10px] text-faint">胜</p>
+								<p class="mt-1 font-display text-lg text-radiant-soft tabular-nums">+{CDEC_RULES.winPoint}</p>
+							</div>
+							<div class="rounded-lg border border-line/80 bg-ink/35 px-2 py-2.5">
+								<p class="text-[10px] text-faint">负</p>
+								<p class="mt-1 font-display text-lg text-dire-soft tabular-nums">−{Math.abs(CDEC_RULES.lossPoint)}</p>
+							</div>
+							<div class="rounded-lg border border-line/80 bg-ink/35 px-2 py-2.5">
+								<p class="text-[10px] text-faint">平</p>
+								<p class="mt-1 font-display text-lg text-muted tabular-nums">{CDEC_RULES.drawPoint}</p>
+							</div>
+						</div>
+
+						<div class="mt-5 border-t border-dashed border-line pt-4">
+							<p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-gold/85">本站算了三笔账</p>
+							<div class="mt-3 space-y-2">
+								{
+									scoreExamples.map((example) => (
+										<div class="flex items-center justify-between gap-3 rounded-lg border border-line/75 bg-ink/30 px-3 py-2.5">
+											<div>
+												<p class="text-xs font-medium text-cream tabular-nums">
+													{example.wins} 胜 {example.losses} 负
+												</p>
+												<p class="mt-0.5 text-[10px] text-faint tabular-nums">胜率 {example.winRate}%</p>
+											</div>
+											<strong
+												class:list={[
+													'font-display text-lg tabular-nums',
+													example.tone === 'up' && 'text-radiant-soft',
+													example.tone === 'down' && 'text-dire-soft',
+													example.tone === 'flat' && 'text-muted',
+												]}
+											>
+												{example.deltaLabel}
+											</strong>
+										</div>
+									))
+								}
+							</div>
+							<p class="mt-3 text-[11px] leading-5 text-faint">
+								平局不加减分，积分最低 {CDEC_RULES.minScore} 分。按这个比例，胜率不到五成也可能净涨分；反过来，输掉关键局掉分也很快。
+							</p>
+						</div>
+
+						<div class="mt-4 border-t border-line/70 pt-4">
+							<p class="text-xs font-semibold text-cream">排名先看什么</p>
+							<ol class="mt-2 space-y-1.5 text-[11px] leading-5 text-muted">
+								<li><span class="text-gold">1.</span> 积分从高到低。</li>
+								<li><span class="text-gold">2.</span> 同分时胜场多者在前。</li>
+								<li><span class="text-gold">3.</span> 仍相同则先达到当前积分者在前。</li>
+							</ol>
+						</div>
+					</div>
+				</div>
+
+				<div class="cdec-panel mt-4 p-5">
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h3 class="text-sm font-semibold text-cream">一局怎么走完</h3>
+						<span class="text-[10px] text-faint">匹配 → 选人 → 进房 → 结算</span>
+					</div>
+					<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						<div class="cdec-step">
+							<p class="cdec-step-label">01 · 匹配确认</p>
+							<p class="mt-2 text-xs leading-6 text-muted">
+								双方 5 人，导师级别和人数相同。匹配成功后需在 {CDEC_RULES.acceptSeconds} 秒内确认。
+							</p>
+						</div>
+						<div class="cdec-step">
+							<p class="cdec-step-label">02 · 掷骰与选人</p>
+							<p class="mt-2 text-xs leading-6 text-muted">
+								队长掷骰决定先后手；随后双方交替选学员，每一步限时 {CDEC_RULES.turnSeconds} 秒，最后一名自动归队。
+							</p>
+						</div>
+						<div class="cdec-step">
+							<p class="cdec-step-label">03 · 进房与等待</p>
+							<p class="mt-2 text-xs leading-6 text-muted">
+								入房等待上限 {CDEC_RULES.waitMinutes} 分钟；等待满 {CDEC_RULES.exitMinutes} 分钟后，满足页面条件可退出并作废本局。
+							</p>
+						</div>
+						<div class="cdec-step">
+							<p class="cdec-step-label">04 · 保护与结算</p>
+							<p class="mt-2 text-xs leading-6 text-muted">
+								每天 {CDEC_RULES.exemptionsPerDay} 次拒绝/超时豁免，超过后冷却 {CDEC_RULES.cooldownSeconds / 60} 分钟；进入选英雄阶段后正式开赛。
+							</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="cdec-panel mt-4 p-5 sm:p-6">
+					<div class="flex flex-wrap items-baseline justify-between gap-2">
+						<h3 class="text-sm font-semibold text-cream">{CDEC_GUIDE_META.dayTotal} 日赛程进度</h3>
+						<span class="text-[10px] text-faint">
+							{CDEC_RULES.startDate} → {CDEC_RULES.endDate} · 已结算 {CDEC_GUIDE_META.counts.games} 场
+						</span>
+					</div>
+					<div
+						class="mt-5 grid items-end gap-1.5 sm:gap-3"
+						style={`grid-template-columns: repeat(${CDEC_SCHEDULE.length}, minmax(0, 1fr))`}
+						aria-label="每日已结算与进行中对局数"
+					>
+						{
+							scheduleDays.map((day) => (
+								<div class="flex min-w-0 flex-col items-center">
+									<span
+										class:list={[
+											'mb-1 text-[10px] tabular-nums',
+											day.status === 'today' ? 'font-semibold text-gold' : 'text-faint',
+										]}
+									>
+										{day.games > 0 ? day.games : '—'}
+										{day.pending > 0 ? <span class="text-gold">+{day.pending}</span> : null}
+									</span>
+									<div class="cdec-day-track">
+										<div
+											class:list={[
+												'cdec-day-bar',
+												day.status === 'done' && 'is-done',
+												day.status === 'today' && 'is-today',
+											]}
+											style={`--cdec-bar: ${day.barPercent}%`}
+										>
+										</div>
+									</div>
+									<span
+										class:list={[
+											'mt-1.5 text-[9px] tabular-nums sm:text-[10px]',
+											day.status === 'today' ? 'text-gold' : 'text-faint',
+										]}
+									>
+										{day.label}
+									</span>
+									<span class="mt-0.5 hidden text-[9px] text-faint/80 sm:block">
+										{day.status === 'done' ? '已结束' : day.status === 'today' ? '进行中' : '未开赛'}
+									</span>
+								</div>
+							))
+						}
+					</div>
+
+					<div class="mt-5 grid gap-2 sm:grid-cols-3">
+						<div class="rounded-xl border border-line/80 bg-ink/35 px-3.5 py-3">
+							<p class="text-[10px] text-faint">{completedDays.length > 0 ? `${completedDays.length} 个比赛日已完赛` : '已完赛比赛日'}</p>
+							<p class="mt-1 font-display text-lg text-cream tabular-nums">
+								{completedDayGames || '—'}
+								<span class="ml-0.5 text-[11px] font-sans text-muted">场</span>
+							</p>
+							<p class="mt-1 text-[10px] text-faint">{completedDayLabel ? `第 ${completedDayLabel} 比赛日` : '暂无'}</p>
+						</div>
+						<div class="rounded-xl border border-line/80 bg-ink/35 px-3.5 py-3">
+							<p class="text-[10px] text-faint">今日快照</p>
+							<p class="mt-1 font-display text-lg text-cream tabular-nums">
+								{CDEC_GUIDE_META.counts.todayGames}
+								<span class="ml-0.5 text-[11px] font-sans text-muted">场已结</span>
+								<span class="ml-2 text-gold">+{CDEC_GUIDE_META.counts.liveGames} 进行中</span>
+							</p>
+							<p class="mt-1 text-[10px] text-faint">截至 {snapshotTime}</p>
+						</div>
+						<div class="rounded-xl border border-line/80 bg-ink/35 px-3.5 py-3">
+							<p class="text-[10px] text-faint">全部记录</p>
+							<p class="mt-1 font-display text-lg text-cream tabular-nums">
+								{CDEC_MATCHES.length}
+								<span class="ml-0.5 text-[11px] font-sans text-muted">场对局</span>
+							</p>
+							<p class="mt-1 text-[10px] text-faint">
+								天辉 {CDEC_GUIDE_META.aggregate.radiantWins} 胜 · 夜魇 {CDEC_GUIDE_META.aggregate.direWins} 胜
+							</p>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section id="leaderboard" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">02 · 完整总榜</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">
+						{CDEC_GUIDE_META.counts.players} 位选手，一个不落
+					</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						排名、积分、身份与近五场来自官方公开榜单；场次、今日战绩、排名变动与常用英雄来自社区公开统计。
+						点击身份筛选或输入名字，可以在这张完整总榜里快速定位。
+					</p>
+				</div>
+
+				<div class="mt-5 grid gap-3 sm:grid-cols-3">
+					{
+						roleLeaders.map((leader) => (
+							<div data-role={leader.key} class="cdec-panel p-4">
+								<div class="flex items-center justify-between gap-2">
+									<span class="cdec-role-pill" data-role={leader.key}>{leader.short}</span>
+									<span class="text-[10px] text-faint">身份第一 · 总榜 #{leader.player.rank}</span>
+								</div>
+								<div class="mt-3 flex items-end justify-between gap-3">
+									<div class="flex min-w-0 items-center gap-2.5">
+										<Avatar src={leader.avatar} name={leader.player.name} size={36} />
+										<div class="min-w-0">
+											<p class="truncate text-base font-semibold text-cream">{leader.player.name}</p>
+											<p class="mt-1 text-[11px] text-muted tabular-nums">
+												{leader.player.wins} 胜 / {leader.player.games} 场 · {leader.player.winRate}%
+											</p>
+										</div>
+									</div>
+									<div class="text-right">
+										<p class="font-display text-2xl leading-none text-cream tabular-nums">{leader.player.score}</p>
+										<p class="mt-1 text-[10px] text-radiant-soft tabular-nums">{leader.deltaText}</p>
+									</div>
+								</div>
+							</div>
+						))
+					}
+				</div>
+
+				<div class="mt-4 flex flex-col gap-3 rounded-2xl border border-line bg-surface/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+					<div class="flex flex-wrap gap-1.5" role="group" aria-label="按身份筛选选手">
+						<button type="button" class="cdec-filter-btn is-active" data-cdec-role-filter="all" aria-pressed="true">
+							全部 <span class="tabular-nums">{CDEC_PLAYERS.length}</span>
+						</button>
+						{
+							CDEC_ROLE_DEFINITIONS.map((role) => (
+								<button
+									type="button"
+									class="cdec-filter-btn"
+									data-cdec-role-filter={role.key}
+									aria-pressed="false"
+								>
+									{role.name} <span class="tabular-nums">{roleCounts[role.key]}</span>
+								</button>
+							))
+						}
+					</div>
+					<div class="flex flex-wrap items-center gap-3">
+						<label class="cdec-search">
+							<span class="sr-only">搜索选手、斗鱼昵称或常用英雄</span>
+							<input type="search" placeholder="搜索选手、昵称或英雄" data-cdec-player-search />
+						</label>
+						<p class="text-[11px] text-faint" data-cdec-player-count>
+							显示 {leaderboard.length} / {leaderboard.length} 位
+						</p>
+					</div>
+				</div>
+
+				<div class="cdec-table-wrap mt-3">
+					<table class="cdec-table">
+						<caption class="sr-only">
+							CDEC 第 {CDEC_GUIDE_META.dayIndex} 比赛日完整总榜，共 {CDEC_PLAYERS.length} 位选手
+						</caption>
+						<thead>
+							<tr>
+								<th scope="col">#</th>
+								<th scope="col">选手</th>
+								<th scope="col">身份</th>
+								<th scope="col">积分</th>
+								<th scope="col">战绩</th>
+								<th scope="col">胜率</th>
+								<th scope="col">近 5 场</th>
+								<th scope="col">今日</th>
+								<th scope="col">排名变动</th>
+								<th scope="col">常用英雄</th>
+							</tr>
+						</thead>
+						<tbody>
+							{
+								leaderboard.map((player) => (
+									<tr data-cdec-player-row data-role={player.role} data-search={player.searchText}>
+										<td class="font-display text-sm text-gold tabular-nums">{player.rank}</td>
+										<td>
+											<div class="flex min-w-[7.5rem] items-center gap-2">
+												<Avatar src={player.avatar} name={player.name} size={28} />
+												<div class="min-w-0">
+													<p class="flex items-center gap-1.5 font-semibold text-cream">
+														<span class="truncate">{player.name}</span>
+														{player.live ? <span class="cdec-live-dot" title="直播间开播中"></span> : null}
+													</p>
+													{player.douyu && player.douyu !== player.name ? (
+														<p class="mt-0.5 truncate text-[10px] text-faint">{player.douyu}</p>
+													) : null}
+												</div>
+											</div>
+										</td>
+										<td>
+											<span class="cdec-role-pill" data-role={player.role}>{player.roleInfo.short}</span>
+										</td>
+										<td>
+											<p class="font-display text-base text-cream tabular-nums">{player.score}</p>
+											<p
+												class:list={[
+													'mt-0.5 text-[10px] tabular-nums',
+													player.delta > 0 ? 'text-radiant-soft' : player.delta < 0 ? 'text-dire-soft' : 'text-faint',
+												]}
+											>
+												{player.deltaText}
+											</p>
+										</td>
+										<td class="whitespace-nowrap tabular-nums">
+											<p class="text-cream">{player.games} 场</p>
+											<p class="mt-0.5 text-[10px] text-faint">
+												{player.wins} 胜 {player.losses} 负{player.draws > 0 ? ` ${player.draws} 平` : ''}
+											</p>
+										</td>
+										<td class="tabular-nums">
+											<span
+												class:list={[
+													'font-medium',
+													player.winRate >= 55 ? 'text-radiant-soft' : player.winRate < 45 ? 'text-dire-soft' : 'text-cream',
+												]}
+											>
+												{player.winRate}%
+											</span>
+										</td>
+										<td>
+											<div class="flex gap-1">
+												{player.recent.map((result) => (
+													<span
+														class:list={[
+															'cdec-form-chip',
+															result === 'W' && 'is-win',
+															result === 'L' && 'is-loss',
+														]}
+														title={result === 'W' ? '胜' : result === 'L' ? '负' : '平'}
+													>
+														{result}
+													</span>
+												))}
+											</div>
+										</td>
+										<td class="whitespace-nowrap tabular-nums">
+											{player.today.games > 0 ? (
+												<>
+													<p class="text-cream">{player.today.games} 场</p>
+													<p class="mt-0.5 text-[10px] text-faint">
+														{player.today.wins} 胜 {player.today.losses} 负
+													</p>
+												</>
+											) : (
+												<span class="text-faint">—</span>
+											)}
+										</td>
+										<td
+											class:list={[
+												'whitespace-nowrap tabular-nums',
+												player.rankDelta > 0
+													? 'text-radiant-soft'
+													: player.rankDelta < 0
+														? 'text-dire-soft'
+														: 'text-faint',
+											]}
+										>
+											{player.rankMove}
+										</td>
+										<td>
+											<div class="flex min-w-[11rem] flex-wrap gap-1">
+												{player.topHeroes.map((hero) => (
+													<span class="cdec-hero-tag" title={`${hero.name}：${hero.games} 场 ${hero.wins} 胜 · ${hero.rate}%`}>
+														{hero.icon ? (
+															<img
+																src={hero.icon}
+																alt=""
+																width="14"
+																height="14"
+																loading="lazy"
+																decoding="async"
+																referrerpolicy="no-referrer"
+																class="h-3.5 w-3.5 shrink-0 rounded-sm object-cover"
+															/>
+														) : null}
+														{hero.name} <span class="tabular-nums text-faint">{hero.wins}/{hero.games}</span>
+													</span>
+												))}
+											</div>
+										</td>
+									</tr>
+								))
+							}
+						</tbody>
+					</table>
+				</div>
+				<p class="mt-2 text-[11px] leading-5 text-faint">
+					常用英雄列显示该选手使用次数最多的前 6 位英雄及对应胜场 / 出场数；完整英雄维度可在下方英雄区查看。
+					榜单是 {CDEC_GUIDE_META.snapshotLabel} 的静态截面，不代表实时排名。
+				</p>
+			</section>
+
+			<section id="matches" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">03 · 全部对局</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">
+						{CDEC_MATCHES.length} 场逐局记录，10 人阵容全展开
+					</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						{matchDays.length} 个比赛日共 {CDEC_MATCHES.length} 场对局记录，其中 {CDEC_GUIDE_META.counts.games} 场已结算、
+						{CDEC_GUIDE_META.counts.liveGames} 场处于进行中或待开局。每场都列出双方五人、身份、英雄、队长标记与积分变化。
+					</p>
+				</div>
+
+				<div class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">已结算</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">{finishedMatches.length} <span class="text-[11px] font-sans text-muted">场</span></p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">进行中 / 待开局</p>
+						<p class="mt-1 font-display text-xl text-gold tabular-nums">{CDEC_GUIDE_META.counts.liveGames} <span class="text-[11px] font-sans text-muted">场</span></p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">场均时长</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">{formatDuration(averageDuration)}</p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">天辉 / 夜魇胜场</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">
+							<span class="text-radiant-soft">{CDEC_GUIDE_META.aggregate.radiantWins}</span>
+							<span class="mx-1 text-faint">/</span>
+							<span class="text-dire-soft">{CDEC_GUIDE_META.aggregate.direWins}</span>
+						</p>
+					</div>
+				</div>
+
+				<div class="mt-4 space-y-3">
+					{
+						matchDays.map((day) => (
+							<details class="cdec-day-detail" data-cdec-day={day.date} open={day.isLatest}>
+								<summary>
+									<span class="min-w-0 flex-1">
+										<span class="flex flex-wrap items-center gap-2">
+											<span class="font-display text-lg text-cream">{day.label}</span>
+											<span class="text-[10px] text-faint">{day.phaseLabel}</span>
+											<span class:list={['cdec-status-chip', day.isLatest && 'is-live']}>
+												{day.isLatest ? '进行中' : '已完赛'}
+											</span>
+										</span>
+										<span class="mt-1 block text-[11px] text-faint tabular-nums">
+											{day.finishedCount} 场已结{day.liveCount > 0 ? ` · ${day.liveCount} 场进行中/待开局` : ''} ·
+											天辉 {day.radiantWins} 胜 / 夜魇 {day.direWins} 胜 · 场均 {formatDuration(day.avgDuration)} ·
+											{day.kills.toLocaleString('zh-CN')} 击杀
+										</span>
+									</span>
+									<span class="shrink-0 text-right">
+										<span class="block font-display text-2xl text-cream tabular-nums">{day.matches.length}</span>
+										<span class="block text-[10px] text-faint">场对局</span>
+									</span>
+								</summary>
+
+								<div class="space-y-2.5 p-3 sm:p-4">
+									{
+										day.matches.map((match) => (
+											<article
+												class:list={['cdec-match-card', match.isLive && 'is-live']}
+												data-cdec-match={match.id}
+												data-status={match.status}
+											>
+												<header class="cdec-match-head">
+													<div class="flex flex-wrap items-center gap-2">
+														<span class="cdec-match-id">#{match.id}</span>
+														<span class="text-[10px] text-faint tabular-nums">{match.timeLabel}</span>
+														<span class="cdec-level-tag">{match.levelLabel || '阵容未记录'}</span>
+													</div>
+													<div class="flex items-baseline gap-2">
+														<span
+															class:list={[
+																'font-display text-xl leading-none tabular-nums',
+																match.status === 'finished' ? 'text-cream' : 'text-gold',
+															]}
+														>
+															{match.scoreText}
+														</span>
+													</div>
+													<div class="flex flex-wrap items-center justify-end gap-2 text-right">
+														<span
+															class:list={[
+																'cdec-status-chip',
+																match.winner === 1 && 'is-radiant',
+																match.winner === 2 && 'is-dire',
+																match.isLive && 'is-live',
+															]}
+														>
+															{match.statusLabel}
+														</span>
+														<span class="text-[10px] text-faint tabular-nums">{match.durationLabel}</span>
+													</div>
+												</header>
+
+												<div class="mt-2.5 grid gap-2 sm:grid-cols-2">
+													{
+														[
+															{ side: 1, label: '天辉', players: match.radiant, won: match.winner === 1 },
+															{ side: 2, label: '夜魇', players: match.dire, won: match.winner === 2 },
+														].map((team) => (
+															<div
+																class:list={['cdec-team', team.won && 'is-winner']}
+																data-side={team.side}
+															>
+																<div class="cdec-team-head">
+																	<span class="flex items-center gap-1.5">
+																		<span
+																			class:list={[
+																				'cdec-side-dot',
+																				team.side === 1 ? 'is-radiant' : 'is-dire',
+																			]}
+																		></span>
+																		{team.label}
+																	</span>
+																	<span class="text-[10px] text-faint tabular-nums">
+																		{team.won ? '胜方' : match.status === 'finished' ? '负方' : '阵容'}
+																	</span>
+																</div>
+																<ul class="mt-1.5 space-y-0.5">
+																	{team.players.map((player) => (
+																		<li class="cdec-lineup-row" data-role={player.role}>
+																			<span class="cdec-role-dot" data-role={player.role}>
+																				{player.roleInfo.short}
+																			</span>
+																			<Avatar src={player.avatar} name={player.name} size={20} />
+																			<span class="min-w-0 flex-1 truncate text-cream">
+																				{player.name}
+																				{player.isCaptain ? <span class="cdec-captain" title="队长">C</span> : null}
+																			</span>
+																			<span class="flex w-[5rem] shrink-0 items-center justify-end gap-1 sm:w-[5.8rem]">
+																				{player.heroIcon ? (
+																					<img
+																						src={player.heroIcon}
+																						alt=""
+																						width="18"
+																						height="18"
+																						loading="lazy"
+																						decoding="async"
+																						referrerpolicy="no-referrer"
+																						class="h-[18px] w-[18px] shrink-0 rounded-sm object-cover"
+																					/>
+																				) : null}
+																				<span class="min-w-0 truncate text-right text-[11px] text-muted">
+																					{player.heroName ?? '未选英雄'}
+																				</span>
+																			</span>
+																			{player.deltaText ? (
+																				<span
+																					class:list={[
+																						'w-8 shrink-0 text-right text-[10px] tabular-nums',
+																						(player.delta ?? 0) > 0
+																							? 'text-radiant-soft'
+																							: (player.delta ?? 0) < 0
+																								? 'text-dire-soft'
+																								: 'text-faint',
+																					]}
+																				>
+																					{player.deltaText}
+																				</span>
+																			) : (
+																				<span class="w-8 shrink-0"></span>
+																			)}
+																		</li>
+																	))}
+																</ul>
+															</div>
+														))
+													}
+												</div>
+											</article>
+										))
+									}
+								</div>
+							</details>
+						))
+					}
+				</div>
+				<p class="mt-2 text-[11px] leading-5 text-faint">
+					对局按开赛时间排序；已结算对局显示胜负与每人积分变化，进行中对局保留快照瞬间比分与已进行时间。
+					极少数已结算记录缺少英雄数据，以“未选英雄”标出，不补造。
+				</p>
+			</section>
+
+			<section id="heroes" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">04 · 英雄数据</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">
+						{CDEC_HEROES.length} 位英雄与完整使用者
+					</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						按出场场次排序，逐位列出出场、胜负、胜率与使用人数。点开任意英雄可以看到全部使用过该英雄的选手明细。
+						这里只呈现样本数据，不代表英雄强度结论。
+					</p>
+				</div>
+
+				<div class="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">上场英雄</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">{CDEC_HEROES.length} <span class="text-[11px] font-sans text-muted">位</span></p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">英雄出场</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">{CDEC_GUIDE_META.aggregate.heroAppearances.toLocaleString('zh-CN')} <span class="text-[11px] font-sans text-muted">次</span></p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">选手-英雄组合</p>
+						<p class="mt-1 font-display text-xl text-cream tabular-nums">{totalHeroPickPlayers.toLocaleString('zh-CN')}</p>
+					</div>
+					<div class="cdec-stat-card rounded-xl border border-line bg-surface/75 px-3.5 py-3">
+						<p class="text-[10px] text-faint">出场最多</p>
+						<p class="mt-1 font-display text-xl text-cream">{heroRows[0]?.name ?? '—'}</p>
+					</div>
+				</div>
+
+				<div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface/70 p-4">
+					<p class="text-xs text-muted">按出场场次从高到低排序，点开英雄行查看完整使用者。</p>
+					<div class="flex flex-wrap items-center gap-3">
+						<label class="cdec-search">
+							<span class="sr-only">搜索英雄</span>
+							<input type="search" placeholder="搜索英雄名称" data-cdec-hero-search />
+						</label>
+						<p class="text-[11px] text-faint" data-cdec-hero-count>显示 {heroRows.length} / {heroRows.length} 位英雄</p>
+					</div>
+				</div>
+
+				<div class="mt-3 space-y-2">
+					{
+						heroRows.map((hero) => (
+							<details class="cdec-hero-row" data-cdec-hero-row data-search={hero.name.toLowerCase()}>
+								<summary class="cdec-hero-summary">
+									<span class="flex items-center gap-1.5">
+										<span class="cdec-hero-rank font-display tabular-nums">#{hero.rank}</span>
+										<Avatar src={hero.icon} name={hero.name} size={26} rounded="lg" />
+									</span>
+									<span class="min-w-0">
+										<span class="block truncate text-sm font-semibold text-cream">{hero.name}</span>
+										<span class="mt-0.5 block text-[10px] text-faint tabular-nums">
+											{hero.games} 场 · {hero.wins} 胜 {hero.losses} 负{hero.draws > 0 ? ` ${hero.draws} 平` : ''} · {hero.pickPlayers} 人使用
+										</span>
+									</span>
+									<span class="cdec-hero-bar hidden sm:block" title="出场场次相对占比" aria-hidden="true">
+										<span style={`--w:${hero.width}%`}></span>
+									</span>
+									<span class="text-right">
+										<span
+											class:list={[
+												'block font-display text-base tabular-nums',
+												hero.tone === 'hot' && 'text-radiant-soft',
+												hero.tone === 'cold' && 'text-dire-soft',
+												hero.tone === 'mid' && 'text-cream',
+											]}
+										>
+											{hero.rate}%
+										</span>
+										<span class="block text-[10px] text-faint">胜率</span>
+									</span>
+									<span class="text-[10px] text-faint">明细</span>
+								</summary>
+								<div class="cdec-hero-users">
+									<p class="text-[10px] font-semibold uppercase tracking-[0.14em] text-gold/80">
+										使用者明细 · {hero.players.length} 位
+									</p>
+									<ul class="mt-2 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+										{hero.players.map((player) => (
+											<li class="cdec-hero-user" data-role={player.role}>
+												<span class="cdec-role-dot shrink-0" data-role={player.role}>
+													{player.roleInfo.short}
+												</span>
+												<Avatar src={player.avatar} name={player.name} size={18} />
+												<span class="min-w-0 flex-1 truncate text-cream">{player.name}</span>
+												<span class="shrink-0 text-[10px] text-faint tabular-nums">
+													{player.games} 场 {player.wins} 胜 · {player.rate}%
+												</span>
+											</li>
+										))}
+									</ul>
+								</div>
+							</details>
+						))
+					}
+				</div>
+			</section>
+
+			<section id="pairs" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">05 · 导师带飞榜</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">师徒搭档的同队战绩</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						社区统计共记录 {CDEC_PAIRS_TOTAL.toLocaleString('zh-CN')} 组导师-学员同队组合，以下展示其中排在前列的 {CDEC_PAIRS.length} 组搭档及其合作场次、胜场与胜率。
+					</p>
+				</div>
+
+				<div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					{
+						pairs.map((pair) => (
+							<article class="cdec-pair-card rounded-xl border border-line bg-surface/75 p-4" data-role={pair.mentor.role}>
+								<div class="flex items-center justify-between gap-2">
+									<span class="font-display text-[11px] text-gold tabular-nums">{String(pair.order).padStart(2, '0')}</span>
+									<span class="text-[10px] text-faint tabular-nums">{pair.games} 场 {pair.wins} 胜 · {pair.rate}%</span>
+								</div>
+								<div class="mt-3 flex items-center gap-2">
+									<div class="flex min-w-0 flex-1 items-center gap-2">
+										<Avatar src={pair.mentorAvatar} name={pair.mentor.name} size={28} />
+										<div class="min-w-0 flex-1">
+											<p class="flex items-center gap-1.5 text-[10px] text-faint">
+												<span class="cdec-role-pill" data-role={pair.mentor.role}>{pair.mentorRole.short}</span>
+												导师
+											</p>
+											<p class="mt-1 truncate text-sm font-semibold text-cream">{pair.mentor.name}</p>
+										</div>
+									</div>
+									<span class="shrink-0 text-gold/70">→</span>
+									<div class="flex min-w-0 flex-1 items-center justify-end gap-2 text-right">
+										<div class="min-w-0 flex-1 text-right">
+											<p class="flex items-center justify-end gap-1.5 text-[10px] text-faint">
+												学员
+												<span class="cdec-role-pill" data-role={pair.student.role}>{pair.studentRole.short}</span>
+											</p>
+											<p class="mt-1 truncate text-sm font-semibold text-cream">{pair.student.name}</p>
+										</div>
+										<Avatar src={pair.studentAvatar} name={pair.student.name} size={28} />
+									</div>
+								</div>
+								<div class="cdec-bar mt-3" aria-hidden="true">
+									<span style={`--w:${pair.rate}%`}></span>
+								</div>
+							</article>
+						))
+					}
+				</div>
+			</section>
+
+			<section id="boards" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">06 · 趣味榜单</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">
+						{CDEC_FUN_BOARDS.length} 个社区趣味榜，原样收齐
+					</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						这是独立第三方社区整理的趣味统计，标题、口径与名次均按公开数据保留，不代表官方评价。
+						本站只重新排版展示，不链接外站。
+					</p>
+				</div>
+
+				<div class="mt-5 grid gap-3 md:grid-cols-2">
+					{
+						funBoards.map((board) => (
+							<article class="cdec-board-card rounded-2xl border border-line bg-surface/70 p-4" data-cdec-board={board.key}>
+								<div class="flex items-start justify-between gap-3">
+									<h3 class="font-display text-lg text-cream">{board.title}</h3>
+									<span class="shrink-0 rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] text-gold-soft">
+										{board.rows.length} 人
+									</span>
+								</div>
+								<p class="mt-1 text-[11px] leading-5 text-faint">{board.note}</p>
+								<ol class="mt-3 space-y-1.5">
+									{board.rows.map((row, rowIndex) => (
+										<li class="cdec-board-row" data-role={row.role}>
+											<span class="cdec-board-num font-display tabular-nums">{rowIndex + 1}</span>
+											<Avatar src={row.avatar} name={row.name} size={24} />
+											<span class="min-w-0 flex-1">
+												<span class="flex items-center gap-1.5">
+													<span class="truncate text-xs font-semibold text-cream">{row.name}</span>
+													<span class="cdec-role-pill shrink-0" data-role={row.role}>{row.roleInfo.short}</span>
+												</span>
+												<span class="mt-0.5 block truncate text-[10px] text-faint">{row.sub}</span>
+											</span>
+											<span class="shrink-0 text-right text-[11px] font-medium text-gold-soft tabular-nums">{row.value}</span>
+										</li>
+									))}
+								</ol>
+							</article>
+						))
+					}
+				</div>
+			</section>
+
+			<section id="reports" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">07 · 每日战报</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">{reports.length} 个比赛日，逐日复盘</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						每日战报包含当日场次、击杀、场均时长、天辉/夜魇胜场、纪录、英雄出场、红黑榜以及完整涨跌名单。
+						今日战报默认展开，其余比赛日点击展开查看全部选手。
+					</p>
+				</div>
+
+				<div class="mt-5 space-y-3">
+					{
+						reports.map((report) => (
+							<details class="cdec-report" open={report.date === snapshotDate}>
+								<summary>
+									<span class="min-w-0 flex-1">
+										<span class="flex flex-wrap items-center gap-2">
+											<span class="font-display text-lg text-cream">{report.date}</span>
+											<span class="text-[10px] text-faint">{report.phaseLabel}</span>
+											<span class="cdec-status-chip is-live">{report.summary.games} 场</span>
+										</span>
+										<span class="mt-1 block text-[11px] text-faint tabular-nums">
+											{report.summary.kills.toLocaleString('zh-CN')} 击杀 · 场均 {report.avgDurationLabel} ·
+											天辉 {report.summary.radiantWins} 胜 / 夜魇 {report.summary.direWins} 胜
+										</span>
+									</span>
+									<span class="shrink-0 text-right">
+										<span class="block font-display text-2xl text-cream tabular-nums">{report.movers.up.length + report.movers.down.length}</span>
+										<span class="block text-[10px] text-faint">人涨跌</span>
+									</span>
+								</summary>
+
+								<div class="space-y-4 p-4">
+									<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+										<div class="cdec-mini-stat">
+											<p class="text-[10px] text-faint">已结算</p>
+											<p class="mt-1 font-display text-lg text-cream tabular-nums">{report.summary.games} 场</p>
+										</div>
+										<div class="cdec-mini-stat">
+											<p class="text-[10px] text-faint">累计击杀</p>
+											<p class="mt-1 font-display text-lg text-cream tabular-nums">{report.summary.kills.toLocaleString('zh-CN')}</p>
+										</div>
+										<div class="cdec-mini-stat">
+											<p class="text-[10px] text-faint">场均时长</p>
+											<p class="mt-1 font-display text-lg text-cream tabular-nums">{report.avgDurationLabel}</p>
+										</div>
+										<div class="cdec-mini-stat">
+											<p class="text-[10px] text-faint">天辉 / 夜魇</p>
+											<p class="mt-1 font-display text-lg text-cream tabular-nums">
+												<span class="text-radiant-soft">{report.summary.radiantWins}</span>
+												<span class="mx-1 text-faint">/</span>
+												<span class="text-dire-soft">{report.summary.direWins}</span>
+											</p>
+										</div>
+									</div>
+
+									<div>
+										<p class="text-xs font-semibold text-cream">当日纪录</p>
+										<div class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+											{report.records.map((record) => (
+												<div class="rounded-lg border border-line/75 bg-ink/30 px-3 py-2.5">
+													<div class="flex items-baseline justify-between gap-2">
+														<span class="text-[10px] text-gold">{record.label}</span>
+														<span class="font-display text-base text-cream tabular-nums">{record.value}</span>
+													</div>
+													<p class="mt-1 text-[10px] leading-4 text-faint">{record.sub}</p>
+												</div>
+											))}
+										</div>
+									</div>
+
+									<div class="grid gap-4 lg:grid-cols-2">
+										<div>
+											<p class="text-xs font-semibold text-cream">英雄出场（前 {report.topHeroes.length}）</p>
+											<ul class="mt-2 space-y-1.5">
+												{report.topHeroes.map((hero, index) => (
+													<li class="flex items-center gap-1.5 text-[11px]">
+														<span class="w-4 shrink-0 font-display text-[10px] text-gold tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+														{hero.icon ? (
+															<img
+																src={hero.icon}
+																alt=""
+																width="16"
+																height="16"
+																loading="lazy"
+																decoding="async"
+																referrerpolicy="no-referrer"
+																class="h-4 w-4 shrink-0 rounded-sm object-cover"
+															/>
+														) : null}
+														<span class="w-[4.5rem] shrink-0 truncate text-cream">{hero.name}</span>
+														<span class="cdec-bar flex-1" aria-hidden="true"><span style={`--w:${hero.width}%`}></span></span>
+														<span class="w-[5.25rem] shrink-0 text-right text-faint tabular-nums">{hero.games} 场 {hero.wins} 胜</span>
+														<span class="w-10 shrink-0 text-right text-cream tabular-nums">{hero.rate}%</span>
+													</li>
+												))}
+											</ul>
+										</div>
+
+										<div>
+											<p class="text-xs font-semibold text-cream">当日红黑榜</p>
+											<div class="mt-2 grid gap-3 sm:grid-cols-2">
+												<div>
+													<p class="text-[10px] text-radiant-soft">红榜 · 涨幅前三</p>
+													<ul class="mt-1.5 space-y-1">
+														{report.redblack.red.map((mover) => (
+															<li class="flex items-center justify-between gap-2 text-[11px]">
+																<span class="flex min-w-0 items-center gap-1.5">
+																	<Avatar src={mover.avatar} name={mover.name} size={18} />
+																	<span class="truncate text-cream">{mover.name}</span>
+																</span>
+																<span class="shrink-0 text-radiant-soft tabular-nums">{mover.deltaText}</span>
+															</li>
+														))}
+													</ul>
+												</div>
+												<div>
+													<p class="text-[10px] text-dire-soft">黑榜 · 跌幅前三</p>
+													<ul class="mt-1.5 space-y-1">
+														{report.redblack.black.map((mover) => (
+															<li class="flex items-center justify-between gap-2 text-[11px]">
+																<span class="flex min-w-0 items-center gap-1.5">
+																	<Avatar src={mover.avatar} name={mover.name} size={18} />
+																	<span class="truncate text-cream">{mover.name}</span>
+																</span>
+																<span class="shrink-0 text-dire-soft tabular-nums">{mover.deltaText}</span>
+															</li>
+														))}
+													</ul>
+												</div>
+											</div>
+										</div>
+									</div>
+
+									<div class="grid gap-4 lg:grid-cols-2">
+										<div>
+											<div class="flex items-baseline justify-between gap-2">
+												<p class="text-xs font-semibold text-radiant-soft">涨分名单</p>
+												<span class="text-[10px] text-faint">{report.movers.up.length} 人</span>
+											</div>
+											<ul class="cdec-mover-list mt-2">
+												{report.movers.up.map((mover) => (
+													<li data-role={mover.role}>
+														<span class="w-6 shrink-0 text-[10px] text-faint tabular-nums">#{mover.rank}</span>
+														<span class="cdec-role-dot shrink-0" data-role={mover.role}>{mover.roleInfo.short}</span>
+														<span class="hidden shrink-0 sm:inline-flex">
+															<Avatar src={mover.avatar} name={mover.name} size={16} />
+														</span>
+														<span class="min-w-0 flex-1 truncate text-cream">{mover.name}</span>
+														<span class="shrink-0 text-[10px] text-faint tabular-nums">{mover.games} 场 {mover.wins} 胜</span>
+														<span class="w-12 shrink-0 text-right text-[11px] font-medium text-radiant-soft tabular-nums">{mover.deltaText}</span>
+														<span class="w-10 shrink-0 text-right text-[10px] text-muted tabular-nums">{mover.score}</span>
+													</li>
+												))}
+											</ul>
+										</div>
+										<div>
+											<div class="flex items-baseline justify-between gap-2">
+												<p class="text-xs font-semibold text-dire-soft">跌分名单</p>
+												<span class="text-[10px] text-faint">{report.movers.down.length} 人</span>
+											</div>
+											<ul class="cdec-mover-list mt-2">
+												{report.movers.down.map((mover) => (
+													<li data-role={mover.role}>
+														<span class="w-6 shrink-0 text-[10px] text-faint tabular-nums">#{mover.rank}</span>
+														<span class="cdec-role-dot shrink-0" data-role={mover.role}>{mover.roleInfo.short}</span>
+														<span class="hidden shrink-0 sm:inline-flex">
+															<Avatar src={mover.avatar} name={mover.name} size={16} />
+														</span>
+														<span class="min-w-0 flex-1 truncate text-cream">{mover.name}</span>
+														<span class="shrink-0 text-[10px] text-faint tabular-nums">{mover.games} 场 {mover.wins} 胜</span>
+														<span class="w-12 shrink-0 text-right text-[11px] font-medium text-dire-soft tabular-nums">{mover.deltaText}</span>
+														<span class="w-10 shrink-0 text-right text-[10px] text-muted tabular-nums">{mover.score}</span>
+													</li>
+												))}
+											</ul>
+										</div>
+									</div>
+								</div>
+							</details>
+						))
+					}
+				</div>
+				<p class="mt-2 text-[11px] leading-5 text-faint">
+					涨跌名单与最后积分按社区每日战报快照整理，分数为当日结束时记录；未发生分数变化的选手不列入名单。
+				</p>
+			</section>
+
+			<section id="archive" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">08 · 社区归档视图</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">含季前赛的归档统计</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						社区归档页单独保留了包含季前赛的累计视图，与上方正式赛 {CDEC_GUIDE_META.counts.players} 人总榜口径不同。
+						这里完整保留归档页的规模摘要与前 {archive.topPlayers.length} 位选手，供对照参考。
+					</p>
+				</div>
+
+				<div class="cdec-panel mt-5 p-5 sm:p-6">
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+						<div class="cdec-mini-stat">
+							<p class="text-[10px] text-faint">归档选手</p>
+							<p class="mt-1 font-display text-xl text-cream tabular-nums">{archive.players} <span class="text-[11px] font-sans text-muted">人</span></p>
+						</div>
+						<div class="cdec-mini-stat">
+							<p class="text-[10px] text-faint">归档房间</p>
+							<p class="mt-1 font-display text-xl text-cream tabular-nums">{archive.rooms} <span class="text-[11px] font-sans text-muted">个</span></p>
+						</div>
+						<div class="cdec-mini-stat">
+							<p class="text-[10px] text-faint">归档对局</p>
+							<p class="mt-1 font-display text-xl text-cream tabular-nums">{archive.games ?? '—'} <span class="text-[11px] font-sans text-muted">场</span></p>
+						</div>
+						<div class="cdec-mini-stat">
+							<p class="text-[10px] text-faint">师徒组合</p>
+							<p class="mt-1 font-display text-xl text-cream tabular-nums">{archive.pairsTotal?.toLocaleString('zh-CN') ?? '—'}</p>
+						</div>
+					</div>
+
+					<div class="mt-5 border-t border-line/80 pt-4">
+						<p class="text-xs font-semibold text-cream">归档页前列选手</p>
+						<ul class="mt-3 grid gap-2 sm:grid-cols-2">
+							{archive.topPlayers.map((player) => (
+								<li class="cdec-archive-row" data-role={player.role}>
+									<span class="w-6 shrink-0 font-display text-[11px] text-gold tabular-nums">#{player.rank}</span>
+									<span class="cdec-role-pill shrink-0" data-role={player.role}>{player.roleInfo.short}</span>
+									<Avatar src={player.avatar} name={player.name} size={20} />
+									<span class="min-w-0 flex-1 truncate text-xs font-medium text-cream">{player.name}</span>
+									<span class="shrink-0 text-[10px] text-faint tabular-nums">{player.games} 场 {player.wins} 胜 · {player.rate}%</span>
+									<span class="w-12 shrink-0 text-right font-display text-sm text-cream tabular-nums">{player.score}</span>
+								</li>
+							))}
+						</ul>
+					</div>
+				</div>
+			</section>
+
+			<section id="notes" class="scroll-mt-24">
+				<div class="max-w-3xl">
+					<p class="cdec-eyebrow">09 · 本站视角</p>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">看懂比分之外的三件事</h2>
+					<p class="mt-3 text-sm leading-7 text-muted">
+						榜单只记录结果；规则里的细节，才决定这局为什么长成这样。下面三点是本站整理资料时的编辑观察，不是官方结论。
+					</p>
+				</div>
+
+				<div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)]">
+					<article class="cdec-panel cdec-observation relative overflow-hidden p-5 sm:p-6">
+						<div class="flex items-center gap-2 text-[11px] text-gold">
+							<span class="font-display tracking-[0.18em]">{observations[0].index}</span>
+							<span class="h-px w-6 bg-gold/40"></span>
+							<span>{observations[0].kicker}</span>
+						</div>
+						<h3 class="mt-4 max-w-md font-display text-2xl leading-snug text-cream">
+							{observations[0].title}
+						</h3>
+						<p class="mt-3 max-w-xl text-sm leading-7 text-muted">{observations[0].body}</p>
+						<div class="cdec-watermark" aria-hidden="true">{observations[0].index}</div>
+					</article>
+
+					<div class="grid gap-4">
+						{
+							observations.slice(1).map((item) => (
+								<article class="cdec-panel p-5">
+									<div class="flex flex-wrap items-center gap-2 text-[11px] text-gold">
+										<span class="font-display tracking-[0.18em]">{item.index}</span>
+										<span class="h-px w-5 bg-gold/40"></span>
+										<span>{item.kicker}</span>
+									</div>
+									<h3 class="mt-2.5 text-base font-semibold text-cream">{item.title}</h3>
+									<p class="mt-2 text-xs leading-6 text-muted">{item.body}</p>
+								</article>
+							))
+						}
+					</div>
+				</div>
+			</section>
+
+			<section id="sources" class="scroll-mt-24 border-t border-line pt-8">
+				<h2 class="font-display text-xl text-cream">来源与时效</h2>
+				<p class="mt-3 max-w-4xl text-sm leading-7 text-muted">
+					总榜积分与排名顺序、身份、赛制规则与活动事实整理自官方赛事页公开状态；逐场对局、英雄使用明细、
+					导师搭档、每日战报与趣味统计等整理自公开资料，不代表官方结论。
+					快照时间为 <strong class="font-medium text-cream">{CDEC_GUIDE_META.snapshotLabel}</strong>。
+					所有内容以站内静态数据呈现，不提供官网、社区站、直播间或实时榜单跳转；数据为公开事实的站内重新排版，
+					页面视觉、票根、组队配方与积分账本均由本站绘制，不复制官方页面设计或图片。
+					本页复核截止时间为 <strong class="font-medium text-cream">{reviewDeadline ?? '待复核'}</strong>，
+					{officialEnd ? `官方赛期至 ${officialEnd}` : '官方赛期尚未确认'}；
+					实际下线时间取两者中更早的一个，活动提前结束或规则变化足以影响本页时也会提前下线。
+				</p>
+
+				<ul class="mt-4 max-w-2xl">
+					{
+						officialSources.map((source) => (
+							<li class="rounded-xl border border-line bg-surface/70 px-4 py-3.5">
+								<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+									<span class="font-medium text-cream">{source.name}</span>
+									<span class="text-xs text-faint">{source.kind}</span>
+								</div>
+								<p class="mt-1.5 text-xs leading-5 text-muted">{source.note}</p>
+							</li>
+						))
+					}
+				</ul>
+				<p class="mt-3 max-w-4xl text-xs leading-6 text-faint">
+					选手头像与英雄图标仅用于标识对应人员与英雄，均走站内本地化资源；页面不托管或复制官方活动图片与身份徽记，不嵌入第三方页面；所有排名、场次与胜率均为静态快照，
+					与来源站的实时状态可能存在时间差。如与官方最新说明不同，以官方最新说明为准。
+				</p>
+			</section>
+		</div>
+	</article>
+
+	<script>
+		const roleButtons = Array.from(document.querySelectorAll('[data-cdec-role-filter]'));
+		const playerRows = Array.from(document.querySelectorAll('[data-cdec-player-row]'));
+		const playerSearch = document.querySelector('[data-cdec-player-search]');
+		const playerCount = document.querySelector('[data-cdec-player-count]');
+
+		if (roleButtons.length > 0 && playerRows.length > 0 && playerSearch && playerCount) {
+			let activeRole = 'all';
+			const applyPlayerFilters = () => {
+				const query = String(playerSearch.value ?? '').trim().toLowerCase();
+				let visible = 0;
+				for (const row of playerRows) {
+					const roleMatches = activeRole === 'all' || row.getAttribute('data-role') === activeRole;
+					const queryMatches = !query || (row.getAttribute('data-search') ?? '').includes(query);
+					const show = roleMatches && queryMatches;
+					row.hidden = !show;
+					if (show) visible += 1;
+				}
+				playerCount.textContent = `显示 ${visible} / ${playerRows.length} 位`;
+			};
+
+			for (const button of roleButtons) {
+				button.addEventListener('click', () => {
+					activeRole = button.getAttribute('data-cdec-role-filter') ?? 'all';
+					for (const item of roleButtons) {
+						const active = item === button;
+						item.classList.toggle('is-active', active);
+						item.setAttribute('aria-pressed', active ? 'true' : 'false');
+					}
+					applyPlayerFilters();
+				});
+			}
+			playerSearch.addEventListener('input', applyPlayerFilters);
+		}
+
+		const heroSearch = document.querySelector('[data-cdec-hero-search]');
+		const heroRows = Array.from(document.querySelectorAll('[data-cdec-hero-row]'));
+		const heroCount = document.querySelector('[data-cdec-hero-count]');
+
+		if (heroSearch && heroRows.length > 0 && heroCount) {
+			heroSearch.addEventListener('input', () => {
+				const query = String(heroSearch.value ?? '').trim().toLowerCase();
+				let visible = 0;
+				for (const row of heroRows) {
+					const show = !query || (row.getAttribute('data-search') ?? '').includes(query);
+					row.hidden = !show;
+					if (show) {
+						visible += 1;
+						if (query) row.setAttribute('open', '');
+					}
+				}
+				heroCount.textContent = `显示 ${visible} / ${heroRows.length} 位英雄`;
+			});
+		}
+	</script>
+</Layout>
+
+<style>
+	[data-role='senior'] {
+		--role-accent: var(--color-cdec-senior);
+		--role-soft: color-mix(in srgb, var(--color-cdec-senior) 14%, transparent);
+	}
+	[data-role='mid'] {
+		--role-accent: var(--color-cdec-mid);
+		--role-soft: color-mix(in srgb, var(--color-cdec-mid) 14%, transparent);
+	}
+	[data-role='student'] {
+		--role-accent: var(--color-cdec-student);
+		--role-soft: color-mix(in srgb, var(--color-cdec-student) 13%, transparent);
+	}
+
+	.cdec-hero {
+		background-color: var(--color-surface);
+		background-image:
+			radial-gradient(circle at 86% 8%, color-mix(in srgb, var(--color-dota) 17%, transparent), transparent 32%),
+			radial-gradient(circle at 5% 96%, color-mix(in srgb, var(--color-gold) 8%, transparent), transparent 30%),
+			repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-cream) 1.8%, transparent) 0 1px, transparent 1px 18px),
+			linear-gradient(135deg, color-mix(in srgb, var(--color-surface) 98%, transparent), color-mix(in srgb, var(--color-ink) 99%, transparent));
+	}
+
+	.cdec-hero::before {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		content: '';
+		background-image:
+			linear-gradient(color-mix(in srgb, var(--color-cream) 2.5%, transparent) 1px, transparent 1px),
+			linear-gradient(90deg, color-mix(in srgb, var(--color-cream) 2.5%, transparent) 1px, transparent 1px);
+		background-size: 48px 48px;
+		mask-image: linear-gradient(to bottom, color-mix(in srgb, var(--color-ink) 70%, transparent), transparent 86%);
+	}
+
+	.cdec-title-accent {
+		background: linear-gradient(95deg, var(--color-gold-soft), var(--color-gold) 52%, var(--color-dota-light));
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+
+	.cdec-ticket {
+		background-color: color-mix(in srgb, var(--color-ink) 72%, transparent);
+		background-image:
+			linear-gradient(135deg, color-mix(in srgb, var(--color-gold) 12%, transparent), transparent 44%),
+			repeating-linear-gradient(90deg, transparent 0 11px, color-mix(in srgb, var(--color-cream) 2.2%, transparent) 11px 12px);
+		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-cream) 4%, transparent), 0 20px 50px color-mix(in srgb, var(--color-ink) 45%, transparent);
+	}
+
+	.cdec-eyebrow {
+		font-size: 0.6875rem;
+		font-weight: 600;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		color: var(--color-gold);
+	}
+
+	.cdec-panel {
+		border: 1px solid var(--color-line);
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+	}
+
+	.cdec-stat-card {
+		background-image: linear-gradient(150deg, color-mix(in srgb, var(--color-surface-2) 55%, transparent), transparent 70%);
+	}
+
+	.cdec-token {
+		display: inline-flex;
+		width: 100%;
+		height: 2rem;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid color-mix(in srgb, var(--role-accent) 36%, transparent);
+		border-radius: 0.45rem;
+		background: var(--role-soft);
+		color: var(--role-accent);
+		font-size: 0.6875rem;
+		font-weight: 700;
+		line-height: 1;
+	}
+
+	.cdec-token-role {
+		width: 2.5rem;
+		height: 1.75rem;
+	}
+
+	.cdec-scorebook {
+		background-image: linear-gradient(160deg, color-mix(in srgb, var(--color-gold) 8%, transparent), transparent 42%);
+	}
+
+	.cdec-step {
+		border: 1px solid color-mix(in srgb, var(--color-line) 82%, transparent);
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--color-ink) 34%, transparent);
+		padding: 0.875rem;
+	}
+
+	.cdec-step-label {
+		font-size: 0.625rem;
+		font-weight: 700;
+		letter-spacing: 0.12em;
+		color: var(--color-gold);
+	}
+
+	.cdec-role-pill {
+		display: inline-flex;
+		align-items: center;
+		white-space: nowrap;
+		border: 1px solid color-mix(in srgb, var(--role-accent) 32%, transparent);
+		border-radius: 0.35rem;
+		background: var(--role-soft);
+		padding: 0.125rem 0.35rem;
+		color: var(--role-accent);
+		font-size: 0.625rem;
+		font-weight: 700;
+		line-height: 1.25;
+	}
+
+	.cdec-day-track {
+		display: flex;
+		width: 100%;
+		max-width: 2.75rem;
+		height: 4.25rem;
+		align-items: flex-end;
+		border-bottom: 1px solid color-mix(in srgb, var(--color-line) 90%, transparent);
+	}
+
+	.cdec-day-bar {
+		width: 100%;
+		height: var(--cdec-bar);
+		border-radius: 0.35rem 0.35rem 0.1rem 0.1rem;
+		background: color-mix(in srgb, var(--color-gold) 72%, var(--color-ink));
+	}
+
+	.cdec-day-bar.is-done {
+		background: linear-gradient(
+			to top,
+			color-mix(in srgb, var(--color-gold) 42%, var(--color-ink)),
+			color-mix(in srgb, var(--color-gold) 78%, var(--color-ink))
+		);
+	}
+
+	.cdec-day-bar.is-today {
+		background: linear-gradient(to top, var(--color-gold), var(--color-gold-soft));
+		box-shadow: 0 0 18px color-mix(in srgb, var(--color-gold) 34%, transparent);
+	}
+
+	.cdec-filter-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		border: 1px solid var(--color-line);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--color-ink) 35%, transparent);
+		padding: 0.35rem 0.6rem;
+		font-size: 0.6875rem;
+		color: var(--color-muted);
+		transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+	}
+
+	.cdec-filter-btn:hover {
+		border-color: color-mix(in srgb, var(--color-gold) 40%, transparent);
+		color: var(--color-cream);
+	}
+
+	.cdec-filter-btn.is-active {
+		border-color: color-mix(in srgb, var(--color-gold) 55%, transparent);
+		background: color-mix(in srgb, var(--color-gold) 14%, transparent);
+		color: var(--color-gold-soft);
+	}
+
+	.cdec-search input {
+		width: 13rem;
+		max-width: 100%;
+		border: 1px solid var(--color-line);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--color-ink) 55%, transparent);
+		padding: 0.4rem 0.65rem;
+		font-size: 0.75rem;
+		color: var(--color-cream);
+		outline: none;
+	}
+
+	.cdec-search input::placeholder {
+		color: var(--color-faint);
+	}
+
+	.cdec-search input:focus {
+		border-color: color-mix(in srgb, var(--color-gold) 55%, transparent);
+	}
+
+	.cdec-table-wrap {
+		max-height: 38rem;
+		overflow: auto;
+		border: 1px solid var(--color-line);
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+	}
+
+	.cdec-table {
+		width: 100%;
+		min-width: 1040px;
+		border-collapse: separate;
+		border-spacing: 0;
+		font-size: 0.6875rem;
+		color: var(--color-muted);
+	}
+
+	.cdec-table thead th {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		border-bottom: 1px solid var(--color-line);
+		background: var(--color-surface-2);
+		padding: 0.65rem 0.6rem;
+		text-align: left;
+		font-size: 0.625rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		color: var(--color-faint);
+		white-space: nowrap;
+	}
+
+	.cdec-table tbody td {
+		border-top: 1px solid color-mix(in srgb, var(--color-line) 65%, transparent);
+		padding: 0.6rem;
+		vertical-align: top;
+	}
+
+	.cdec-table tbody tr:first-child td {
+		border-top: 0;
+	}
+
+	.cdec-table tbody tr:hover {
+		background: color-mix(in srgb, var(--color-surface-2) 55%, transparent);
+	}
+
+	.cdec-table tbody tr[hidden] {
+		display: none;
+	}
+
+	.cdec-live-dot {
+		display: inline-block;
+		width: 0.4rem;
+		height: 0.4rem;
+		flex-shrink: 0;
+		border-radius: 999px;
+		background: var(--color-gold);
+		box-shadow: 0 0 8px color-mix(in srgb, var(--color-gold) 70%, transparent);
+	}
+
+	.cdec-form-chip {
+		display: inline-flex;
+		width: 1.05rem;
+		height: 1.05rem;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--color-line);
+		border-radius: 0.25rem;
+		font-size: 0.5625rem;
+		font-weight: 700;
+		line-height: 1;
+		color: var(--color-faint);
+	}
+
+	.cdec-form-chip.is-win {
+		border-color: color-mix(in srgb, var(--color-radiant-soft) 35%, transparent);
+		background: color-mix(in srgb, var(--color-radiant-soft) 14%, transparent);
+		color: var(--color-radiant-soft);
+	}
+
+	.cdec-form-chip.is-loss {
+		border-color: color-mix(in srgb, var(--color-dire-soft) 32%, transparent);
+		background: color-mix(in srgb, var(--color-dire-soft) 12%, transparent);
+		color: var(--color-dire-soft);
+	}
+
+	.cdec-hero-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		border: 1px solid color-mix(in srgb, var(--color-line) 85%, transparent);
+		border-radius: 0.35rem;
+		background: color-mix(in srgb, var(--color-ink) 40%, transparent);
+		padding: 0.1rem 0.35rem;
+		font-size: 0.625rem;
+		color: var(--color-muted);
+		white-space: nowrap;
+	}
+
+	.cdec-day-detail,
+	.cdec-report {
+		border: 1px solid var(--color-line);
+		border-radius: 1rem;
+		background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+	}
+
+	.cdec-day-detail > summary,
+	.cdec-report > summary {
+		display: flex;
+		cursor: pointer;
+		list-style: none;
+		align-items: center;
+		gap: 1rem;
+		padding: 1rem 1.1rem;
+	}
+
+	.cdec-day-detail > summary::-webkit-details-marker,
+	.cdec-report > summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.cdec-day-detail[open] > summary,
+	.cdec-report[open] > summary {
+		border-bottom: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+	}
+
+	.cdec-status-chip {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--color-line);
+		border-radius: 0.35rem;
+		background: color-mix(in srgb, var(--color-ink) 40%, transparent);
+		padding: 0.1rem 0.4rem;
+		font-size: 0.625rem;
+		font-weight: 600;
+		line-height: 1.3;
+		color: var(--color-muted);
+	}
+
+	.cdec-status-chip.is-live {
+		border-color: color-mix(in srgb, var(--color-gold) 38%, transparent);
+		background: color-mix(in srgb, var(--color-gold) 12%, transparent);
+		color: var(--color-gold-soft);
+	}
+
+	.cdec-status-chip.is-radiant {
+		border-color: color-mix(in srgb, var(--color-radiant-soft) 35%, transparent);
+		background: color-mix(in srgb, var(--color-radiant-soft) 12%, transparent);
+		color: var(--color-radiant-soft);
+	}
+
+	.cdec-status-chip.is-dire {
+		border-color: color-mix(in srgb, var(--color-dire-soft) 32%, transparent);
+		background: color-mix(in srgb, var(--color-dire-soft) 10%, transparent);
+		color: var(--color-dire-soft);
+	}
+
+	.cdec-match-card {
+		border: 1px solid color-mix(in srgb, var(--color-line) 80%, transparent);
+		border-radius: 0.85rem;
+		background: color-mix(in srgb, var(--color-ink) 36%, transparent);
+		padding: 0.75rem;
+	}
+
+	.cdec-match-card.is-live {
+		border-color: color-mix(in srgb, var(--color-gold) 38%, transparent);
+		box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-gold) 65%, transparent);
+	}
+
+	.cdec-match-head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		align-items: center;
+		gap: 0.75rem;
+	}
+
+	.cdec-match-id {
+		border: 1px solid color-mix(in srgb, var(--color-line) 85%, transparent);
+		border-radius: 0.3rem;
+		background: color-mix(in srgb, var(--color-surface) 65%, transparent);
+		padding: 0.05rem 0.35rem;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 0.5625rem;
+		color: var(--color-faint);
+	}
+
+	.cdec-level-tag {
+		border: 1px solid color-mix(in srgb, var(--color-gold) 25%, transparent);
+		border-radius: 0.3rem;
+		background: color-mix(in srgb, var(--color-gold) 8%, transparent);
+		padding: 0.05rem 0.35rem;
+		font-size: 0.5625rem;
+		color: var(--color-gold-soft);
+	}
+
+	.cdec-team {
+		border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+		border-radius: 0.65rem;
+		background: color-mix(in srgb, var(--color-surface) 55%, transparent);
+		padding: 0.5rem 0.6rem;
+	}
+
+	.cdec-team.is-winner {
+		border-color: color-mix(in srgb, var(--color-radiant-soft) 26%, transparent);
+		background: color-mix(in srgb, var(--color-radiant-soft) 5%, transparent);
+	}
+
+	.cdec-team-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-size: 0.6875rem;
+		font-weight: 600;
+		color: var(--color-cream);
+	}
+
+	.cdec-side-dot {
+		display: inline-block;
+		width: 0.4rem;
+		height: 0.4rem;
+		border-radius: 999px;
+	}
+
+	.cdec-side-dot.is-radiant {
+		background: var(--color-radiant-soft);
+	}
+
+	.cdec-side-dot.is-dire {
+		background: var(--color-dire-soft);
+	}
+
+	.cdec-lineup-row {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.14rem 0;
+		font-size: 0.6875rem;
+	}
+
+	.cdec-role-dot {
+		display: inline-flex;
+		width: 2.1rem;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		white-space: nowrap;
+		border: 1px solid color-mix(in srgb, var(--role-accent) 30%, transparent);
+		border-radius: 0.28rem;
+		background: var(--role-soft);
+		padding: 0.05rem 0;
+		color: var(--role-accent);
+		font-size: 0.5625rem;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+
+	.cdec-captain {
+		display: inline-flex;
+		width: 0.85rem;
+		height: 0.85rem;
+		align-items: center;
+		justify-content: center;
+		margin-left: 0.25rem;
+		border: 1px solid color-mix(in srgb, var(--color-gold) 45%, transparent);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--color-gold) 15%, transparent);
+		font-size: 0.5rem;
+		font-weight: 700;
+		line-height: 1;
+		color: var(--color-gold-soft);
+		vertical-align: 1px;
+	}
+
+	.cdec-hero-row {
+		border: 1px solid color-mix(in srgb, var(--color-line) 82%, transparent);
+		border-radius: 0.75rem;
+		background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+	}
+
+	.cdec-hero-row[hidden] {
+		display: none;
+	}
+
+	.cdec-hero-row > summary {
+		display: grid;
+		cursor: pointer;
+		list-style: none;
+		grid-template-columns: 4.4rem minmax(0, 1fr) minmax(5rem, 0.55fr) 4.2rem 2.4rem;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.55rem 0.75rem;
+	}
+
+	.cdec-hero-row > summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.cdec-hero-rank {
+		font-size: 0.6875rem;
+		color: var(--color-gold);
+	}
+
+	.cdec-hero-bar {
+		height: 0.3rem;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--color-line) 75%, transparent);
+	}
+
+	.cdec-hero-bar > span {
+		display: block;
+		width: var(--w);
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, color-mix(in srgb, var(--color-gold) 55%, transparent), var(--color-gold));
+	}
+
+	.cdec-hero-users {
+		border-top: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+		padding: 0.75rem;
+	}
+
+	.cdec-hero-user {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		border: 1px solid color-mix(in srgb, var(--color-line) 65%, transparent);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--color-ink) 30%, transparent);
+		padding: 0.3rem 0.45rem;
+		font-size: 0.6875rem;
+	}
+
+	.cdec-bar {
+		display: block;
+		height: 0.3rem;
+		overflow: hidden;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--color-line) 75%, transparent);
+	}
+
+	.cdec-bar > span {
+		display: block;
+		width: var(--w);
+		height: 100%;
+		border-radius: inherit;
+		background: linear-gradient(90deg, color-mix(in srgb, var(--color-gold) 55%, transparent), var(--color-gold));
+	}
+
+	.cdec-board-row {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		border: 1px solid color-mix(in srgb, var(--color-line) 65%, transparent);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--color-ink) 28%, transparent);
+		padding: 0.4rem 0.5rem;
+	}
+
+	.cdec-board-num {
+		width: 1.1rem;
+		flex-shrink: 0;
+		text-align: center;
+		font-size: 0.6875rem;
+		color: var(--color-gold);
+	}
+
+	.cdec-mini-stat {
+		border: 1px solid color-mix(in srgb, var(--color-line) 78%, transparent);
+		border-radius: 0.65rem;
+		background: color-mix(in srgb, var(--color-ink) 32%, transparent);
+		padding: 0.65rem 0.75rem;
+	}
+
+	.cdec-mover-list {
+		max-height: 20rem;
+		overflow: auto;
+		border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+		border-radius: 0.65rem;
+		background: color-mix(in srgb, var(--color-ink) 28%, transparent);
+		padding: 0.35rem;
+	}
+
+	.cdec-mover-list > li {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.25rem 0.3rem;
+		font-size: 0.6875rem;
+	}
+
+	.cdec-mover-list > li + li {
+		border-top: 1px solid color-mix(in srgb, var(--color-line) 45%, transparent);
+	}
+
+	.cdec-archive-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		border: 1px solid color-mix(in srgb, var(--color-line) 65%, transparent);
+		border-radius: 0.55rem;
+		background: color-mix(in srgb, var(--color-ink) 30%, transparent);
+		padding: 0.4rem 0.55rem;
+	}
+
+	.cdec-observation {
+		background-image:
+			radial-gradient(circle at 92% 12%, color-mix(in srgb, var(--color-gold) 14%, transparent), transparent 42%),
+			linear-gradient(155deg, color-mix(in srgb, var(--color-surface-2) 55%, transparent), transparent 56%);
+	}
+
+	.cdec-watermark {
+		position: absolute;
+		right: 1.25rem;
+		bottom: -0.8rem;
+		font-family: var(--font-display, sans-serif);
+		font-size: 8rem;
+		line-height: 1;
+		color: color-mix(in srgb, var(--color-cream) 3.5%, transparent);
+		pointer-events: none;
+	}
+
+	@media (max-width: 639px) {
+		.cdec-hero-row > summary {
+			grid-template-columns: 3.9rem minmax(0, 1fr) 3.8rem 2.2rem;
+			gap: 0.5rem;
+			padding: 0.55rem 0.65rem;
+		}
+
+		.cdec-match-head {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.cdec-match-head > div:nth-child(2) {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			justify-self: center;
+		}
+
+		.cdec-match-head > div:nth-child(3) {
+			grid-column: 2;
+			grid-row: 1;
+		}
+
+		.cdec-day-detail > summary,
+		.cdec-report > summary {
+			padding: 0.85rem;
+		}
+
+		.cdec-search input {
+			width: 11rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cdec-filter-btn {
+			transition: none;
+		}
+	}
+</style>

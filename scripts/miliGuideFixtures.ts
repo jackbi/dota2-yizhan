@@ -115,6 +115,179 @@ export interface RawTujian {
 	genericAugments: RawGenericAugment[];
 }
 
+export interface RawHandbookValue {
+	label: string;
+	value: string;
+}
+
+export interface RawHandbookRecipe {
+	cost: number;
+	components: string[][];
+}
+
+export interface RawHandbookEquipment {
+	key: string;
+	name: string;
+	nameEn: string;
+	kind: 'antique' | 'shop' | 'component';
+	cost: number;
+	totalCost: number;
+	slots: number;
+	dc: boolean;
+	npcReward: boolean;
+	effect: string;
+	values: RawHandbookValue[];
+	notes: string[];
+	recipe: RawHandbookRecipe | null;
+	buildsInto: string[];
+	heroes: string[];
+}
+
+export interface RawHandbookSouvenir {
+	key: string;
+	effect: string;
+	flex: boolean;
+	disabled: boolean;
+}
+
+export interface RawHandbookAbility {
+	id: string;
+	name: string;
+	desc: string;
+	cooldown: string | null;
+	manacost: string | null;
+	values: RawHandbookValue[];
+}
+
+export interface RawHandbookHero {
+	npc: string;
+	name: string;
+	attrName: string;
+	unlock: { cost: number; requires: string[] } | null;
+	unlockGroup: 'initial' | 'cogs' | 'story' | 'new';
+	abilities: RawHandbookAbility[];
+}
+
+export interface RawHandbookRound {
+	n: number;
+	name: string;
+	kind: string;
+	gold: number;
+	shopMax: number | null;
+	reroll: number | null;
+	after: string[];
+	encounters: Array<{ lane: string | null; name: string; sec: number | null }>;
+	bosses: Array<{ name: string; lane: string }>;
+	chicken: number | null;
+}
+
+export interface RawHandbookBossAbility {
+	name: string;
+	cd: string | null;
+	type: string | null;
+	note: string;
+	scale: string[];
+}
+
+export interface RawHandbookBoss {
+	key: string;
+	name: string;
+	act: string;
+	lane: string;
+	title: string;
+	hp: number;
+	armor: number;
+	mr: number;
+	ms: number;
+	range: number;
+	melee: boolean;
+	dmg: [number, number] | null;
+	minAsc: number | null;
+	abilities: RawHandbookBossAbility[];
+}
+
+export interface RawHandbookMonster {
+	key: string;
+	name: string;
+	hp: number;
+	armor: number;
+	mr: number;
+	ms: number;
+	range: number;
+	melee: boolean;
+	dmg: [number, number] | null;
+	appears: string[];
+}
+
+export interface RawHandbookNpc {
+	id: string;
+	name: string;
+	where: {
+		type: string;
+		rounds?: number[];
+		chance?: number;
+		minAsc?: number;
+		pick?: number;
+		back?: number;
+		hid?: number;
+	};
+	line: string;
+	options: Array<{ name: string; desc: string }>;
+}
+
+export interface RawHandbookCogsNode {
+	id: string;
+	title: string;
+	desc: string;
+	cost: number;
+	value: string | number | null;
+}
+
+export interface RawHandbookCogsRoute {
+	key: string;
+	name: string;
+	totalCost: number;
+	nodes: RawHandbookCogsNode[];
+}
+
+export interface RawHandbookTip {
+	kind: '秘闻' | '奇技';
+	highlight: string;
+	title: string;
+	body: string;
+}
+
+export interface RawHandbook {
+	meta: {
+		source: string;
+		built: string;
+		gameVersion: string;
+		note: string;
+	};
+	equipment: RawHandbookEquipment[];
+	souvenirs: RawHandbookSouvenir[];
+	heroes: RawHandbookHero[];
+	stages: {
+		rounds: RawHandbookRound[];
+		bosses: RawHandbookBoss[];
+		monsters: RawHandbookMonster[];
+		npcs: RawHandbookNpc[];
+		tools: Array<{ id: string; name: string; cost: number; desc: string; lto?: boolean }>;
+		asc: string[];
+		ascRules: string[];
+		secret: { minAsc: number; chance: number } | null;
+	};
+	cogs: {
+		unlockHeroCost: number;
+		levelCapBase: number;
+		levelCapStep: number;
+		totalPoints: number;
+		nodeCount: number;
+		routes: RawHandbookCogsRoute[];
+	};
+	tips: RawHandbookTip[];
+}
+
 /**
  * 12 月 17 日热修把熊战士的「重置时间」并进了「最大叠加层数」强化。
  * 社区统计仍可能按旧 key 聚合；仅在正式 key 缺失时使用这条明确别名。

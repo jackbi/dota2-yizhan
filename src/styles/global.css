@@ -47,6 +47,10 @@
 	--color-tier-stable: #70c9c3;
 	--color-tier-weak: #a8b4c0;
 	--color-tier-low: #c0847c;
+	/* CDEC 专题身份强调色：只用于区分高导 / 中导 / 学员，不参与站点主题梯度。 */
+	--color-cdec-senior: #efb25d;
+	--color-cdec-mid: #7aa7e8;
+	--color-cdec-student: #67c6a4;
 	--radius-xl: .45rem;
 	--radius-2xl: .5rem;
 

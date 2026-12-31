@@ -61,6 +61,9 @@ ok('异常配置失败关闭，不让过期页面无限期挂着');
 	assert.deepEqual(activeEvents([sample, { ...sample, slug: 'ended', reviewBy: '2026-12-10T00:00:00+08:00' }], now).map((item) => item.slug), ['sample']);
 	assert.equal(EVENTS[0]?.slug, 'mili');
 	assert.equal(eventPhase(EVENTS[0] as TimedEventGuide, now), 'active', '本次发布的迷乱奇境攻略在核对日可见');
+	assert.equal(EVENTS[1]?.slug, 'cdec');
+	assert.equal(eventPhase(EVENTS[1] as TimedEventGuide, at('2026-12-31T15:00:00+08:00')), 'active', '碰碰车 S1 专题在赛期内可见');
+	assert.equal(eventPhase(EVENTS[1] as TimedEventGuide, at('2027-01-07T00:00:00+08:00')), 'ended', '碰碰车 S1 到 1 月 6 日 24:00 自动下线');
 }
 ok('登记表与批量筛选');
 
@@ -81,17 +84,21 @@ ok('登记表与批量筛选');
 		'首页入口同时受生命周期与正文白名单约束',
 	);
 	assert.match(home, /activeEventGuides\.map\(\(event\) => \([\s\S]{0,400}href=\{eventHref\(event\)\}/, '首页要有可自动消失的限时攻略入口');
+	assert.match(home, /<section class="event-band" aria-label="限时活动">/, '限时活动要在首页顶部独立成条，不缩在工具区小字里');
+	assert.match(home, /event\.homeSummary/, '活动卡片要展示已核对的摘要');
 	assert.doesNotMatch(route, /Astro\.redirect\('\/'\)/, '白名单里缺少正文映射时不能静默生成一个回首页的空壳');
 	assert.match(route, /const EVENT_GUIDE_COMPONENTS = \{[\s\S]{0,80}mili: MiliGuide/, '活动 slug 要有显式正文映射');
+	assert.match(route, /const EVENT_GUIDE_COMPONENTS = \{[\s\S]{0,120}cdec: CdecGuide/, '碰碰车 S1 要有独立正文映射');
 	assert.match(route, /if \(!Guide\) throw new Error/, '白名单有活动但正文映射缺失时必须在构建期失败');
 	assert.match(route, /<Guide event=\{event\} \/>/, '正文组件必须收到登记表里的活动对象');
 	assert.match(guide, /event: TimedEventGuide/, '攻略正文要从登记表接收当前活动');
 	assert.match(guide, /event\.officialEndsAt/, '官方结束日期不能写死在正文里');
 	assert.match(guide, /event\.reviewBy/, '复核截止时间不能写死在正文里');
 	assert.doesNotMatch(guide, /2027 年 1 月 18 日/, '正文不能维护第二份复核日期');
-	assert.match(data, /export const EVENT_GUIDE_SLUGS[^=]*= new Set\(\['mili'\]\)/, '正文白名单要和当前攻略组件对应');
+	assert.match(data, /export const EVENT_GUIDE_SLUGS[^=]*= new Set\(\['mili', 'cdec'\]\)/, '正文白名单要和当前攻略组件对应');
 	assert.match(data, /officialEndsAt: null/, '官方尚未公布的结束日期不能编造');
 	assert.match(data, /reviewBy: '2027-01-18T00:00:00\+08:00'/, '必须设置编辑复核截止时间');
+	assert.match(data, /officialEndsAt: '2027-01-07T00:00:00\+08:00'/, '碰碰车 S1 要按官网 1 月 6 日 24:00 自动下线');
 	assert.ok(!/官方.{0,6}2027.{0,8}结束|活动.{0,8}2027.{0,8}结束/.test(data), '复核截止不是官方结束日期');
 	ok('接线：路由与首页共用生命周期，截止日期与官方结束分开');
 }

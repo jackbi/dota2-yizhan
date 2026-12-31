@@ -1,10 +1,12 @@
 ---
 import MiliGuide from '../../components/events/MiliGuide.astro';
+import CdecGuide from '../../components/events/CdecGuide.astro';
 import { EVENTS, EVENT_GUIDE_SLUGS } from '../../data/events';
 import { activeEvents, type TimedEventGuide } from '../../lib/eventLifecycle';
 
 const EVENT_GUIDE_COMPONENTS = {
 	mili: MiliGuide,
+	cdec: CdecGuide,
 } as const;
 
 /**

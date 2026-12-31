@@ -1,0 +1,129 @@
+---
+import { MILI_COGS, MILI_HERO_HANDBOOK } from '../../data/miliAtlasData';
+import { MILI_GUIDE_META, MILI_HEROES } from '../../data/miliGuideData';
+import { MILI_HERO_UNLOCK_GROUPS, miliUnlockText } from '../../lib/miliHeroHandbook';
+
+const heroByNpc = new Map(MILI_HEROES.map((hero) => [hero.npc, hero]));
+const groups = MILI_HERO_UNLOCK_GROUPS.map((group) => ({
+	...group,
+	note: group.note.replace('{cost}', String(MILI_COGS.unlockHeroCost)),
+}));
+
+const handbook = MILI_HERO_HANDBOOK.map((entry) => {
+	const hero = heroByNpc.get(entry.npc);
+	if (!hero) throw new Error(`英雄手册引用了不存在的英雄：${entry.npc}`);
+	return {
+		id: hero.id,
+		npc: entry.npc,
+		name: entry.name,
+		img: hero.img,
+		attrName: entry.attrName,
+		unlock: entry.unlock,
+		unlockGroup: entry.unlockGroup,
+		abilities: entry.abilities,
+	};
+});
+
+const skillCount = handbook.reduce((sum, hero) => sum + hero.abilities.length, 0);
+
+function unlockText(hero: (typeof handbook)[number]): string {
+	return miliUnlockText(hero, MILI_COGS.unlockHeroCost);
+}
+
+const grouped = groups.map((group) => ({
+	...group,
+	heroes: handbook.filter((hero) => hero.unlockGroup === group.key),
+}));
+
+const firstHeroId = grouped.find((group) => group.heroes.length > 0)?.heroes[0]?.id;
+const payload = {
+	heroes: handbook,
+	defaultHeroId: firstHeroId ?? null,
+	unlockHeroCost: MILI_COGS.unlockHeroCost,
+};
+const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+---
+
+<section id="heroes" class="mt-10 scroll-mt-24">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">{handbook.length} 位英雄 · 解锁与改版技能</p>
+			<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">英雄手册：怎么解锁，技能改成什么样</h2>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+				按解锁方式分组：新英雄、初始开放、{MILI_COGS.unlockHeroCost} 齿轮解锁与剧情解锁。点英雄头像查看该英雄在本模式中的改版技能说明、
+				冷却与关键数值；技能强化与纪念品强化仍在下方纪念品区按英雄切换。
+			</p>
+		</div>
+		<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+			共 <span class="text-cream">{handbook.length}</span> 位 · <span class="text-cream">{skillCount}</span> 个改版技能 · 图鉴 {MILI_GUIDE_META.handbookBuilt}
+		</div>
+	</div>
+
+	<div data-mili-handbook-app class="mt-5 space-y-3.5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div role="tablist" aria-label="选择英雄查看改版技能" class="space-y-3.5">
+			{
+				grouped.map((group) => (
+				<div role="presentation">
+					<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+						<h3 class="text-sm font-semibold text-cream">{group.label}</h3>
+						<span class="rounded bg-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-gold tabular-nums">
+							{group.heroes.length} 位
+						</span>
+						<span class="text-[11px] text-faint">{group.note}</span>
+					</div>
+					<div class="mt-2 flex flex-wrap gap-1.5" role="presentation">
+						{group.heroes.map((hero) => (
+							<button
+								type="button"
+								id={`mili-handbook-hero-${hero.id}`}
+								data-mili-handbook-hero
+								data-hero-id={hero.id}
+								role="tab"
+								aria-controls="mili-handbook-panel"
+								aria-selected={hero.id === firstHeroId ? 'true' : 'false'}
+								tabindex={hero.id === firstHeroId ? 0 : -1}
+								class:list={[
+									'flex w-20 shrink-0 flex-col items-center rounded-xl border bg-ink/35 px-1.5 py-1.5 text-center transition hover:border-gold/50',
+									hero.id === firstHeroId ? 'border-gold/70 bg-gold/10' : 'border-line',
+								]}
+								title={`${hero.name} · ${unlockText(hero)}`}
+							>
+								<img
+									src={hero.img}
+									alt=""
+									width="56"
+									height="35"
+									loading="lazy"
+									decoding="async"
+									referrerpolicy="no-referrer"
+									class="h-9 w-14 rounded object-cover object-top"
+								/>
+								<span class="mt-1 w-full truncate text-[10px] leading-4 text-muted">{hero.name}</span>
+							</button>
+						))}
+					</div>
+				</div>
+				))
+			}
+		</div>
+
+		<div
+			id="mili-handbook-panel"
+			data-mili-handbook-panel
+			role="tabpanel"
+			aria-labelledby={firstHeroId ? `mili-handbook-hero-${firstHeroId}` : undefined}
+			class="min-w-0 rounded-xl border border-line bg-ink/25 p-3 sm:p-4"
+		>
+			<p class="text-sm text-muted">正在载入英雄改版技能…</p>
+		</div>
+		<noscript>
+			<p class="text-xs leading-5 text-faint">当前浏览器未启用脚本，英雄技能面板不会展开；下方装备、纪念品与关卡资料仍可查看。</p>
+		</noscript>
+	</div>
+</section>
+
+<script type="application/json" id="mili-handbook-data" set:html={payloadJson} is:inline></script>
+<script>
+	import { initMiliHeroHandbookBrowser } from '../../scripts/miliHeroHandbookBrowser';
+	initMiliHeroHandbookBrowser();
+</script>

@@ -3,9 +3,14 @@ import type {
 	MiliSouvenir,
 	MiliSouvenirAvailability,
 } from '../data/miliGuideData';
+import { escapeHtml } from '../lib/articleHtml';
+import { souvenirStatusLabel } from '../lib/miliSouvenirStatus';
 import { formatMiliUpgradeRows } from '../lib/miliUpgradeFormat';
 
-type SouvenirCatalogItem = Pick<MiliSouvenir, 'key' | 'name' | 'img' | 'cost' | 'upgrades'>;
+type SouvenirCatalogItem = Pick<
+	MiliSouvenir,
+	'key' | 'name' | 'img' | 'cost' | 'effect' | 'flex' | 'disabled' | 'upgrades'
+>;
 
 interface SouvenirView extends SouvenirCatalogItem {
 	group: MiliSouvenirAvailability;
@@ -67,20 +72,6 @@ interface HeroSouvenirView {
 	augments: MiliHeroAugment[];
 }
 
-function escapeHtml(value: string): string {
-	return value.replace(
-		/[&<>"']/g,
-		(character) =>
-			({
-				'&': '&amp;',
-				'<': '&lt;',
-				'>': '&gt;',
-				'"': '&quot;',
-				"'": '&#39;',
-			})[character]!,
-	);
-}
-
 function availabilityLabel(group: MiliSouvenirAvailability): string {
 	if (group === 'primary') return '英雄池';
 	if (group === 'flex') return '扩展池';
@@ -123,11 +114,12 @@ function souvenirCardHtml(
 			<img src="${escapeHtml(item.img)}" alt="${escapeHtml(item.name)}" width="42" height="42" loading="lazy" decoding="async" class="h-11 w-11 shrink-0 rounded-lg border border-line/80 bg-ink-2 object-contain p-1" />
 			<div class="min-w-0 flex-1">
 				<h5 class="text-xs font-semibold leading-5 text-cream">${escapeHtml(item.name)}</h5>
-				<p class="text-[10px] leading-4 text-muted tabular-nums">难 ${communityMinDifficulty}+ 选取 ${pickRate.toFixed(1)}% · ${sample} 次</p>
+				<p class="text-[10px] leading-4 text-muted tabular-nums">难 ${communityMinDifficulty}+ 选取 ${pickRate.toFixed(1)}% · ${sample} 次 · ${souvenirStatusLabel(item)}</p>
 				${outsideNote}
 			</div>
 			<span class="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${badgeClass}">${availabilityLabel(item.group)}</span>
 		</header>
+		<p class="mt-1.5 line-clamp-2 whitespace-pre-line text-[10px] leading-4 text-muted">${escapeHtml(item.effect)}</p>
 		<div class="mt-2">${upgradeRowsHtml(upgrades)}</div>
 	</article>`;
 }
@@ -142,7 +134,7 @@ function poolIconHtml(item: SouvenirView, communityMinDifficulty: number): strin
 			? ''
 			: `<span class="absolute right-0 top-0 rounded bg-ink/90 px-0.5 text-[8px] font-semibold leading-3 text-gold tabular-nums">${Math.round(item.pickRate)}%</span>`;
 	return `<div class="group relative aspect-square min-w-0" title="${escapeHtml(
-		`${item.name} · ${availabilityLabel(item.group)} · ${rate}`,
+		`${item.name} · ${availabilityLabel(item.group)} · ${souvenirStatusLabel(item)} · ${rate}`,
 	)}">
 		<div class="flex h-full w-full items-center justify-center rounded-md border ${
 			item.group === 'primary' ? 'border-gold/35' : 'border-line/80'
@@ -300,7 +292,8 @@ export function initMiliSouvenirBrowser(): void {
 	for (const tab of tabs) {
 		tab.addEventListener('click', () => select(Number(tab.dataset.heroId)));
 	}
-	app.addEventListener('keydown', (event) => {
+	const tablist = app.querySelector<HTMLElement>('[role="tablist"]');
+	tablist?.addEventListener('keydown', (event) => {
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		const current = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
 		if (current < 0) return;

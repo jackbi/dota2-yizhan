@@ -1,0 +1,86 @@
+---
+import { MILI_ATLAS_META, MILI_COGS, MILI_HERO_HANDBOOK } from '../../data/miliAtlasData';
+
+const heroesNeedingUnlock = MILI_HERO_HANDBOOK.filter((hero) => (hero.unlock?.cost ?? 0) > 0);
+const unlockCostTotal = heroesNeedingUnlock.reduce((sum, hero) => sum + (hero.unlock?.cost ?? 0), 0);
+const nodesPerRoute = MILI_COGS.routes[0]?.nodes.length ?? 0;
+
+const facts = [
+	{ label: '升级节点', value: `${MILI_COGS.nodeCount} 个`, note: `${MILI_COGS.routes.length} 条路线，每条各 ${nodesPerRoute} 个节点` },
+	{ label: '点满全树', value: `${MILI_COGS.totalPoints} 点`, note: '升级点数在每局开始前生效' },
+	{ label: '解锁英雄', value: `${MILI_COGS.unlockHeroCost} 齿轮`, note: '解锁后永久可用' },
+	{
+		label: '点数上限',
+		value: `${MILI_COGS.levelCapBase} + ${MILI_COGS.levelCapStep}n`,
+		note: `基础 ${MILI_COGS.levelCapBase} 点，每扩一级 +${MILI_COGS.levelCapStep}；扩级花费 20 + 2n 齿轮`,
+	},
+];
+---
+
+<section id="cogs" class="mt-10 scroll-mt-24">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">
+				{MILI_COGS.nodeCount} 个节点 · {MILI_COGS.routes.length} 条路线 · {MILI_COGS.totalPoints} 点满级
+			</p>
+			<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">齿轮升级：每条路线到底加什么</h2>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+				齿轮（Cogs）是迷乱奇境的局外货币，用来解锁英雄和提升升级点数上限。升级点数投入下面这棵升级树，
+				每局开始前生效；这里按 8 条路线拆开，每条路线的节点花费与效果都能直接对照。
+			</p>
+		</div>
+		<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+			图鉴核对 <span class="text-cream">{MILI_ATLAS_META.built}</span> · 版本 {MILI_ATLAS_META.gameVersion}
+		</div>
+	</div>
+
+	<div class="mt-5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+		{
+			facts.map((fact) => (
+				<div class="rounded-xl border border-line bg-surface px-3.5 py-3">
+					<p class="text-[11px] text-faint">{fact.label}</p>
+					<p class="mt-1 font-display text-xl text-cream tabular-nums">{fact.value}</p>
+					<p class="mt-1 text-[10px] leading-4 text-muted">{fact.note}</p>
+				</div>
+			))
+		}
+	</div>
+
+	<div class="mt-4 flex flex-col gap-2 rounded-2xl border border-gold/25 bg-gold/5 px-4 py-3.5 text-[11px] leading-5 text-muted sm:flex-row sm:items-center sm:justify-between">
+		<p>
+			<strong class="text-cream">齿轮怎么来：</strong>每关获得一颗星 +1 齿轮，一局最多 36 颗；击败科里奥克奇 +16，再击败安可形态的寰宇科里奥克奇 +1。
+		</p>
+		<p class="shrink-0 text-faint">{heroesNeedingUnlock.length} 位需解锁英雄共需 {unlockCostTotal} 齿轮</p>
+	</div>
+
+	<div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+		{
+			MILI_COGS.routes.map((route) => (
+				<article class="rounded-xl border border-line bg-surface p-3.5">
+					<header class="flex items-baseline justify-between gap-2 border-b border-line pb-2.5">
+						<h3 class="font-display text-lg text-cream">{route.name}</h3>
+						<span class="rounded bg-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-gold tabular-nums">
+							{route.totalCost} 点
+						</span>
+					</header>
+					<ol class="mt-2.5 space-y-2">
+						{route.nodes.map((node) => (
+							<li class="rounded-lg border border-line/70 bg-ink/30 px-2.5 py-2">
+								<div class="flex items-center justify-between gap-2">
+									<h4 class="text-[11px] font-semibold leading-4 text-cream">{node.title}</h4>
+									<span class="shrink-0 rounded border border-line/80 bg-ink/50 px-1 text-[10px] text-muted tabular-nums">
+										{node.cost} 点
+									</span>
+								</div>
+								<p class="mt-1 text-[10px] leading-4 text-faint">{node.desc}</p>
+							</li>
+						))}
+					</ol>
+				</article>
+			))
+		}
+	</div>
+	<p class="mt-3 text-xs leading-5 text-faint">
+		数据来自 {MILI_ATLAS_META.built} 图鉴的齿轮升级树；升级树与数值会随版本更新，实际效果以游戏内为准。
+	</p>
+</section>

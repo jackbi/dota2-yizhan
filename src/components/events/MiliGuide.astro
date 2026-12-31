@@ -1,8 +1,14 @@
 ---
 import MiliItemTile from './MiliItemTile.astro';
+import MiliCogsGuide from './MiliCogsGuide.astro';
+import MiliEquipmentBrowser from './MiliEquipmentBrowser.astro';
+import MiliHeroHandbook from './MiliHeroHandbook.astro';
 import MiliSouvenirCard from './MiliSouvenirCard.astro';
+import MiliStagesGuide from './MiliStagesGuide.astro';
+import MiliTipsBoard from './MiliTipsBoard.astro';
 import MiliUpgradeRows from './MiliUpgradeRows.astro';
 import Layout from '../../layouts/Layout.astro';
+import { MILI_ATLAS_META } from '../../data/miliAtlasData';
 import {
 	MILI_ANTIQUES,
 	MILI_GENERIC_AUGMENTS,
@@ -20,6 +26,7 @@ import {
 } from '../../data/miliGuideStrength';
 import { MILI_ROLE_GROUPS } from '../../data/miliGuideRoles';
 import type { TimedEventGuide } from '../../lib/eventLifecycle';
+import { souvenirStatusLabel } from '../../lib/miliSouvenirStatus';
 
 /**
  * 迷乱奇境活动攻略正文。
@@ -61,14 +68,18 @@ const facts = [
 
 const navItems = [
 	{ href: '#strength', label: '强度梯队' },
+	{ href: '#heroes', label: '英雄手册' },
 	{ href: '#antiques', label: '古董池' },
+	{ href: '#equipment', label: '装备图鉴' },
 	{ href: '#souvenirs', label: '纪念品强化' },
+	{ href: '#stages', label: '关卡首领' },
+	{ href: '#cogs', label: '齿轮升级' },
+	{ href: '#tips', label: '实战技巧' },
 	{ href: '#performance', label: '通关表现' },
 	{ href: '#build', label: '出装图鉴' },
 	{ href: '#roles', label: '阵容分工' },
 	{ href: '#routes', label: '高难构筑' },
 	{ href: '#basics', label: '基础循环' },
-	{ href: '#boss', label: '尾王机制' },
 	{ href: '#patch', label: '12·15–17 热修' },
 	{ href: '#sources', label: '来源与口径' },
 ];
@@ -134,6 +145,7 @@ const genericAugments = [...MILI_GENERIC_AUGMENTS].sort(
 	(left, right) => right.pickRate - left.pickRate || left.name.localeCompare(right.name, 'zh-CN'),
 );
 const souvenirsWithoutUpgrade = MILI_SOUVENIRS.filter((item) => item.upgrades.length === 0);
+const disabledSouvenirs = MILI_SOUVENIRS.filter((item) => item.disabled);
 
 const souvenirDictionary = Object.fromEntries(
 	MILI_SOUVENIRS.map((item) => [
@@ -143,6 +155,9 @@ const souvenirDictionary = Object.fromEntries(
 			name: item.name,
 			img: item.img,
 			cost: item.cost,
+			effect: item.effect,
+			flex: item.flex,
+			disabled: item.disabled,
 			upgrades: item.upgrades,
 		},
 	]),
@@ -222,9 +237,8 @@ interface GuideSource {
 	title: string;
 	date: string;
 	note: string;
-	/** 官方资讯用站内 id；外链直接给 href。 */
+	/** 官方资讯用站内 id 生成站内链接。 */
 	newsId?: string;
-	href?: string;
 	/** 侧栏只放两条官方入口，文案比来源列表短。 */
 	sidebarLabel?: string;
 }
@@ -247,44 +261,39 @@ const sources: GuideSource[] = [
 	{
 		title: 'Onyu1551/dota2-midway_helper：全服样本与高难构筑统计（MIT）',
 		date: '2026-12-18',
-		href: 'https://github.com/Onyu1551/dota2-midway_helper',
 		note: '本页全服通关表现、出场率、核心装携带率与高难构筑示例的来源；Steam 连续 5,000 局样本，社区构筑截至 2026-12-17。',
 	},
 	{
-		title: '迷乱奇境图鉴：英雄池、古董、纪念品与强化数值',
-		date: '2026-12-17',
-		href: 'https://miluantujian.com/',
-		note: '31 位英雄完整古董池、186 件纪念品、569 个英雄强化与 5 项物品强化的图鉴来源；玩家整理的非官方资料，具体数值以游戏内为准。',
+		title: '迷乱奇境图鉴：英雄技能、装备配方、纪念品效果与关卡/齿轮资料',
+		date: '2026-12-30',
+		note: `资料整理自 miluantujian.com 公开图鉴：${MILI_GUIDE_META.siteHeroCount} 位英雄改版技能、${MILI_ATLAS_META.equipmentCount} 件装备配方与效果、${MILI_GUIDE_META.souvenirCount} 件纪念品效果与强化、${MILI_ATLAS_META.bossCount} 位首领 / ${MILI_ATLAS_META.monsterCount} 种怪物 / ${MILI_ATLAS_META.npcCount} 位 NPC、${MILI_ATLAS_META.cogNodeCount} 个齿轮节点与社区技巧；池子与强化数值为 ${MILI_GUIDE_META.tujianBuilt} 版本 ${MILI_GUIDE_META.tujianGameVersion}，详细图鉴为 ${MILI_ATLAS_META.built} 版本 ${MILI_ATLAS_META.gameVersion}。玩家整理的非官方资料，具体数值以游戏内为准，本站不提供外链跳转。`,
 	},
 	{
 		title: 'Midway of Madness：公开胜利构筑',
 		date: '2026-12-17',
-		href: 'https://midwaymadness.org/zh/builds',
 		note: '社区玩家公开的高难通关构筑，用于出装图鉴与高难构筑示例；不是官方推荐出装。',
 	},
 	{
 		title: 'NGA：[YES！RPG！] 新手向迷乱奇境攻略',
 		date: '2026-12-14',
-		href: 'https://bbs.nga.cn/read.php?tid=48101189',
 		note: '阵容分工、纪念品与装备路线、技能强化、尾王机制与局外成长的社区整理。',
 	},
 	{
 		title: 'NGA：[更新日志] 近期迷乱奇境更新汇总',
 		date: '2026-12-15',
-		href: 'https://bbs.nga.cn/read.php?tid=48107787',
 		note: '12 月 15 日热修摘要的依据；12 月 17 日追加改动与图鉴强化数值相互核对，具体以游戏内为准。',
 	},
 ];
 
 const resolvedSources = sources.map((source) => {
-	const href = source.newsId ? `/news/${source.newsId}/` : (source.href ?? '');
+	const href = source.newsId ? `/news/${source.newsId}/` : null;
 	return { ...source, href };
 });
 ---
 
 <Layout
-	title="迷乱奇境攻略：强度梯队、古董池、纪念品强化与出装图鉴 · DOTA2 驿站"
-	description="迷乱奇境限时活动攻略：用英雄头像和装备图标查看从夯到拉的版本强度梯队、31 位英雄完整古董池、纪念品强化、全服通关表现与高难出装构筑。"
+	title="迷乱奇境攻略：英雄技能、装备配方、关卡首领与纪念品强化 · DOTA2 驿站"
+	description={`迷乱奇境限时活动攻略：英雄解锁与改版技能、${MILI_ATLAS_META.equipmentCount} 件装备合成配方与效果、${MILI_GUIDE_META.souvenirCount} 件纪念品效果与强化、${MILI_ATLAS_META.roundCount} 关首领怪物与奇遇 NPC、${MILI_ATLAS_META.cogNodeCount} 节点齿轮升级树、社区实战技巧与高难出装构筑。`}
 	breadcrumbs={[{ name: '迷乱奇境攻略' }]}
 >
 	<article class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
@@ -294,20 +303,21 @@ const resolvedSources = sources.map((source) => {
 			<div class="relative">
 				<div class="flex flex-wrap items-center gap-2 text-xs">
 					<span class="rounded-md bg-dota/15 px-2 py-1 font-semibold text-dota-light">限时活动攻略</span>
-					<span class="text-faint">数据核对 {checkedAt}</span>
+					<span class="text-faint">数据核对 {checkedAt} · 图鉴 {MILI_ATLAS_META.built}</span>
 					<span class="text-faint">·</span>
 					<span class="text-faint">{officialEnd ? `官方结束 ${officialEnd}` : '官方未公布结束日期'}</span>
 				</div>
 				<h1 class="mt-4 font-display text-3xl leading-tight text-cream sm:text-5xl">
 					迷乱奇境
 					<span class="mt-2 block text-lg font-body font-medium text-muted sm:text-2xl">
-						英雄强度、古董池与纪念品强化，一页按图查
+						从英雄解锁到装备配方、关卡首领与纪念品强化，一页查全
 					</span>
 				</h1>
 				<p class="mt-5 max-w-3xl text-sm leading-7 text-muted">
 					版本强度梯队改成<strong class="font-semibold text-gold">本站编辑判断</strong>，不再把全服通关率直接套成“夯到拉”；
-					通关率单独放在表现区。下面用头像与图标铺开 31 位英雄的完整古董池、纪念品池、四档强化和核心出装，
-					不用在几段纯文字里来回找名字。
+					下面把 {MILI_GUIDE_META.siteHeroCount} 位英雄的解锁方式与改版技能、{MILI_ATLAS_META.equipmentCount} 件装备的合成配方与效果、
+					{MILI_GUIDE_META.souvenirCount} 件纪念品的实际效果与四档强化、{MILI_ATLAS_META.roundCount} 关路线与 {MILI_ATLAS_META.bossCount} 位首领技能、
+					{MILI_ATLAS_META.cogNodeCount} 个齿轮节点和社区实战技巧都铺开，通关率只在表现区作参考。
 				</p>
 				<nav aria-label="攻略目录" class="mt-6 flex flex-wrap gap-2 text-xs">
 					{
@@ -412,10 +422,12 @@ const resolvedSources = sources.map((source) => {
 			</div>
 		</section>
 
+		<MiliHeroHandbook />
+
 		<section id="antiques" class="mt-10 scroll-mt-24">
 			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div>
-					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">25 件古董 · 31 位英雄完整池</p>
+					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">{MILI_ANTIQUES.length} 件古董 · {MILI_HEROES.length} 位英雄完整池</p>
 					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">古董池子：每位英雄能刷到什么</h2>
 					<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
 						先看 25 件古董总览，再按英雄查整行图标。这里展示的是游戏静态池里该英雄可刷到的全部古董，
@@ -503,9 +515,11 @@ const resolvedSources = sources.map((source) => {
 			</div>
 			<p class="mt-3 text-xs leading-5 text-faint">
 				古董池来自游戏静态映射与迷乱奇境图鉴（核对日 {MILI_GUIDE_META.tujianBuilt}），商店与掉落仍以游戏内为准。
-				同一件古董可能同时出现在多位英雄池中，这不表示掉率相同。
+				同一件古董可能同时出现在多位英雄池中，这不表示掉率相同；每件古董的效果、镶孔与合成配方见下方装备图鉴。
 			</p>
 		</section>
+
+		<MiliEquipmentBrowser />
 
 		<section id="souvenirs" class="mt-10 scroll-mt-24">
 			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -646,6 +660,14 @@ const resolvedSources = sources.map((source) => {
 							</p>
 						)
 					}
+					{
+						disabledSouvenirs.length > 0 && (
+							<p class="mt-3 rounded-lg border border-dota/25 bg-dota/5 px-2.5 py-2 text-[10px] leading-4 text-dota-light">
+								{disabledSouvenirs.map((item) => item.name).join('、')} 在 {MILI_ATLAS_META.built} 图鉴中标记为暂未开放，
+								页面保留效果与名称供对照，但不作为当前可刷池推荐。
+							</p>
+						)
+					}
 					<div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
 						{
 							MILI_SOUVENIRS.map((item) => {
@@ -675,7 +697,10 @@ const resolvedSources = sources.map((source) => {
 											<p class="mb-2 text-[10px] leading-4 text-faint tabular-nums">
 												价格 {item.cost.toLocaleString('zh-CN')}
 												{item.globalPickRate !== null ? ` · 难 5+ 选取 ${item.globalPickRate.toFixed(1)}%` : ' · 暂无高难选取样本'}
+												{' · '}
+												{souvenirStatusLabel(item)}
 											</p>
+											<p class="mb-2.5 whitespace-pre-line text-[11px] leading-5 text-muted">{item.effect}</p>
 											{upgradeRows.length > 0 ? (
 												<MiliUpgradeRows rows={upgradeRows} />
 											) : (
@@ -720,6 +745,10 @@ const resolvedSources = sources.map((source) => {
 				</div>
 			</div>
 		</section>
+
+		<MiliStagesGuide />
+		<MiliCogsGuide />
+		<MiliTipsBoard />
 
 		<section id="performance" class="mt-10 scroll-mt-24">
 			<div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -821,7 +850,7 @@ const resolvedSources = sources.map((source) => {
 			<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div>
 					<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">装备图片速查</p>
-					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">31 位英雄 · 核心出装图鉴</h2>
+					<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">{MILI_HEROES.length} 位英雄 · 核心出装图鉴</h2>
 					<p class="mt-2 max-w-2xl text-sm leading-6 text-muted">
 						每位英雄按通关局携带率排出 5 件核心装，直接看图标、名称和占比。占比是该英雄通关局中携带这件装备的比例，
 						不是单件装备的胜率；右侧强度徽章来自上方编辑梯队。
@@ -934,9 +963,9 @@ const resolvedSources = sources.map((source) => {
 						把装备路线直接摊开，方便对照着找下一把的成型目标。
 					</p>
 				</div>
-				<a href="https://midwaymadness.org/zh/builds" target="_blank" rel="noopener noreferrer" class="shrink-0 text-xs text-dota-light transition hover:text-gold">
-					查看公开构筑原站 ↗
-				</a>
+				<span class="shrink-0 rounded-md border border-line bg-ink/35 px-2 py-1 text-[11px] text-faint">
+					社区公开构筑 · 站内阅读
+				</span>
 			</div>
 			<div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
 				{
@@ -1013,40 +1042,6 @@ const resolvedSources = sources.map((source) => {
 					</div>
 				</section>
 
-				<section id="boss" class="scroll-mt-24">
-					<h2 class="font-display text-2xl text-cream">高难与木偶王：输出够用就行，先别死</h2>
-					<p class="mt-3 text-sm leading-7 text-muted">
-						高难与前两档是两种游戏。社区多个高难帖的共同结论是：N4 之后 BOSS 有第二阶段，机制伤害远高于小怪，
-						纯站桩物理在聚光灯、滚球和轮盘面前很难把输出打完。法系脱手技能、持续回复、护盾、位移与团队保命装优先级都会上升。
-					</p>
-					<div class="mt-5 grid gap-3 sm:grid-cols-2">
-						<div class="rounded-xl border border-line bg-surface p-4">
-							<h3 class="text-sm font-semibold text-cream">木偶王重点机制</h3>
-							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
-								<li><strong class="text-cream">箱子：</strong>被关进箱子会锁住一件装备，清掉对应箱子才能拿回。</li>
-								<li><strong class="text-cream">滚球与轮盘：</strong>高难常见减员点，提前留跳刀、风杖、推推、BKB 或团队护甲。</li>
-								<li><strong class="text-cream">聚光灯：</strong>场地边缘持续伤害，必须跟着安全区走。</li>
-								<li><strong class="text-cream">鞭子与恐惧：</strong>脚下预警圈很好躲，别因为贪一刀吃到第二段。</li>
-							</ul>
-						</div>
-						<div class="rounded-xl border border-line bg-surface p-4">
-							<h3 class="text-sm font-semibold text-cream">难度和奖励怎么看</h3>
-							<ul class="mt-3 space-y-2 text-sm leading-6 text-muted">
-								<li>• 12 月 10 日更新后开放花衣小丑与木偶王（难度 5），并追加贝格至友等可用英雄。</li>
-								<li>• 在木偶王难度击败科里奥克奇，可获得百戏大王不朽套装「宇宙之王」。</li>
-								<li>• 用全部 31 个英雄在木偶王或更高难度击败 BOSS，可获得信使「混乱寰宇肉山宝宝」。</li>
-								<li>• 疯魔模式每次通关都会提高下一次难度，先把 1–5 档的机制练熟再碰。</li>
-							</ul>
-						</div>
-					</div>
-					<div class="mt-4 rounded-xl border border-line bg-surface-2/40 p-4 text-sm leading-7 text-muted">
-						<p>
-							<strong class="text-cream">社区高难思路参考：</strong>有玩家用高减伤或高冷却缩减把关键保命技能压到几乎无缝，
-							也有人用脱手范围技能在躲机制时维持输出。它们共同说明的是「生存与输出时机」比面板伤害更重要。
-						</p>
-					</div>
-				</section>
-
 				<section id="patch" class="scroll-mt-24">
 					<h2 class="font-display text-2xl text-cream">12 月 15–17 日热修：旧强度榜先别照抄</h2>
 					<p class="mt-3 text-sm leading-7 text-muted">
@@ -1092,9 +1087,15 @@ const resolvedSources = sources.map((source) => {
 							resolvedSources.map((source) => (
 								<li class="rounded-lg border border-line bg-surface px-4 py-3">
 									<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-										<a href={source.href} class="font-medium text-cream transition hover:text-gold">
-											{source.title}
-										</a>
+										{
+											source.href ? (
+												<a href={source.href} class="font-medium text-cream transition hover:text-gold">
+													{source.title}
+												</a>
+											) : (
+												<span class="font-medium text-cream">{source.title}</span>
+											)
+										}
 										<span class="text-xs text-faint">{source.date}</span>
 									</div>
 									<p class="mt-1.5 text-xs leading-5 text-muted">{source.note}</p>
@@ -1126,7 +1127,8 @@ const resolvedSources = sources.map((source) => {
 					<p class="mt-2 text-[11px] leading-5 text-faint">
 						通关表现与装备携带率来自 Steam {MILI_GUIDE_META.steamMatches.toLocaleString('zh-CN')} 局；
 						纪念品与强化选取率来自社区 {MILI_GUIDE_META.communityBuilds.toLocaleString('zh-CN')} 条难 5+ 公开胜利构筑；
-						古董池和强化数值来自 {MILI_GUIDE_META.tujianBuilt} 图鉴。它们都不是官方结论，也不代表下一局必胜。
+						古董池和强化数值来自 {MILI_GUIDE_META.tujianBuilt} 图鉴，装备/关卡/技能/齿轮/技巧补充自
+						{MILI_ATLAS_META.built} 版本 {MILI_ATLAS_META.gameVersion} 图鉴。它们都不是官方结论，也不代表下一局必胜。
 					</p>
 				</div>
 				<div class="rounded-xl border border-line bg-surface p-4">

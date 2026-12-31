@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { MILI_ITEM_CATALOG } from '../src/data/miliItemCatalog.ts';
 import {
 	MILI_HERO_AUGMENT_ALIASES,
+	type RawHandbook,
 	type RawHeroAugment,
 	type RawStats,
 	type RawTujian,
@@ -153,6 +154,21 @@ const raw = JSON.parse(
 const tujian = JSON.parse(
 	readFileSync(new URL('./fixtures/midway-tujian-2026-12-17.json', import.meta.url), 'utf8'),
 ) as RawTujian;
+const handbook = JSON.parse(
+	readFileSync(new URL('./fixtures/midway-handbook-2026-12-30.json', import.meta.url), 'utf8'),
+) as RawHandbook;
+
+const handbookSouvenirByKey = new Map(handbook.souvenirs.map((item) => [item.key, item]));
+for (const item of tujian.souvenirs) {
+	if (!handbookSouvenirByKey.has(item.key)) {
+		throw new Error(`图鉴 12-30 快照缺少纪念品效果：${item.key}`);
+	}
+}
+if (handbook.souvenirs.length !== tujian.souvenirs.length) {
+	throw new Error(
+		`纪念品快照数量不一致：12-17 为 ${tujian.souvenirs.length}，12-30 为 ${handbook.souvenirs.length}`,
+	);
+}
 
 function catalogItem(rawKey: string): { key: string; name: string; img: string } {
 	const key = rawKey.replace(/^item_/, '');
@@ -216,11 +232,15 @@ const antiques = [...tujian.antiques].sort(
 const souvenirs = tujian.souvenirs
 	.map((item) => {
 		const stat = raw.global.souvenirs[item.key];
+		const overview = handbookSouvenirByKey.get(item.key)!;
 		return {
 			key: item.key,
 			name: item.name,
 			img: item.img,
 			cost: item.cost,
+			effect: overview.effect,
+			flex: overview.flex,
+			disabled: overview.disabled,
 			upgrades: item.upgrades,
 			globalPickRate: stat ? stat[0] : null,
 			globalSample: stat ? stat[1] : null,
@@ -422,6 +442,14 @@ const meta = {
 	heroAugmentUnsampledCount: heroes.flatMap((hero) => hero.augments).filter((augment) => augment.pickRate === null).length,
 	souvenirWithoutUpgradeCount: souvenirs.filter((item) => item.upgrades.length === 0).length,
 	genericAugmentCount: genericAugments.length,
+	handbookBuilt: handbook.meta.built,
+	handbookGameVersion: handbook.meta.gameVersion,
+	equipmentCount: handbook.equipment.length,
+	bossCount: handbook.stages.bosses.length,
+	monsterCount: handbook.stages.monsters.length,
+	npcCount: handbook.stages.npcs.length,
+	cogNodeCount: handbook.cogs.nodeCount,
+	tipCount: handbook.tips.length,
 };
 
 const output = `/**
@@ -430,7 +458,8 @@ const output = `/**
  * 运行 \`node --experimental-strip-types scripts/buildMiliGuideData.ts\` 重建。
  *
  * 统计来源：Onyu1551/dota2-midway_helper（MIT）的 meta_stats.json，采集日 2026-12-18。
- * 图鉴来源：https://miluantujian.com/ 的公开游戏资料，版本 7038，图鉴日期 2026-12-17。
+ * 图鉴来源：https://miluantujian.com/ 的公开游戏资料；强化与池子为 2026-12-17 版本 7038 快照，
+ * 纪念品效果、装备、英雄技能、关卡、齿轮与技巧为 2026-12-30 版本 7052 快照（见 miliAtlasData.ts）。
  * - clear / matchRate 为 Steam 连续 5,000 局全模式通关率与每局出现率。
  * - items 的 carryRate 是该英雄通关局中携带该装备的比例，不是单件装备胜率。
  * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率；null 表示暂无样本。
@@ -480,6 +509,9 @@ export type MiliSouvenir = {
 	name: string;
 	img: string;
 	cost: number;
+	effect: string;
+	flex: boolean;
+	disabled: boolean;
 	upgrades: MiliUpgrade[];
 	globalPickRate: number | null;
 	globalSample: number | null;

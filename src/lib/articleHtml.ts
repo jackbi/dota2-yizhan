@@ -18,7 +18,12 @@ const SITE_ORIGIN = 'https://www.dota2.com.cn';
  * 就是一个注入点。**不要在它之后再拼未转义的属性值。**
  */
 export function escapeHtml(text: string): string {
-	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+	return text
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
 }
 
 /** 官方正文里的常见实体，`&amp;` 之类的通用实体由正则兜底。 */

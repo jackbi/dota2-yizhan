@@ -4,7 +4,8 @@
  * 运行 `node --experimental-strip-types scripts/buildMiliGuideData.ts` 重建。
  *
  * 统计来源：Onyu1551/dota2-midway_helper（MIT）的 meta_stats.json，采集日 2026-12-18。
- * 图鉴来源：https://miluantujian.com/ 的公开游戏资料，版本 7038，图鉴日期 2026-12-17。
+ * 图鉴来源：https://miluantujian.com/ 的公开游戏资料；强化与池子为 2026-12-17 版本 7038 快照，
+ * 纪念品效果、装备、英雄技能、关卡、齿轮与技巧为 2026-12-30 版本 7052 快照（见 miliAtlasData.ts）。
  * - clear / matchRate 为 Steam 连续 5,000 局全模式通关率与每局出现率。
  * - items 的 carryRate 是该英雄通关局中携带该装备的比例，不是单件装备胜率。
  * - souvenirs / augments 的 pickRate 是难 5+ 公开胜利构筑里的选取率，不是胜率；null 表示暂无样本。
@@ -54,6 +55,9 @@ export type MiliSouvenir = {
 	name: string;
 	img: string;
 	cost: number;
+	effect: string;
+	flex: boolean;
+	disabled: boolean;
 	upgrades: MiliUpgrade[];
 	globalPickRate: number | null;
 	globalSample: number | null;
@@ -133,7 +137,15 @@ export const MILI_GUIDE_META = {
 	"heroAugmentSampledCount": 553,
 	"heroAugmentUnsampledCount": 16,
 	"souvenirWithoutUpgradeCount": 3,
-	"genericAugmentCount": 5
+	"genericAugmentCount": 5,
+	"handbookBuilt": "2026-12-30",
+	"handbookGameVersion": "7052",
+	"equipmentCount": 183,
+	"bossCount": 9,
+	"monsterCount": 33,
+	"npcCount": 16,
+	"cogNodeCount": 64,
+	"tipCount": 30
 } as const;
 
 export const MILI_ANTIQUES: readonly MiliAntique[] = [
@@ -295,6 +307,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "散射铁手",
 		"img": "/events/mili/souvenirs/spread_shooter.webp",
 		"cost": 4000,
+		"effect": "霹雳铁手的攻击还会额外攻击2个敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_spread_shooter_extra_targets",
@@ -320,6 +335,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "基恩信标",
 		"img": "/events/mili/souvenirs/deploy_turrets.webp",
 		"cost": 3600,
+		"effect": "每施放3个技能就会有2座炮塔在自身周围降落。降落会对250范围内的敌人造成50点魔法伤害并将其击退。每座炮塔在9秒内每隔1秒发射一枚导弹。导弹会造成40 + 50%自身智力值的魔法伤害，并对200范围内的敌人造成50%的溅射伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_deploy_turrets_turrets",
@@ -377,6 +395,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "阿格隆的幸运胫骨",
 		"img": "/events/mili/souvenirs/aggrons_lucky_tibia.webp",
 		"cost": 4400,
+		"effect": "技能施法后，有25%的几率刷新该技能。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_aggrons_lucky_tibia_chance",
@@ -402,6 +423,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "侧翼机枪",
 		"img": "/events/mili/souvenirs/side_gunner.webp",
 		"cost": 5200,
+		"effect": "获得1个侧翼机枪，每1.5秒用你的攻击对敌人进行攻击。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_side_gunner_gunners",
@@ -441,6 +465,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "虚无之矛",
 		"img": "/events/mili/souvenirs/berserkers_blood.webp",
 		"cost": 3600,
+		"effect": "你不再拥有魔法。你的技能消耗1.5倍魔法消耗的生命。获得等同于4%自身力量值的生命恢复。你的攻击会灼烧敌人，在8秒内每秒造成12点魔法伤害。每次攻击增加一层叠加效果。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_berserkers_blood_burn",
@@ -480,6 +507,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "银夜战刃",
 		"img": "/events/mili/souvenirs/moon_glaive.webp",
 		"cost": 4400,
+		"effect": "你的攻击会产生战刃，在500距离内的敌人之间弹跳3次，每次弹跳造成的伤害降低50%。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_moon_glaive_bounces",
@@ -528,6 +558,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "神秘商人的恩惠",
 		"img": "/events/mili/souvenirs/shopkeepers_favor.webp",
 		"cost": 3600,
+		"effect": "每关的前2次商店重选是免费的，不会提高重选价格。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_shopkeepers_favor_rerolls",
@@ -553,6 +586,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "加特林核心",
 		"img": "/events/mili/souvenirs/gatling_core.webp",
 		"cost": 4400,
+		"effect": "每次攻击时获得一层20攻击速度（最高为10层）。移动会移除所有层数。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_gatling_core_attack_speed",
@@ -592,6 +628,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "拉泽尔的迈达斯补剂",
 		"img": "/events/mili/souvenirs/goblins_greed.webp",
 		"cost": 3600,
+		"effect": "击杀单位会掉落金袋，可获得2-5金钱。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_goblins_greed_gold",
@@ -626,6 +665,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "大角斗场",
 		"img": "/events/mili/souvenirs/colosseum.webp",
 		"cost": 4000,
+		"effect": "热血竞技场会升起2道同心圆墙。每道墙都有各自的长矛，而单位所处的每一道墙内获得的加成都会叠加。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_colosseum_ring_count",
@@ -651,6 +693,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "尼西埃图腾",
 		"img": "/events/mili/souvenirs/nishai_totem.webp",
 		"cost": 4400,
+		"effect": "施放技能会眩晕350范围内的敌人1.1秒，并造成90点伤害。被你的技能击杀的敌人会被击飞，对其穿过的敌人造成100 + 50%自身力量值的魔法伤害，并将其眩晕1.1秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_nishai_totem_stun_damage",
@@ -708,6 +753,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "斯莱瑞克之心",
 		"img": "/events/mili/souvenirs/eldwurms_heart.webp",
 		"cost": 4400,
+		"effect": "击杀20个敌人后变身为远程攻击的龙，持续15秒。变为巨龙时获得35移动速度，300攻击距离和150技能施法距离。另外你的攻击会对275范围内的敌人造成35%溅射伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_eldwurms_heart_duration",
@@ -756,6 +804,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "蛇发女妖宝石",
 		"img": "/events/mili/souvenirs/gorgons_gem.webp",
 		"cost": 4400,
+		"effect": "你的100%基础力量会转化为智力。魔法变为全伤害护盾。技能会恢复相当于其所造成伤害的15%的魔法。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_gorgons_gem_mana_leech",
@@ -781,6 +832,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "钴蓝雪球",
 		"img": "/events/mili/souvenirs/tag_team.webp",
 		"cost": 3600,
+		"effect": "350范围内的敌人被减速10%，失去40攻击速度并且承受的物理伤害增加10%。你的攻击有20%几率触发海象神拳，造成250%致命一击，还有5%几率触发海象飞踢，造成150%致命一击。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_tag_team_slow",
@@ -838,6 +892,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "狂暴旋翼",
 		"img": "/events/mili/souvenirs/raging_rotor.webp",
 		"cost": 4000,
+		"effect": "反击螺旋可以主动激活，消耗60点魔法。2秒内激活技能5次会使斧王进入癫狂状态，他会起飞，并且每0.25秒自动释放一次反击螺旋，持续3秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_raging_rotor_frenzy_duration",
@@ -863,6 +920,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "邪恶之颚",
 		"img": "/events/mili/souvenirs/jaw_of_the_vile.webp",
 		"cost": 3600,
+		"effect": "给予18%吸血。每击杀10个小兵，永久获得1点最大生命值，每击杀一名队长，永久获得10点最大生命值。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_jaw_of_the_vile_lifesteal",
@@ -911,6 +971,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "陆行太刀",
 		"img": "/events/mili/souvenirs/kazurai_katana.webp",
 		"cost": 3600,
+		"effect": "攻击会对敌人施加可叠加的流血效果，每秒造成相当于原攻击伤害4%的物理伤害，持续7秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_kazurai_katana_bleed",
@@ -936,6 +999,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "超维视界披风",
 		"img": "/events/mili/souvenirs/clasureme_cloak.webp",
 		"cost": 3600,
+		"effect": "受到伤害时拥有20%几率获得相位移动，无敌状态和1000移动速度，持续1.5秒，每5秒触发一次。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_clasureme_cloak_chance",
@@ -979,6 +1045,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "种子连发器",
 		"img": "/events/mili/souvenirs/seed_repeater.webp",
 		"cost": 4000,
+		"effect": "你的攻击拥有24%几率向目标发射爆栗出击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_seed_repeater_chance",
@@ -1004,6 +1073,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "奥林匹斯护手",
 		"img": "/events/mili/souvenirs/lightning_hands.webp",
 		"cost": 3600,
+		"effect": "你的攻击有50%几率会释放一道弧形闪电，造成10点加上50%智力值的魔法伤害，并在450范围内的最多6个敌人之间跳跃。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_lightning_hands_damage",
@@ -1070,6 +1142,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "霜燃颅骨",
 		"img": "/events/mili/souvenirs/frostbite_skull.webp",
 		"cost": 3600,
+		"effect": "对敌人造成魔法伤害或纯粹伤害时，会施加一层冻伤效果，持续4秒。该减益效果会造成10点基础伤害，每层还会减速3%，并且每秒额外造成相当于自身10%智力的魔法伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_frostbite_skull_slow",
@@ -1127,6 +1202,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "天裔之杖",
 		"img": "/events/mili/souvenirs/arcane_bolt.webp",
 		"cost": 3600,
+		"effect": "每1.2秒，对1200范围内的一个最近的敌人发射一个奥法鹰隼。鹰隼造成25 + 150%自身智力值的魔法伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_arcane_bolt_damage",
@@ -1175,6 +1253,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "龙翼",
 		"img": "/events/mili/souvenirs/dancing_dragon.webp",
 		"cost": 4000,
+		"effect": "龙破斩获得100施法距离。龙破斩每行进250距离，就会召唤一个50%范围和伤害的光击阵。龙破斩设为多样施法（右键点击技能栏图标）时，莉娜会乘着龙破斩前往目标位置，期间处于无敌状态并脱离世界，直到抵达为止。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dancing_dragon_cast_range",
@@ -1209,6 +1290,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "魔霭面纱",
 		"img": "/events/mili/souvenirs/veil_of_avernus.webp",
 		"cost": 3600,
+		"effect": "自身最大生命值的20%转为全伤害护盾。每22秒获得一个强驱散效果和一个新护盾。护盾被完全耗尽或替换后会引爆，对675范围内敌人造成等同于80%护盾最大数值的伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_veil_of_avernus_barrier",
@@ -1266,6 +1350,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "王之钳",
 		"img": "/events/mili/souvenirs/caustic_finale.webp",
 		"cost": 3600,
+		"effect": "对敌人施加减益效果时，会向其注入毒液，持续6秒。中毒的敌人死亡时会爆炸，对400范围内的敌人造成50 + 20%自身属性总和的魔法伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_caustic_finale_damage",
@@ -1305,6 +1392,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "凤凰余烬",
 		"img": "/events/mili/souvenirs/supernova.webp",
 		"cost": 5200,
+		"effect": "阵亡时，化为一颗燃烧的恒星，每秒对附近的敌人造成40 + 100%自身力量值的魔法伤害。6秒后，恒星会爆炸，使附近的敌人眩晕1.5秒，并使你以满生命和魔法，还有已刷新的技能复活。恒星拥有10格生命。每回合只能触发一次。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_supernova_burn",
@@ -1353,6 +1443,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "船长舵轮",
 		"img": "/events/mili/souvenirs/captains_wheel.webp",
 		"cost": 4000,
+		"effect": "幽灵船可在1级时学习，且最高等级+1。幽灵船撞毁后，每隔0.25秒在撞毁地点300范围内的随机位置爆发洪流，持续3秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_captains_wheel_duration",
@@ -1378,6 +1471,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "尤涅若的太刀",
 		"img": "/events/mili/souvenirs/blade_dance.webp",
 		"cost": 3600,
+		"effect": "你的攻击有15%的几率造成致命一击。致命一击造成100% + 1% * 敏捷值的伤害。你的下一次攻击会触发迅风斩，持续2秒，提供50攻击速度。迅风斩期间的每次攻击都会造成致命一击。结束后0.3秒内无敌。冷却时间：15秒",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_blade_dance_chance",
@@ -1435,6 +1531,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "爆火幽魂",
 		"img": "/events/mili/souvenirs/blastfire_wraith.webp",
 		"cost": 4000,
+		"effect": "闪光幽魂变为被动技能。每攻击3次就会向距离你的目标最近的敌人发射一个造成100%伤害的闪光幽魂。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_blastfire_wraith_num_attacks",
@@ -1460,6 +1559,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "大魔导师法杖",
 		"img": "/events/mili/souvenirs/curiosity.webp",
 		"cost": 3600,
+		"effect": "每当你或800范围内一个友方单位施放技能，都会获得1层奇心，持续10秒。使用技能击杀队长会获得1层永久奇心。每层奇心提供1点基础攻击力，0.5%增益和减益持续时间和2作用范围加成。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_curiosity_amp",
@@ -1517,6 +1619,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "僚机徽章",
 		"img": "/events/mili/souvenirs/wingmans_badge.webp",
 		"cost": 4000,
+		"effect": "召唤飞弹可在1级时学习，且最高等级+1。每次召唤飞弹的攻击都会召唤2架僚机飞越战场，用火箭弹幕打击范围内的每个敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_wingmans_badge_count",
@@ -1542,6 +1647,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "训练瞄准镜",
 		"img": "/events/mili/souvenirs/training_scope.webp",
 		"cost": 4000,
+		"effect": "暗杀可在1级时学习，且最高等级+1。暗杀会穿透目标身后的锥形区域，对区域内的所有单位造成60%的伤害。暗杀每击杀一个队长，狙击手就会永久+3敏捷、+30点暗杀伤害，并减少5%暗杀施法前摇，最高为50%。每个关卡最多计入5次队长击杀。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_training_scope_captain_agility_gain",
@@ -1594,6 +1702,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "焚火烙印",
 		"img": "/events/mili/souvenirs/pyrebrand.webp",
 		"cost": 4000,
+		"effect": "强攻会提供1%最大生命值恢复，灼烧600距离内的敌人，每秒造成相当于增益下单位100%总生命恢复的魔法伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_pyrebrand_damage",
@@ -1628,6 +1739,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "艾兹尤格镰刀",
 		"img": "/events/mili/souvenirs/dark_rift_scythe.webp",
 		"cost": 4400,
+		"effect": "击杀敌人会给予分裂效果，每次击杀使分裂距离延展35，（击杀队长则延展4倍）。每次延展持续8秒。近战攻击会分裂，造成40%的伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dark_rift_scythe_growth",
@@ -1676,6 +1790,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "斧王",
 		"img": "/events/mili/souvenirs/counter_helix.webp",
 		"cost": 3600,
+		"effect": "每发动或受到5次攻击，会旋转并对275范围内的敌人造成50%攻击伤害的纯粹伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_counter_helix_damage",
@@ -1715,6 +1832,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "老石头",
 		"img": "/events/mili/souvenirs/old_pebble.webp",
 		"cost": 4400,
+		"effect": "获得后以及每次完成战斗关卡时都会长大7%，永久获得1点护甲，20点基础攻击力和4移动速度，但损失5%攻击速度。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_old_pebble_defense",
@@ -1763,6 +1883,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "暗影牧师的祭披",
 		"img": "/events/mili/souvenirs/shadow_wave.webp",
 		"cost": 3600,
+		"effect": "你或700范围内的一个友军单次受到超过200点伤害时，会向其释放一道暗影波，最多弹跳5次。被击中的友军会治疗125点生命，被击中的敌人会受到125点物理伤害。被击中的友军会获得4点护甲，被击中的敌人会失去4点护甲，持续5秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_shadow_wave_damage",
@@ -1811,6 +1934,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "跨维度之刃",
 		"img": "/events/mili/souvenirs/dimensional_blade.webp",
 		"cost": 4000,
+		"effect": "太虚之径可在1级时学习，且最高等级+1。施放太虚之径后，虚无之灵接下来的3次攻击会在他前方700距离内分裂。分裂范围的每个敌人会被太虚之径打击并标记。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dimensional_blade_cleave_size",
@@ -1854,6 +1980,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "弹鼓",
 		"img": "/events/mili/souvenirs/drum_magazine.webp",
 		"cost": 4000,
+		"effect": "开启瞄准后，狙击手发动的每次攻击都会在剩余持续时间内获得一个可叠加的+50攻击速度。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_drum_magazine_attack_speed",
@@ -1879,6 +2008,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "指挥官战号",
 		"img": "/events/mili/souvenirs/commanders_warhorn.webp",
 		"cost": 4000,
+		"effect": "格斗士集结！可在1级时学习，且最高等级+1。格斗士集结会召唤3名无敌的石堂城步兵，在持续时间内与竞技场内的敌人战斗。每个步兵的基础攻击力为20 + 3 * 军团指挥官每次施放格斗士集结的最高永久攻击力 + 军团指挥官从格斗士集结获得的全部永久额外攻击力。步兵达成的击杀会使竞技场内所有友军获得格斗士集结的奖励。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_commanders_warhorn_troopers",
@@ -1904,6 +2036,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "扎茹吉娜披风",
 		"img": "/events/mili/souvenirs/tailwind.webp",
 		"cost": 3600,
+		"effect": "每次攻击给予一层叠加效果，每层提供6%移动速度和3%闪避，持续6秒。移动速度没有上限。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_tailwind_speed",
@@ -1952,6 +2087,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "秘湮地狱锁链",
 		"img": "/events/mili/souvenirs/fatal_bonds.webp",
 		"cost": 3600,
+		"effect": "对敌人施加减益效果时，会使其产生持续8秒的致命连接。对任意致命连接下的敌人造成伤害时，其他所有被你致命连接的敌人会受到该伤害的15%。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_fatal_bonds_share",
@@ -1991,6 +2129,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "巫毒法杖",
 		"img": "/events/mili/souvenirs/death_ward.webp",
 		"cost": 4000,
+		"effect": "施放终极技能会在所在位置召唤一个死亡守卫，持续7秒。守卫攻击附近敌人，造成75点纯粹伤害，而且攻击会在575范围内的敌人之间弹跳6次。冷却时间：20",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_death_ward_damage",
@@ -2039,6 +2180,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "爆炸靴",
 		"img": "/events/mili/souvenirs/proximity_mine.webp",
 		"cost": 3600,
+		"effect": "你每行走1000距离就会布置一枚感应地雷。地雷在1秒后进入待命状态，并在敌人进入175范围内后爆炸，对300范围内的敌人造成200点魔法伤害。被击中的敌人会获得可叠加的减益效果，使其魔法抗性降低10%，持续5秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_proximity_mine_damage",
@@ -2087,6 +2231,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "风暴束衣",
 		"img": "/events/mili/souvenirs/tempest_wraps.webp",
 		"cost": 4000,
+		"effect": "怒拳破可在1级时学习，且最高等级+1。每当玛西完成一次狂怒连技，她会获得500移动速度，持续2.5秒。该速度无视移动速度上限。每个击中敌人的怒拳破脉冲会使玛西非大招的剩余冷却时间减少2秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_tempest_wraps_cooldown_reduction",
@@ -2112,6 +2259,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "瑞兹拉克的电锯",
 		"img": "/events/mili/souvenirs/whirling_death.webp",
 		"cost": 3600,
+		"effect": "施放技能会在周围旋转出极为锋利的刃片，对325范围内敌人造成100 + 10*自身护甲值的纯粹伤害，并砍倒树木，每棵砍倒的树木为16点额外伤害。被攻击会获得10秒的活性护甲叠加效果，最高为10层。每层叠加提供1点护甲和0.5点/秒生命恢复。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_whirling_death_damage",
@@ -2169,6 +2319,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "石堂城护手",
 		"img": "/events/mili/souvenirs/stonehall_gauntlet.webp",
 		"cost": 4000,
+		"effect": "你的攻击有25%的几率触发勇气之霎，不会重置其计数。友方英雄的攻击有一半的几率触发属于他们自己的勇气之霎反击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_stonehall_gauntlet_chance",
@@ -2194,6 +2347,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "古铜军团徽章",
 		"img": "/events/mili/souvenirs/bronze_legion_emblem.webp",
 		"cost": 4000,
+		"effect": "当敌人处于压倒性优势的作用范围内，每3秒都会有25%大小的压倒性优势打击范围内一个随机敌人。提供25%的攻击速度和魔晶护盾。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bronze_legion_emblem_strikes",
@@ -2228,6 +2384,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "史德利古尔之牙",
 		"img": "/events/mili/souvenirs/strygwyrs_tooth.webp",
 		"cost": 3600,
+		"effect": "击杀单位时治疗1%最大生命值。施放你的第一个技能会在目标处画出一个600范围的血祭。2.6秒后，对其中的敌人造成150 + 10%自身当前生命值的纯粹伤害。冷却时间：10秒",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_strygwyrs_tooth_heal",
@@ -2276,6 +2435,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "幽影潜行者",
 		"img": "/events/mili/souvenirs/spectral_prowlers.webp",
 		"cost": 3600,
+		"effect": "永久获得相位状态，并获得20%移动速度。移动时会留下持续1秒的幽灵轨迹。轨迹上的友军会进入相位状态，并获得相同的移动速度。轨迹上的敌人每秒受到20 + 50%自身敏捷的纯粹伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_spectral_prowlers_speed",
@@ -2324,6 +2486,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "带刃箭羽",
 		"img": "/events/mili/souvenirs/bladed_fletchettes.webp",
 		"cost": 4000,
+		"effect": "风行现在是全地图光环，影响所有友方英雄。只要风行者或拥有风行效果的友军闪避了攻击，她就会向攻击者回敬一支箭，造成70%攻击伤害并施加攻击特效。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bladed_fletchettes_attack_damage_pct",
@@ -2349,6 +2514,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "骷髅魔典",
 		"img": "/events/mili/souvenirs/bone_guard.webp",
 		"cost": 3600,
+		"effect": "每次击杀都会召唤一名骷髅战士或骷髅弓手，持续10秒。骷髅会自行战斗，无法被控制。骷髅战士拥有200点生命，造成30点伤害。骷髅弓手拥有150点生命，造成25点伤害。最大骷髅数量：20",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bone_guard_warriors",
@@ -2406,6 +2574,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "散射棱镜",
 		"img": "/events/mili/souvenirs/scattering_prism.webp",
 		"cost": 4000,
+		"effect": "集中火力可以对自身施法来施放旋风，对她攻击距离 + 150范围内的随机敌人发动攻击，而非单个目标。旋风每秒发动固定次数的攻击，并且每4箭才会命中一次同个敌人，以英雄优先。旋风的持续时间为集中火力的75%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_scattering_prism_attacks_per_second",
@@ -2431,6 +2602,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "巫师法杖",
 		"img": "/events/mili/souvenirs/wizards_staff.webp",
 		"cost": 4000,
+		"effect": "灵魂形态可在1级时学习，且最高等级+1。处于灵魂形态时，光之守卫拥有相位移动，每秒对250范围内的敌人造成10 + 15%智力的魔法伤害。施放技能会使伤害和作用范围提高50%，持续6秒。可独立叠加。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_wizards_staff_empower_pct",
@@ -2470,6 +2644,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "翔影短刀",
 		"img": "/events/mili/souvenirs/mark.webp",
 		"cost": 3600,
+		"effect": "700范围内血量最高的敌人会被标记，持续10秒。攻击被标记的目标会造成175%暴击伤害，并使其与250范围内的所有敌人眩晕0.6秒。下一次标记将在4秒后施加。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_mark_crit",
@@ -2518,6 +2695,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "鱼竿",
 		"img": "/events/mili/souvenirs/kraken_shell.webp",
 		"cost": 3600,
+		"effect": "每次受到攻击都会格挡20点物理伤害。每次受到600点伤害都会对自身施加强驱散。击杀队长，或者有队长在你的减益下阵亡都会掉落一条鱼。吃掉鱼会永久获得5攻击距离和2伤害格挡。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_kraken_shell_block",
@@ -2575,6 +2755,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "越界行者之衣",
 		"img": "/events/mili/souvenirs/veilwalkers_shroud.webp",
 		"cost": 4000,
+		"effect": "越界可在1级时学习，且最高等级+1。在越界生效期间，琼英碧灵获得20%移动速度和飞行移动状态。每次击杀都会使越界的持续时间延长0.1秒，击杀队长或首领为2秒。额外持续时间最高为200%基础持续时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_veilwalkers_shroud_extension",
@@ -2609,6 +2792,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "碎裂之矢",
 		"img": "/events/mili/souvenirs/splintered_bolt.webp",
 		"cost": 4000,
+		"effect": "神灭斩可在1级时学习，且最高等级+1。神灭斩额外造成200伤害。施法时，还会向莉娜前方锥形范围内血量最高的敌人发射2道额外光束，每0.4秒发射一道。如果周围没有其他目标，额外光束可以命中同个目标。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_splintered_bolt_damage",
@@ -2634,6 +2820,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "风暴术师的护甲",
 		"img": "/events/mili/souvenirs/stormcrafters_armor.webp",
 		"cost": 3600,
+		"effect": "受到的伤害超过15%最大生命值会将400范围内的敌人击退到该距离外50的距离，并对他们造成该击退量的100% + 300%自身智力值的魔法伤害。你会在0.4秒内进入无敌状态。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_stormcrafters_armor_invulnerability_knockback",
@@ -2691,6 +2880,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "青蛙铃铛",
 		"img": "/events/mili/souvenirs/froglings.webp",
 		"cost": 3600,
+		"effect": "对友军施放技能或施加增益会召唤一只小青蛙，持续10秒，每隔2秒演奏一首乐曲。每只新的小青蛙会依次演奏下一首乐曲。巨腹闪电战：对附近敌人造成30点魔法伤害并使友方英雄获得25%攻击力的额外魔法伤害，和8%技能增强。疾步生风：使友军获得12%移动速度和75%减速抗性。大屿灵药：治疗友方英雄40点生命。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_froglings_damage",
@@ -2739,6 +2931,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "瑞格沃的背甲",
 		"img": "/events/mili/souvenirs/bristleback.webp",
 		"cost": 3600,
+		"effect": "受到来自侧面的伤害降低10%，来自背后的伤害降低25%。每过3秒，以及每受到200点来自背后的伤害，释放一次刺针扫射，对650范围内的敌人造成40点物理伤害。每次击中会使该敌人在之后受到的刺针扫射伤害增加15点，持续14秒，最多增加至400。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bristleback_reduction",
@@ -2796,6 +2991,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "完人之锤",
 		"img": "/events/mili/souvenirs/healing_hammer.webp",
 		"cost": 4400,
+		"effect": "你对敌人的攻击会造成相当于你20%攻击力的额外纯粹伤害，并获得一层热忱。拥有热忱时，你可以攻击友军并消耗一层热忱，治疗相当于你75%攻击力的生命值。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_healing_hammer_heal",
@@ -2835,6 +3033,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "炘之烈焰",
 		"img": "/events/mili/souvenirs/fire_remnant.webp",
 		"cost": 4000,
+		"effect": "自身300范围内的敌人每秒受到50%主属性的魔法伤害。传送或者被友方技能或物品移动后，会留下一个自身的残焰，持续60秒。右键点击残焰会向其冲去，在450范围内发生爆炸。经过和爆炸波及的所有单位都会受到500%自身主属性的魔法伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_fire_remnant_damage",
@@ -2874,6 +3075,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "混沌献身",
 		"img": "/events/mili/souvenirs/chaotic_sacrifice.webp",
 		"cost": 3600,
+		"effect": "关卡开始、自身阵亡或友方英雄阵亡时，会召唤一个可控制的地狱火，持续360秒。地狱火拥有500点最大生命值，5/秒生命恢复，8点护甲，50点攻击力。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_chaotic_sacrifice_golem_health",
@@ -2931,6 +3135,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "铁帆弯刀",
 		"img": "/events/mili/souvenirs/claddish_cutlass.webp",
 		"cost": 4000,
+		"effect": "潮汐使者获得2点能量点数。潮汐使者的分裂效果每击中一个敌人，都会获得4%移动速度和攻击力加成，持续5秒，最多叠加10次。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_claddish_cutlass_speed_stacks",
@@ -2974,6 +3181,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "针叶铁蒺藜",
 		"img": "/events/mili/souvenirs/conifer_caltrops.webp",
 		"cost": 4000,
+		"effect": "密林奔走生效时会立刻种下一棵树，并且每行进400距离都会种下一棵。树木会立刻向附近500范围内的一个敌人发射爆栗出击，弹跳次数为爆栗出击的25%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_conifer_caltrops_distance",
@@ -3008,6 +3218,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "胆囊肿胀",
 		"img": "/events/mili/souvenirs/bloated_bilesac.webp",
 		"cost": 4000,
+		"effect": "寰宇魔物阵亡时会爆炸，对冲击范围内所有敌人造成100%寰宇魔物冲击伤害和疯狂值。被击中的敌人减速100%，持续0.2秒。低阶魔物爆炸造成50%伤害、疯狂值和减速时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bloated_bilesac_impact_pct",
@@ -3042,6 +3255,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "高射炮弹",
 		"img": "/events/mili/souvenirs/flak_bombs.webp",
 		"cost": 4000,
+		"effect": "在榴霰弹效果下阵亡的敌人会爆炸，对325范围内敌人造成1秒眩晕和所受榴霰弹伤害的50%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_flak_bombs_damage_pct_stun_duration",
@@ -3076,6 +3292,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "全能之神的圆环",
 		"img": "/events/mili/souvenirs/purification.webp",
 		"cost": 3600,
+		"effect": "治疗单位时，会对450范围内的敌人造成相当于治疗量75%的魔法伤害。生命恢复加成也视为治疗。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_purification_damage",
@@ -3115,6 +3334,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "维生素软糖",
 		"img": "/events/mili/souvenirs/gummy_vitamin.webp",
 		"cost": 5200,
+		"effect": "攻击敌人时，召唤1个僵尸，僵尸造成20 + 自身10%力量的伤害，持续4秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_gummy_vitamin_zombies",
@@ -3172,6 +3394,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "基本法则之线",
 		"img": "/events/mili/souvenirs/tether.webp",
 		"cost": 5200,
+		"effect": "自动与600距离内最近的1名友方英雄建立羁绊，为双方提供8%移动速度加成。你回复生命或魔法时，羁绊单位会获得回复量的40%。与友方单位的距离超过1000时，羁绊会断开。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_tether_speed_restore",
@@ -3247,6 +3472,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "斯洛姆哨声",
 		"img": "/events/mili/souvenirs/wild_raptors.webp",
 		"cost": 3600,
+		"effect": "获得2只环绕你飞行的猛禽，它们每3秒会俯冲攻击附近的敌人，造成5 + 75%自身力量值的伤害，并将其缠绕0.8秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_wild_raptors_hawks",
@@ -3295,6 +3523,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "光之球",
 		"img": "/events/mili/souvenirs/wisp_spirits.webp",
 		"cost": 4000,
+		"effect": "每2秒召唤一个幽魂，最多为3个。幽魂击中队长时爆炸，造成125 + 20%属性总和的伤害，并且穿过普通单位时造成50%爆炸伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_wisp_spirits_count",
@@ -3343,6 +3574,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "狂战士器具",
 		"img": "/events/mili/souvenirs/berserkers_kit.webp",
 		"cost": 4000,
+		"effect": "旋风飞斧会对命中的每个敌人触发一次造成50%伤害的即时攻击，并且始终施加狂战士之怒的效果，其伤害和持续时间为正常的50%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_berserkers_kit_rage_effect_pct",
@@ -3368,6 +3602,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "向阳铠甲",
 		"img": "/events/mili/souvenirs/sunward_armor.webp",
 		"cost": 4000,
+		"effect": "被攻击，或受到超过100点技能伤害，破晓辰星都会有17%几率以星破天惊的挥击进行反击。熠熠生辉的强力攻击变成星破天惊的撞击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sunward_armor_counter_chance",
@@ -3393,6 +3630,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "奥尤社麦芽生啤",
 		"img": "/events/mili/souvenirs/oyo_malt_draught.webp",
 		"cost": 3600,
+		"effect": "获得20%状态抗性。每1秒在25%移动速度加成与10%移动速度减速之间交替。生命低于25%时，获得2%最大生命值恢复。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_oyo_malt_draught_threshold_status_resist",
@@ -3450,6 +3690,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "燃油阵列",
 		"img": "/events/mili/souvenirs/napalm_array.webp",
 		"cost": 4000,
+		"effect": "高射火炮前1次攻击的每发炮弹都会沿其路径留下火焰路径，持续4秒，每0.5秒对路径中的敌人造成等同于矮人直升机40%攻击力的伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_napalm_array_damage",
@@ -3493,6 +3736,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "神枪手燧发枪",
 		"img": "/events/mili/souvenirs/deadeye_flintlocks.webp",
 		"cost": 4000,
+		"effect": "神枪在手触发时，被击中的目标会发射一次弹无虚发，伤害为正常伤害的50%。冷却时间：2秒",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_deadeye_flintlocks_bounce_strength",
@@ -3518,6 +3764,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "带刺护板",
 		"img": "/events/mili/souvenirs/barbed_plate.webp",
 		"cost": 4000,
+		"effect": "锯齿飞轮可在1级时学习。每有10层活性护甲，就会有一个迷你锯齿飞轮环绕伐木机，对其穿过的敌人造成等同于锯齿飞轮穿越伤害50%的纯粹伤害。每个锯齿飞轮每0.5秒可击中同个敌人一次。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_barbed_plate_damage",
@@ -3543,6 +3792,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "备用线圈",
 		"img": "/events/mili/souvenirs/spare_coil.webp",
 		"cost": 4000,
+		"effect": "活性电击的爆炸范围增加200，并且每1秒会周期性地电击活性电击爆炸范围内附近的敌人。活性电击还可以以地面为目标，放置一个特斯拉线圈来电击敌人，其持续时间为活性电击持续时间的两倍，结束时会爆炸。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_spare_coil_attack_rate",
@@ -3568,6 +3820,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "踏之爪",
 		"img": "/events/mili/souvenirs/trample_hooves.webp",
 		"cost": 4400,
+		"effect": "每移动350距离，就会对附近300的敌人造成相当于自身60%攻击力的伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_trample_hooves_damage",
@@ -3616,6 +3871,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "统帅华服",
 		"img": "/events/mili/souvenirs/imperators_regalia.webp",
 		"cost": 4000,
+		"effect": "威吓作用下每行进480距离，裂魂人都会留下一个灵魂克隆体。敌人首次进入克隆体190距离内，克隆体会对500范围内所有敌人施加65%威力的巨力重击，然后消失。克隆体最多持续40秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_imperators_regalia_effectiveness",
@@ -3641,6 +3899,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "军团战旗",
 		"img": "/events/mili/souvenirs/legion_standard.webp",
 		"cost": 4000,
+		"effect": "护身甲盾生效期间，4名无敌的士兵会与玛尔斯组成阵型一同移动。每次激活护身甲盾时，阵型会在两侧一字排开、将其围住的方形以及位于其身后的V字形之间循环。护身甲盾生效期间玛尔斯施放战神迅矛或神之谴戒时，阵型同样会循环切换。每名士兵每秒会对其面前的所有敌人发动一次攻击，造成玛尔斯的攻击力 + 75点伤害，将其击退325距离，并使其减速30%，持续1秒。每次攻击中，每个敌人只会被一名士兵命中。士兵的攻击无法暴击、分裂、吸血或触发击中效果。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_legion_standard_scepter_bonus_damage",
@@ -3666,6 +3927,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "弹跳之靴",
 		"img": "/events/mili/souvenirs/springstep_boots.webp",
 		"cost": 4000,
+		"effect": "怒拳破可在1级时学习。如果玛西已学习怒拳破，回身踢落地后她会获得一次50%威力的完整狂怒连技。如果怒拳破已在生效，则改为持续时间延长3秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_springstep_boots_fury_hits_duration",
@@ -3700,6 +3964,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "迷幻盐",
 		"img": "/events/mili/souvenirs/hypnotic_salts.webp",
 		"cost": 4000,
+		"effect": "战斗专注可在1级时学习，且最高等级+1。当巨魔战将在战斗专注期间击杀敌人时，其持续时间延长0.1秒，击杀队长和首领为2秒。额外持续时间最高为200%基础持续时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_hypnotic_salts_duration_per_kill",
@@ -3734,6 +4001,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "闪电将军之帽",
 		"img": "/events/mili/souvenirs/overload.webp",
 		"cost": 3600,
+		"effect": "施放技能后，你接下来的3次攻击会在300范围内造成等同于10%自身最大魔法值的伤害。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_overload_damage",
@@ -3782,6 +4052,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "闪光重锤",
 		"img": "/events/mili/souvenirs/gleaming_hammer.webp",
 		"cost": 4000,
+		"effect": "天光现世可在1级时学习。上界重锤会在地面上停留10秒，或直到破晓辰星使用会合将其召回。停留期间，它会散发天光现世光环，范围为50%天光现世范围，脉冲效果为40%天光现世的伤害和治疗量。重锤停留在地面时可以施放星破天惊。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_gleaming_hammer_solar_guardian_pct",
@@ -3807,6 +4080,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "虚妄先知的手稿",
 		"img": "/events/mili/souvenirs/false_prophets_manuscripts.webp",
 		"cost": 4000,
+		"effect": "虚妄之诺可在1级时学习。虚妄之诺在一名英雄身上结束后，或者每当友方英雄阵亡再复活，他们都会获得15%移动速度和15%伤害增强，持续到关卡结束，可以叠加。神谕者获得1.5倍加成效果。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_false_prophets_manuscripts_damage_amp",
@@ -3832,6 +4108,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "以太回响",
 		"img": "/events/mili/souvenirs/aether_echoes.webp",
 		"cost": 4000,
+		"effect": "太虚之径可在1级时学习。每当虚无之灵传送（包括使用太虚之径和异化），他会在传送的起点和终点各留下一个残阴，两个残阴彼此相对。这些残阴持续4秒，拥有70%的残阴伤害和牵引持续时间。需要已学习残阴。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_aether_echoes_remnant_effectiveness_pct",
@@ -3857,6 +4136,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "毒蛇挂坠",
 		"img": "/events/mili/souvenirs/serpent_locket.webp",
 		"cost": 4000,
+		"effect": "蛇吻效果下的友军发动的攻击会立刻造成40%目标剩余毒刺伤害，将其消耗。如果目标身上没有毒刺效果，则攻击会施加毒刺。蛇吻还会牺牲自己，对接下来敌人施加给目标的1个负面效果施加强驱散。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_serpent_locket_burst_damage_pct",
@@ -3891,6 +4173,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "盖斯特的聚焦透镜",
 		"img": "/events/mili/souvenirs/emberfall_gauntlets.webp",
 		"cost": 4000,
+		"effect": "灵动迅捷的持续时间延长3秒，并使攻击变为火球。火球击中目标后会继续飞行700距离，对每个敌人造成100%原攻击伤害，并且烧灼他们，每秒伤害为20%阳炎冲击伤害，持续3秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_emberfall_gauntlets_attack_damage_burn_duration",
@@ -3934,6 +4219,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "猎枪",
 		"img": "/events/mili/souvenirs/boomstick.webp",
 		"cost": 4000,
+		"effect": "战神迅矛到达行进的终点时会爆炸，造成150%战神迅矛伤害，并击退600范围内的敌人。敌人会被击退200距离。刺中的敌人会被随机抛向任意方向。战神迅矛刺中最大数量的队长后，之后击中的队长会各自单独爆炸。每个敌人每次战神迅矛只会被一次爆炸击中。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_boomstick_explosion_damage_pct",
@@ -3959,6 +4247,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "龙炎炮弹",
 		"img": "/events/mili/souvenirs/dragon_shells.webp",
 		"cost": 4000,
+		"effect": "蜥蜴绝吻可在1级时学习。电光石火获得2点能量。被电光石火击中的敌人会被击退300距离，并在蜥蜴绝吻的炎洼持续期间被灼烧。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dragon_shells_charges",
@@ -3984,6 +4275,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "扭曲锯刃",
 		"img": "/events/mili/souvenirs/warped_saw.webp",
 		"cost": 4000,
+		"effect": "锯齿飞轮可在1级时学习，且最高等级+1。学习锯齿飞轮后还会获得锯齿轮旋，该技能会发射第二个独立的锯齿飞轮，沿弧形路径飞行并返回伐木机，对途经的敌人造成伤害并使其减速。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [],
 		"globalPickRate": 0.6,
 		"globalSample": 11,
@@ -3994,6 +4288,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "双倍泡泡",
 		"img": "/events/mili/souvenirs/double_bubble.webp",
 		"cost": 4000,
+		"effect": "磁场拥有2点能量点数。磁场的攻击速度加成与自身叠加，而每个磁场还会提供可叠加的+50 攻击力和+50 攻击距离。近战单位获得25%攻击距离加成。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_double_bubble_bonus_charges",
@@ -4028,6 +4325,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "太阳能电池",
 		"img": "/events/mili/souvenirs/solar_battery.webp",
 		"cost": 4000,
+		"effect": "熠熠生辉可以施放，消耗25点魔法，冷却时间为15秒。5秒内，破晓辰星获得100攻击速度，并且每次攻击都是熠熠生辉的强力攻击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_solar_battery_bonuses",
@@ -4062,6 +4362,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "统帅的弯刀",
 		"img": "/events/mili/souvenirs/admirals_cutlass.webp",
 		"cost": 4400,
+		"effect": "下一次攻击造成35 + 150%自身力量值的额外伤害，并在长度为775，宽度为550的区域内造成150%分裂伤害。冷却时间：10秒",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_admirals_cutlass_damage_cleave",
@@ -4128,6 +4431,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "亡魂护符",
 		"img": "/events/mili/souvenirs/revenant_charm.webp",
 		"cost": 4000,
+		"effect": "唤魂不再形成圆环。而是亡魂会化为无敌的幽魂，追击附近的敌人，移动速度等同于唤魂的作用范围。每个亡魂的攻击都会造成唤魂的伤害，并施加其沉默和减速效果。亡魂持续时间与唤魂相同，每1.75秒攻击一次。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_revenant_charm_base_attack_time",
@@ -4153,6 +4459,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "咒术兰华",
 		"img": "/events/mili/souvenirs/hexbloom_orchid.webp",
 		"cost": 4000,
+		"effect": "攻击剧毒之触作用下的单位有25%几率造成额外100点物理伤害，对目标重新施加编织，并把剧毒之触扩散给450范围内的所有敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_hexbloom_orchid_chance",
@@ -4178,6 +4487,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "自动火炮",
 		"img": "/events/mili/souvenirs/autocannon.webp",
 		"cost": 4000,
+		"effect": "蜥蜴绝吻可在1级时学习，且最高等级+1。蜥蜴绝吻激活时，电炎绝手每0.75秒会用电光石火轰击565内范围最近的敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_autocannon_interval",
@@ -4203,6 +4515,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "阿兹瑞斯的长矛",
 		"img": "/events/mili/souvenirs/juxtapose.webp",
 		"cost": 4000,
+		"effect": "你的攻击有40%的几率制造一个幻象，该幻象会攻击你的目标，持续7秒。幻象造成40%的伤害，并承受300%的伤害。幻象有9%的几率制造持续时间减半的幻象。同一时间最多可存在6个幻象。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_juxtapose_illusions",
@@ -4260,6 +4575,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "飞斧戏法",
 		"img": "/events/mili/souvenirs/trick_hatchets.webp",
 		"cost": 4000,
+		"effect": "切换为远程形态后，巨魔战将的第一次攻击还会向875范围内最多2个不同的随机敌人投掷一把旋风飞斧（远程）。切换为近战形态后，他的第一次攻击还会释放一把旋风飞斧（近战）环绕自己。冷却时间：2.25秒",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_trick_hatchets_radius_bonus_pct_axe_count",
@@ -4303,6 +4621,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "袖珍镜",
 		"img": "/events/mili/souvenirs/pocket_mirror.webp",
 		"cost": 4000,
+		"effect": "复制之墙可在1级时学习，且最高等级+1。每当施放技能，会创造一个持续12秒的复制之墙幻象。这些幻象承受的伤害为复制之墙幻象的2倍。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_pocket_mirror_duration",
@@ -4328,6 +4649,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "调谐核心",
 		"img": "/events/mili/souvenirs/attunement_core.webp",
 		"cost": 4000,
+		"effect": "风暴双雄可在1级时学习，且最高等级+1。风暴双雄不再有任何惩罚，持续时间延长6秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_attunement_core_duration_AbilityCooldown",
@@ -4362,6 +4686,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "皇家护卫肩带",
 		"img": "/events/mili/souvenirs/royal_escort_sash.webp",
 		"cost": 4000,
+		"effect": "护卫术不再需要目标进行施法，而是变为光环，施加给玛西400范围内的所有附近友军。护盾完全共享，数值为其基础值的175%。友军对队长造成伤害时可以补充护盾。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_royal_escort_sash_barrier_multiplier",
@@ -4387,6 +4714,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "狂暴乐队",
 		"img": "/events/mili/souvenirs/rage_band.webp",
 		"cost": 4000,
+		"effect": "巨魔战将切换目标时，热血战魂会保留50%叠加层数。热血战魂的目标阵亡时，每有一层热血战魂，他就会对攻击距离内一个不同的随机敌人发动一次远程攻击，造成50%伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_rage_band_rage_attack_damage_pct",
@@ -4412,6 +4742,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "狂乱哨声",
 		"img": "/events/mili/souvenirs/frenzied_whistle.webp",
 		"cost": 4000,
+		"effect": "到达目标后，只要裂魂人有足够的魔法，暗影冲刺会自动对至少2000距离外的一个随机有效敌人再次施放（如果该距离之外没有敌人，则对最远的有效敌人施放）。每次重新施放都会消耗暗影冲刺的魔法，最多可额外冲刺2次。每次额外冲刺会使裂魂人的移动速度提升25，直到连锁结束。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_frenzied_whistle_charges",
@@ -4437,6 +4770,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "全面谴戒",
 		"img": "/events/mili/souvenirs/total_rebuke.webp",
 		"cost": 4000,
+		"effect": "玛尔斯闪烁到神之谴戒的目标位置，并在自己的前方和后方同时释放神之谴戒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_total_rebuke_bonus_knockback_distance",
@@ -4462,6 +4798,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "最亮核心",
 		"img": "/events/mili/souvenirs/brightest_core.webp",
 		"cost": 4000,
+		"effect": "光击阵落下时，会向莉娜攻击距离内最近的敌人们发射7个火球。每个火球以她的攻击弹道速度飞行，并攻击途经的每一个敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_brightest_core_fireballs",
@@ -4487,6 +4826,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "爱由莎的吊坠",
 		"img": "/events/mili/souvenirs/holy_persuasion.webp",
 		"cost": 5200,
+		"effect": "击杀单位时，有25%的几率使其复活为不可控制的友军，拥有25%额外生命值和20移动速度加成。复活的单位将存活10秒。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_holy_persuasion_health",
@@ -4535,6 +4877,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "北极外套",
 		"img": "/events/mili/souvenirs/arctic_coat.webp",
 		"cost": 4000,
+		"effect": "极寒领域可在1级时学习，并获得+1最高等级。极寒领域变为点目标技能，施法距离为800。极寒领域持续期间，水晶室女会留在原地，右键点击可使领域以400的速度向该点移动。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_arctic_coat_range_speed",
@@ -4569,6 +4914,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "独轮车",
 		"img": "/events/mili/souvenirs/unicycle.webp",
 		"cost": 3600,
+		"effect": "按下中立物品按键，骑上独轮车。骑行时会朝点击方向急转弯，仍然可以攻击和施法，还能穿过敌人，对撞到的每个敌人造成200点魔法伤害。按下中立物品按键，S或H键可以下车。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_unicycle_damage",
@@ -4603,6 +4951,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "鲸吞宝珠",
 		"img": "/events/mili/souvenirs/engorgers_orb.webp",
 		"cost": 4000,
+		"effect": "神嚎之沌可在1级时学习，且最大等级+1。神嚎之沌生效时，小贝在600距离内击杀的每个敌人会为剩余时间内的神嚎之沌提供+1作用范围加成，并且持续时间延长1/0.1秒（击杀队长/其他单位）。额外持续时间最高为200%基础持续时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_engorgers_orb_aoe_per_kill",
@@ -4628,6 +4979,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "塞卓昂的四重碎片",
 		"img": "/events/mili/souvenirs/frostbound_compass.webp",
 		"cost": 4000,
+		"effect": "急速冷却会使冰锥从目标身上飞出，对穿过的敌人造成125%冻结伤害并施加寒冰之墙的65%伤害和减速效果。如果目标死亡，急速冷却会弹跳至625范围内最近的敌人。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_frostbound_compass_damage_distance",
@@ -4671,6 +5025,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "微型冰屋",
 		"img": "/events/mili/souvenirs/miniature_igloo.webp",
 		"cost": 4000,
+		"effect": "冰封禁制的持续时间延长1秒，并且能以友军为目标。对友军的冰封禁制会治疗相当于其伤害100%的生命值，攻击目标的敌人会受到冰封禁制的作用，持续时间为50%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_miniature_igloo_duration_heal",
@@ -4714,6 +5071,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "无休之弹",
 		"img": "/events/mili/souvenirs/restless_round.webp",
 		"cost": 4000,
+		"effect": "弹无虚发击中敌人时，会出现一个亡魂，在击中的位置盘旋，最多持续5秒。经过完整一圈或打击2次后亡魂会消失，造成唤魂的伤害，并沉默碰到的敌人。每个敌人只会被每个亡魂打击一次。击中队长会出现3个亡魂。需要已学习唤魂。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_restless_round_duration",
@@ -4748,6 +5108,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "小船",
 		"img": "/events/mili/souvenirs/tiny_boat.webp",
 		"cost": 4000,
+		"effect": "幽灵船可在1级时学习。释放洪流时会向洪流发射一艘小型幽灵船，船只会在洪流喷发时撞入其中。该船的大小为幽灵船的20%，对其穿过的敌人造成相当于幽灵船20%的伤害，并给予友方英雄相当于幽灵船20%的朗姆酒效果和持续时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_tiny_boat_factor",
@@ -4773,6 +5136,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "熊童军肩带",
 		"img": "/events/mili/souvenirs/bear_scouts_sash.webp",
 		"cost": 4000,
+		"effect": "可以消耗50点魔法施放怒意狂击，冷却时间为20秒，召唤3个无敌的熊崽，持续10秒。熊崽会攻击附近敌人并施加怒意狂击，造成35%熊战士怒意狂击的额外伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bear_scouts_sash_cub_swipes_modifier",
@@ -4798,6 +5164,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "隐燃之魂",
 		"img": "/events/mili/souvenirs/smoldering_soul.webp",
 		"cost": 4000,
+		"effect": "莉娜的攻击会根据其伤害施加慢热，每层炽魂提供3%的威力。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_smoldering_soul_burn_power",
@@ -4823,6 +5192,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "安抚面具",
 		"img": "/events/mili/souvenirs/healing_ward.webp",
 		"cost": 3600,
+		"effect": "站立不动且不攻击和施法达到0.5秒后自身会变成治疗守卫。变成守卫时自身和400范围内友军每秒治疗4%最大生命值。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_healing_ward_heal",
@@ -4862,6 +5234,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "布鲁冯特之金辉光环",
 		"img": "/events/mili/souvenirs/resounding_gong.webp",
 		"cost": 4000,
+		"effect": "超震声波会向所有方向发射。敌人不会被缴械，而是陷入混乱，混乱的持续时间为150%缴械持续时间。混乱的敌人会变为远程，获得100攻击速度和25%额外伤害，并攻击离自己最近的友军，若没有友军则攻击自己。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_resounding_gong_duration_attack_speed_damage",
@@ -4905,6 +5280,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "短管枪筒",
 		"img": "/events/mili/souvenirs/sawed_off_barrel.webp",
 		"cost": 4000,
+		"effect": "可以施放爆头，对前方750距离的锥形区域内的每个敌人发动狙击手的攻击。每个击中的敌人都必定受到爆头效果，伤害为2.5倍，减速为13倍，击退距离为该倍数的65%。冷却时间：6秒。魔法消耗：30。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sawed_off_barrel_multiplier_distance",
@@ -4948,6 +5326,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "横行之爪",
 		"img": "/events/mili/souvenirs/rampage_paws.webp",
 		"cost": 4000,
+		"effect": "激怒可在1级时学习，且最高等级+1。施放激怒时，熊战士会在自己的位置释放一次震撼大地，之后技能生效期间每1秒再释放一次。该效果使用震撼大地的当前伤害、减速和作用范围，且不消耗魔法。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_rampage_paws_interval",
@@ -4973,6 +5354,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "唤星者之视",
 		"img": "/events/mili/souvenirs/starcallers_sight.webp",
 		"cost": 4000,
+		"effect": "群星风暴变为持续施法技能，可对最远800距离内的目标区域施放。米拉娜在最多为4秒的持续施法期间，每0.25秒会有一颗流星击中区域内的一名随机敌人。每有一个群星风暴的次级目标，每次打击就会再增加一颗流星。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_starcallers_sight_cast_range",
@@ -5007,6 +5391,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "巨兽之筋",
 		"img": "/events/mili/souvenirs/behemoths_sinew.webp",
 		"cost": 4000,
+		"effect": "菁英、队长或首领被强力击击中3秒内阵亡会使强力击的伤害永久提升8点。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_behemoths_sinew_damage_per_marked_kill",
@@ -5032,6 +5419,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "裂隙急救包",
 		"img": "/events/mili/souvenirs/rift_aid_kit.webp",
 		"cost": 4000,
+		"effect": "异化的相位持续时间提升至1.5秒。虚无之灵可以把350范围内的友方单位带入异化。另外，每个不在附近的友方英雄身旁也会开启一扇门扉。带入的友军会随他一起前往灵扉出口，退出时所有单位都会受到一次治疗，治疗量为65%异化伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_rift_aid_kit_heal_pct",
@@ -5057,6 +5447,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "乱流电容器",
 		"img": "/events/mili/souvenirs/flux_repulsor.webp",
 		"cost": 4000,
+		"effect": "乱流对击退区域附近的所有敌人造成2倍伤害。乱流的击退范围提升75。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_flux_repulsor_push_damage_multiplier",
@@ -5091,6 +5484,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "强盗之网",
 		"img": "/events/mili/souvenirs/bandits_net.webp",
 		"cost": 4000,
+		"effect": "野地奇袭的网在落地处还会长出一棵树，持续9秒。你种下的每一棵树都是一颗野地奇袭地雷，每3秒会在自身周围引爆一次。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bandits_net_duration_interval",
@@ -5125,6 +5521,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "邪阳之镜",
 		"img": "/events/mili/souvenirs/solar_mirror.webp",
 		"cost": 4000,
+		"effect": "阳炎冲击获得2点能量点数，200作用范围，并且在0.5秒后落下。施放阳炎冲击还会在祈求者所在位置触发一次。落下后，阳炎冲击内所有单位都会传送到另一个阳炎冲击所在位置。所有被击中的敌人都会受到75%混沌陨石伤害和烧灼效果，持续3秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_solar_mirror_chill_damage_duration",
@@ -5159,6 +5558,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "依什卡菲尔的万花筒",
 		"img": "/events/mili/souvenirs/ishkafels_kaleidoscope.webp",
 		"cost": 4000,
+		"effect": "离子外壳能以地面为目标，在该地点制造一个离子外壳，持续时间为50%，但不再能以敌人为目标。在任意离子外壳内的敌人被减速20%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_ishkafels_kaleidoscope_slow",
@@ -5184,6 +5586,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "丰饶外衣",
 		"img": "/events/mili/souvenirs/fertile_wraps.webp",
 		"cost": 4000,
+		"effect": "在邪异之握效果下阵亡的敌人有65%几率产生寰宇魔物。需要学习寰宇魔物。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_fertile_wraps_spawn_chance",
@@ -5209,6 +5614,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "共鸣打刀",
 		"img": "/events/mili/souvenirs/resonant_uchigatana.webp",
 		"cost": 4000,
+		"effect": "回音重斩的宽度增加10。每次回音重斩攻击后，在一半的间隔后会有一道回音从凯的起始位置向后斩出。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_resonant_uchigatana_width",
@@ -5252,6 +5660,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "塔拉克的三重天球",
 		"img": "/events/mili/souvenirs/meteoric_lodestone.webp",
 		"cost": 4000,
+		"effect": "混沌陨石会在第一颗陨石之外额外召唤2颗陨石。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_meteoric_lodestone_bonus_meteors",
@@ -5277,6 +5688,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "虚无徽记",
 		"img": "/events/mili/souvenirs/nothl_sigil.webp",
 		"cost": 4000,
+		"effect": "虚无投影可在1级时学习，且最高等级+1。戴泽的灵魂获得+50攻击速度，他的攻击会治疗戴泽的身体，数值为20%造成伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_nothl_sigil_attack_speed_lifesteal",
@@ -5311,6 +5725,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "旭日箭袋",
 		"img": "/events/mili/souvenirs/sunburst_quiver.webp",
 		"cost": 4000,
+		"effect": "太阳金辉可在1级时学习，且最高等级+1。施放太阳金辉后，在持续时间内，米拉娜及其友军的攻击将带有50%的天界箭袋额外魔法伤害和物品威力加成。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sunburst_quiver_charges",
@@ -5336,6 +5753,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "怨血腺体",
 		"img": "/events/mili/souvenirs/spiteblood_gland.webp",
 		"cost": 4000,
+		"effect": "恶性瘟疫可在1级时学习，且最高等级+1。每隔6秒，当剧毒术士在2秒内损失超过30%最大生命值，会将恶性瘟疫传播给攻击者。该瘟疫会造成50%的冲击伤害和每秒伤害。恶性瘟疫作用下的敌人对剧毒术士造成的伤害降低20%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_spiteblood_gland_plague_damage_pct",
@@ -5375,6 +5795,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "飞行员电台",
 		"img": "/events/mili/souvenirs/aviators_radio.webp",
 		"cost": 4000,
+		"effect": "召唤飞弹可在1级时学习。当追踪导弹击中目标，会在目标位置召唤一次召唤飞弹打击，其伤害和减速持续时间为正常的75%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_aviators_radio_power",
@@ -5400,6 +5823,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "刽子手的磨刀石",
 		"img": "/events/mili/souvenirs/executioners_whetstone.webp",
 		"cost": 4000,
+		"effect": "斧王每次使用淘汰之刃击杀小兵就能使下次在队长或首领附近落下的淘汰之刃增加25点纯粹伤害。该次淘汰之刃会对击中的每个敌人都造成额外伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_executioners_whetstone_damage_per_creep",
@@ -5425,6 +5851,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "回荡手套",
 		"img": "/events/mili/souvenirs/reverberating_gloves.webp",
 		"cost": 4000,
+		"effect": "共鸣脉冲的护盾存在期间，虚无之灵获得等同于50%护盾全额数值的攻击速度，即使护盾受到了若干伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_reverberating_gloves_attack_speed_pct",
@@ -5450,6 +5879,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "集束电荷",
 		"img": "/events/mili/souvenirs/cluster_charge.webp",
 		"cost": 4000,
+		"effect": "粘性炸弹爆炸时会额外释放2个粘性炸弹，每个造成的伤害减少50%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_cluster_charge_bombs",
@@ -5475,6 +5907,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "利爪撕碎者",
 		"img": "/events/mili/souvenirs/sharp_shredders.webp",
 		"cost": 4000,
+		"effect": "超强力量生效时，击杀敌人会刷新超强力量的持续时间，并使其获得1次超强力量额外攻击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sharp_shredders_base_stacks",
@@ -5500,6 +5935,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "命运纺织者的丝线",
 		"img": "/events/mili/souvenirs/fatespinners_threads.webp",
 		"cost": 4000,
+		"effect": "命运敕令减免的伤害也会以300%减免数值作为魔法伤害反弹给该友军900范围内所有敌人。涤罪之焰的伤害会以平常伤害减免量进行反弹，而不是全额伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_fatespinners_threads_reflect_damage_pct",
@@ -5525,6 +5963,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "能手之爪",
 		"img": "/events/mili/souvenirs/adepts_talon.webp",
 		"cost": 4000,
+		"effect": "翔影之钗可以招架任何类型的伤害。触发招架标记的攻击拥有50%的吸血。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_adepts_talon_lifesteal",
@@ -5550,6 +5991,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "念珠",
 		"img": "/events/mili/souvenirs/prayer_beads.webp",
 		"cost": 4000,
+		"effect": "查克拉魔法额外影响1个英雄。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_prayer_beads_additional_heroes",
@@ -5575,6 +6019,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "晴风细绳",
 		"img": "/events/mili/souvenirs/sunbreeze_twine.webp",
 		"cost": 4000,
+		"effect": "束缚击每击中一个目标（包括主目标），风行者都会获得20%伤害增强，持续8秒。非英雄单位和树木提供10%加成效果。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sunbreeze_twine_buff_duration",
@@ -5600,6 +6047,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "深海之足",
 		"img": "/events/mili/souvenirs/sea_legs.webp",
 		"cost": 4000,
+		"effect": "在X标记作用下，每移动300距离都会在所在位置召唤一次洪流，造成其75%的伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sea_legs_power",
@@ -5625,6 +6075,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "血腥战旗",
 		"img": "/events/mili/souvenirs/red_mist_war_drum.webp",
 		"cost": 4000,
+		"effect": "狂战士之吼会在斧王周围持续生效7秒，嘲讽靠近他的敌人。每嘲讽一名新的敌人，持续时间延长0.1秒，并且斧王获得0.5点额外护甲。被嘲讽敌人的攻击计为反击螺旋的2次攻击。额外持续时间最高为200%基础持续时间。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_red_mist_war_drum_active_duration",
@@ -5659,6 +6112,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "诅咒口哨",
 		"img": "/events/mili/souvenirs/curse_whistle.webp",
 		"cost": 4000,
+		"effect": "被舒格斯尖啸击中的友军会受到等同于尖啸伤害的治疗，并获得40%物理和魔法吸血，持续3秒。小贝在舒格斯尖啸期间也拥有吸血的增益效果。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_curse_whistle_lifesteal_pct",
@@ -5684,6 +6140,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "搬运工护手",
 		"img": "/events/mili/souvenirs/porters_gauntlets.webp",
 		"cost": 4000,
+		"effect": "过肩摔会抓住目标附近250范围内的所有单位，并将它们举过头顶，最多持续4秒。举起期间，过肩摔会被投掷取代，可将所有被举起的单位投向最远为过肩摔投掷距离 + 600的地点，对落点区域内的敌人造成过肩摔的伤害，每个被投掷的敌人额外造成20点伤害，并附带过肩摔的减速效果。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_porters_gauntlets_grab_radius_throw_range",
@@ -5727,6 +6186,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "沉重骰子",
 		"img": "/events/mili/souvenirs/heavy_dice.webp",
 		"cost": 4000,
+		"effect": "巨力重击会治疗裂魂人相当于其造成伤害65%的生命值。巨力重击结束时，有等同于75%巨力重击触发几率的几率再次重击同个单位。这个效果可以无限连锁。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_heavy_dice_chance",
@@ -5761,6 +6223,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "德尊护符",
 		"img": "/events/mili/souvenirs/dezun_charm.webp",
 		"cost": 4000,
+		"effect": "暗影波治疗友军时，还会使他们获得物理护盾，数值等同于编织层数的10倍，持续6秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dezun_charm_barrier",
@@ -5786,6 +6251,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "夺目之羽",
 		"img": "/events/mili/souvenirs/sun_beam.webp",
 		"cost": 3600,
+		"effect": "施放单位目标技能会在面朝的方向施放一束1000距离的光束，造成60 + 100%力量值的每秒魔法伤害，并且每秒治疗友军30 + 50%自身力量值的生命。光束持续3秒，拥有7秒冷却时间。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sun_beam_damage",
@@ -5852,6 +6320,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "脉冲星爆炸",
 		"img": "/events/mili/souvenirs/pulsar_explosion.webp",
 		"cost": 4000,
+		"effect": "天光现世可在1级时学习，且最高等级+1。破晓辰星使用天光现世降落时，会向所有方向发射8把上界重锤。每把重锤会在地面停留1秒，然后返回至破晓辰星，并留下炽烈之径。降落时还会将辰星破晓的叠加层数上限变为双倍，并保持8秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_pulsar_explosion_break_of_dawn_duration",
@@ -5886,6 +6357,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "天界鞍座",
 		"img": "/events/mili/souvenirs/celestial_saddle.webp",
 		"cost": 4000,
+		"effect": "冲击波击中的敌人会受到炎阳之缚的效果，持续4秒。被冲击波击中的敌人获得20%移动速度，持续4秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_celestial_saddle_solar_bind_duration",
@@ -5920,6 +6394,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "位面转移护手",
 		"img": "/events/mili/souvenirs/planeshifting_gauntlets.webp",
 		"cost": 4000,
+		"effect": "幽冥一击可在1级时学习，且最高等级+1。施放幽冥一击后，裂魂人会进入虚无状态，持续6秒，并获得95攻击速度、95移动速度，以及35%的随机效果触发几率提升。虚无状态下他仍可以攻击。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_planeshifting_gauntlets_attack_speed",
@@ -5963,6 +6440,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "织焰者的火花",
 		"img": "/events/mili/souvenirs/pyromancers_flint.webp",
 		"cost": 4000,
+		"effect": "每当神谕者施放其他技能，还会施放90%威力的涤罪之焰。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_pyromancers_flint_efficacy_pct",
@@ -5988,6 +6468,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "达玛瑞克斯的腰带",
 		"img": "/events/mili/souvenirs/damathryx_belt.webp",
 		"cost": 4000,
+		"effect": "奔腾作用下的单位每移动10距离都会治疗1点生命。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_damathryx_belt_heal",
@@ -6013,6 +6496,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "跺脚节拍器",
 		"img": "/events/mili/souvenirs/stomping_metronome.webp",
 		"cost": 4000,
+		"effect": "两栖狂想曲可在1级学习，且最高等级+1。每当朗戈在两栖狂想曲期间踩着节拍命中一首歌曲，就会向400范围内的一个随机敌人发射一个单次的蛙力千钧，造成30%蛙力千钧伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_stomping_metronome_frogstomp_damage_pct",
@@ -6038,6 +6524,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "极寒手杖",
 		"img": "/events/mili/souvenirs/chilling_cane.webp",
 		"cost": 4000,
+		"effect": "学会奥术光环后，获得一个开关技能。开启后，水晶室女的技能消耗的魔法增加20%，但造成的伤害提升 20%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_chilling_cane_mana_damage",
@@ -6072,6 +6561,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "命运之轮",
 		"img": "/events/mili/souvenirs/wheel_of_fortune.webp",
 		"cost": 4000,
+		"effect": "气运之末拥有35%几率致命一击，对所有击中的敌人造成400%伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_wheel_of_fortune_crit_multiplier",
@@ -6097,6 +6589,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "神符宝库",
 		"img": "/events/mili/souvenirs/runic_infusion.webp",
 		"cost": 3600,
+		"effect": "每关开始时还有每50秒都会获得一个100%威力随机强化神符。",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_runic_infusion_interval",
@@ -6136,6 +6631,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "神圣法衣",
 		"img": "/events/mili/souvenirs/sanctified_shroud.webp",
 		"cost": 4000,
+		"effect": "致盲之光使其作用范围内的友军获得护盾，抵挡等同于75%致盲之光丢失几率的所有伤害。护盾的持续时间为致盲之光减益效果持续时间的150%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sanctified_shroud_evasion_pct",
@@ -6161,6 +6659,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "蛙仔脚蹼",
 		"img": "/events/mili/souvenirs/frogling_flippers.webp",
 		"cost": 4000,
+		"effect": "朗戈每拥有2点力量，蛙力千钧造成的伤害增加1%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_frogling_flippers_damage_pct_per_strength_step",
@@ -6186,6 +6687,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "月光箭羽",
 		"img": "/events/mili/souvenirs/moonlit_fletching.webp",
 		"cost": 4000,
+		"effect": "使用月神之箭击杀队长或首领会使月神之箭的伤害永久提升4%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_moonlit_fletching_chance",
@@ -6211,6 +6715,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "瘴毒之牙",
 		"img": "/events/mili/souvenirs/miasma_fang.webp",
 		"cost": 4000,
+		"effect": "每隔5秒，瘴气作用下的敌人阵亡时，会在其死亡位置向外扩散一圈500范围的剧毒新星。碰到的敌人会受到等同于瘴气每次伤害的每秒魔法伤害，并失去15%魔法抗性，持续7秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_miasma_fang_magic_resist_reduction",
@@ -6245,6 +6752,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "织机卫士的护腿",
 		"img": "/events/mili/souvenirs/shukuchi.webp",
 		"cost": 3600,
+		"effect": "按下中立物品按键，获得最大移动速度并且变为隐身，持续4秒。穿过单位时对每个碰到的敌人造成150点魔法伤害。冷却时间：9秒",
+		"flex": true,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_shukuchi_damage",
@@ -6284,6 +6794,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "翻糖饼干",
 		"img": "/events/mili/souvenirs/sugarsnaps.webp",
 		"cost": 4000,
+		"effect": "龙炎饼干的撞击伤害提升，数值为电炎绝手力量的50%，并且会治疗其目标，治疗量等同于饼干的撞击伤害。落地后，目标获得40%移动速度，持续2秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_sugarsnaps_movement_speed_duration",
@@ -6327,6 +6840,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "掘墓人斗篷",
 		"img": "/events/mili/souvenirs/gravediggers_cloak.webp",
 		"cost": 4000,
+		"effect": "处于薄葬下的单位击杀敌方单位就会治疗1%自身最大生命值。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_gravediggers_cloak_heal",
@@ -6352,6 +6868,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "霜冻吊坠",
 		"img": "/events/mili/souvenirs/frosty_locket.webp",
 		"cost": 4000,
+		"effect": "冰霜新星拥有全地图施法距离。冰霜新星范围内的友军会获得本次施法的冰川护体+冰霜新星65%伤害的护盾。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_frosty_locket_damage",
@@ -6377,6 +6896,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "松鼠瞄准镜",
 		"img": "/events/mili/souvenirs/squirrel_scope.webp",
 		"cost": 4000,
+		"effect": "一箭穿心可在1级时学习，最高等级+1，而且消耗的魔法减少50%。使用一箭穿心击杀敌方队长会刷新其冷却时间，并永久获得2%技能增强，每关最高为5名队长。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_squirrel_scope_spell_amp",
@@ -6402,6 +6924,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "隼影护符",
 		"img": "/events/mili/souvenirs/shadowhawks_charm.webp",
 		"cost": 4000,
+		"effect": "渡鸦之纱可在1级时学习，且最高等级+1。渡鸦之纱在扩散时还会给予友军其加成。触发标记会使凯冷却时间最长的技能及其相对技能的冷却时间减少4秒，并提供4秒渡鸦之纱隐身。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_shadowhawks_charm_cooldown_reduction",
@@ -6436,6 +6961,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "旋风装置",
 		"img": "/events/mili/souvenirs/whirlwind_rig.webp",
 		"cost": 4000,
+		"effect": "伐木锯链在钩中目标时会以65%的威力触发死亡旋风，伐木机到达目标位置时会再次触发。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_whirlwind_rig_whirling_death_pct",
@@ -6461,6 +6989,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "血腥浓汤",
 		"img": "/events/mili/souvenirs/bloody_stew.webp",
 		"cost": 4000,
+		"effect": "战斗饥渴的治疗和吸血还会使作用下单位600范围内的友军以50%的威力回复生命值。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bloody_stew_ally_heal_pct",
@@ -6495,6 +7026,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "月行者鞍座",
 		"img": "/events/mili/souvenirs/moonstrider_saddle.webp",
 		"cost": 4000,
+		"effect": "米拉娜在跳跃期间免疫减益效果和伤害。她落地时，附近300范围内的友军也会获得跳跃的加成效果，并且米拉娜和那些友军都会在跳跃的加成持续时间内获得月之暗面和20%魔法抗性。月之暗面的隐身效果拥有1秒渐隐延迟。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_moonstrider_saddle_magic_resistance",
@@ -6520,6 +7054,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "脏脏利爪",
 		"img": "/events/mili/souvenirs/dirty_claws.webp",
 		"cost": 4000,
+		"effect": "震撼大地对其造成伤害的每个敌人施加2层怒意狂击，然后造成等同于该敌人怒意狂击额外伤害的魔法伤害。震撼大地拥有50%技能吸血。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_dirty_claws_stacks_applied",
@@ -6554,6 +7091,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "爆炸性军械",
 		"img": "/events/mili/souvenirs/bombastic_ordnance.webp",
 		"cost": 4000,
+		"effect": "感应地雷可在1级时学习，且最高等级+1。当工程师走到距离他的任意一枚感应地雷50范围内，地雷会立即引爆，将他向前击飞450。爆炸范围为正常的100%，被波及的敌人会被击退350距离。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bombastic_ordnance_aoe",
@@ -6579,6 +7119,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "火箭装置",
 		"img": "/events/mili/souvenirs/rocket_rig.webp",
 		"cost": 4000,
+		"effect": "火箭弹幕的持续时间延长1.5秒。火箭弹幕变为可对友军或地面目标施放，施法距离为815。以友军为目标时，该友军会发射弹幕。以地面为目标时，会部署一座发射弹幕的炮塔，且该炮塔对敌人无敌。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_rocket_rig_duration",
@@ -6604,6 +7147,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "克洛的老伙计",
 		"img": "/events/mili/souvenirs/kraws_old_faithful.webp",
 		"cost": 4000,
+		"effect": "猛禽之舞可在1级时学习。制敌爪钩的攻击具有100%的吸血。施放制敌爪钩时，会在起始位置、每移动动250距离和落地点留下一个镜像。1秒后，每个镜像会释放一次猛禽之舞的打击，其范围为正常的25%，伤害为100%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_kraws_old_faithful_slash",
@@ -6638,6 +7184,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "量子指套",
 		"img": "/events/mili/souvenirs/quantum_knuckles.webp",
 		"cost": 4000,
+		"effect": "真空每牵引一个敌人都会获得4点智力，持续15秒。生效期间，你的攻击会造成分裂，分裂伤害为其伤害的40%，范围为真空范围的125%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_quantum_knuckles_int",
@@ -6672,6 +7221,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "生命锯链",
 		"img": "/events/mili/souvenirs/lifeline_chain.webp",
 		"cost": 4000,
+		"effect": "施放伐木锯链会使伐木机获得等同于125%伐木机伤害的护盾，持续13秒。另外伐木锯链能以友方英雄为目标，使他们也获得护盾。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_lifeline_chain_barrier",
@@ -6706,6 +7258,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "无底食道",
 		"img": "/events/mili/souvenirs/bottomless_gullet.webp",
 		"cost": 4000,
+		"effect": "动人之舐击杀主目标后，朗戈永久获得0.7点力量（队长为4倍），并且获得抵挡全类型伤害的护盾，等同于5倍自身力量值，持续10秒。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_bottomless_gullet_strength_per_kill_barrier_strength_multiplier",
@@ -6740,6 +7295,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "巢居之瓮",
 		"img": "/events/mili/souvenirs/nesting_urn.webp",
 		"cost": 4000,
+		"effect": "施放瘟疫守卫会吸收200范围内其他瘟疫守卫，变为更大的瘟疫守卫，持续时间刷新，生命值为最大生命值总计的85%，攻击力为攻击力总计的85%。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_nesting_urn_health_pct_damage_pct",
@@ -6774,6 +7332,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "猴爪",
 		"img": "/events/mili/souvenirs/monkeys_paw.webp",
 		"cost": 3600,
+		"effect": "获得丛林之舞和乾坤之跃的技能，让你能够跃上树梢，突袭下方的敌人。",
+		"flex": false,
+		"disabled": true,
 		"upgrades": [],
 		"globalPickRate": null,
 		"globalSample": null,
@@ -6784,6 +7345,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "绝唱乐谱",
 		"img": "/events/mili/souvenirs/swan_song_score.webp",
 		"cost": 4000,
+		"effect": "因灵呱一闪伤害阵亡的敌人，若仍有剩余伤害，则会发生爆炸，对350范围内的敌人造成50%剩余伤害。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_swan_song_score_explosion_pct",
@@ -6809,6 +7373,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "医疗弹簧",
 		"img": "/events/mili/souvenirs/medic_spring.webp",
 		"cost": 4000,
+		"effect": "爆破起飞！获得400施法距离。施放爆破起飞！时，右键点击300范围内的友方英雄可以将其装入，或者友军右键点击工程师可以登上去。使用发射可以提前结束蓄力。装入的友军会随他一同移动。他落地时，工程师、携带的友军和爆炸范围内的友军受到50%爆破起飞！伤害的治疗。",
+		"flex": false,
+		"disabled": false,
 		"upgrades": [
 			{
 				"id": "item_dark_carnival_affix_relic_medic_spring_heal",
@@ -6843,6 +7410,9 @@ export const MILI_SOUVENIRS: readonly MiliSouvenir[] = [
 		"name": "影墟水晶",
 		"img": "/events/mili/souvenirs/riftshadow_crystal.webp",
 		"cost": 4000,
+		"effect": "获得一个自己的克隆体。克隆体会携带你的物品、纪念品和强化的复制品，并拥有你70%的最大生命值。你们中任何一人死亡，双方都会死亡。",
+		"flex": false,
+		"disabled": true,
 		"upgrades": [],
 		"globalPickRate": null,
 		"globalSample": null,

@@ -94,16 +94,25 @@ const leaders = heroes.flatMap(hero => {
 			</a>
 			<a href="/ob/" class="text-muted hover:text-cream">OB 大家庭</a>
 			<div class="ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-				{
-					activeEventGuides.map((event) => (
-						<a class="font-medium text-gold transition hover:text-cream" href={eventHref(event)}>
-							限时 · {event.shortTitle}攻略 →
-						</a>
-					))
-				}
 				{latestPatch && <a class="text-gold" href={`/patches/${latestPatch.id}/`}>版本 {latestPatch.version} →</a>}
 			</div>
 		</div>
+		{
+			activeEventGuides.length > 0 && (
+				<section class="event-band" aria-label="限时活动">
+					{activeEventGuides.map((event) => (
+						<a class="event-card" href={eventHref(event)}>
+							<span class="event-badge">限时活动</span>
+							<span class="event-copy">
+								<strong class="event-title">{event.title}</strong>
+								{event.homeSummary && <span class="event-summary">{event.homeSummary}</span>}
+							</span>
+							<span class="event-cta">查看攻略 →</span>
+						</a>
+					))}
+				</section>
+			)
+		}
 		<div class="portal">
 			<section class="min-w-0 lg:col-start-2 lg:row-start-1">
 				<h2>官方资讯<a href="/news/">全部资讯 →</a></h2>
@@ -163,4 +172,41 @@ const leaders = heroes.flatMap(hero => {
 	.rail :global(.grid) {gap: .25rem;}
 	.rail > :global(a:hover) {background:var(--color-surface);}
 	.rail > :global(a.group > .relative.h-16) {width:4.5rem;height:3rem;}
+	.event-band { display:grid; gap:.75rem; margin-top:.9rem; grid-template-columns:repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+	.event-card {
+		position:relative; display:flex; align-items:center; gap:.9rem; overflow:hidden;
+		padding:.9rem 1.05rem; border-radius:var(--radius-xl);
+		border:1px solid color-mix(in srgb, var(--color-gold) 32%, var(--color-line));
+		background:linear-gradient(100deg, color-mix(in srgb, var(--color-gold) 13%, var(--color-surface)) 0%, var(--color-surface) 58%, color-mix(in srgb, var(--color-dota) 12%, var(--color-surface)) 100%);
+		transition:border-color .18s ease, transform .18s ease;
+	}
+	.event-card::before {
+		content:""; position:absolute; inset:0 auto 0 0; width:3px;
+		background:linear-gradient(to bottom, var(--color-gold), var(--color-dota));
+	}
+	.event-card:hover { border-color:color-mix(in srgb, var(--color-gold) 62%, var(--color-line)); transform:translateY(-1px); }
+	.event-badge {
+		flex:none; display:inline-flex; align-items:center; gap:.35rem; border-radius:.3rem;
+		padding:.2rem .45rem; font-size:.725rem; font-weight:700; letter-spacing:.08em;
+		color:var(--color-gold-soft); background:color-mix(in srgb, var(--color-gold) 16%, transparent);
+		border:1px solid color-mix(in srgb, var(--color-gold) 38%, transparent);
+	}
+	.event-badge::before { content:""; width:.35rem; height:.35rem; border-radius:9999px; background:var(--color-dota-light); }
+	.event-copy { display:flex; flex-direction:column; gap:.15rem; min-width:0; }
+	.event-title { font-family:var(--font-display); font-size:1rem; line-height:1.3; letter-spacing:.01em; color:var(--color-cream); }
+	.event-summary { font-size:.78rem; line-height:1.4; color:var(--color-muted); }
+	.event-cta { margin-left:auto; flex:none; font-size:.8rem; font-weight:600; white-space:nowrap; color:var(--color-gold); transition:color .18s ease, transform .18s ease; }
+	.event-card:hover .event-title { color:var(--color-gold-soft); }
+	.event-card:hover .event-cta { color:var(--color-cream); transform:translateX(2px); }
+	@media(max-width:640px) {
+		.event-card { flex-wrap:wrap; gap:.55rem .65rem; padding:.8rem .9rem; }
+		.event-badge { order:1; }
+		.event-cta { order:2; }
+		.event-copy { order:3; flex-basis:100%; }
+		.event-title { font-size:1.05rem; }
+	}
+	@media(prefers-reduced-motion:reduce) {
+		.event-card, .event-cta { transition:none; }
+		.event-card:hover { transform:none; }
+	}
 </style>

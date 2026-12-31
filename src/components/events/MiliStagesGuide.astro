@@ -1,0 +1,400 @@
+---
+import { MILI_ATLAS_META, MILI_STAGES, type MiliBoss, type MiliNpc } from '../../data/miliAtlasData';
+
+const laneLabels: Record<string, string> = {
+	clown: '小丑线',
+	frog: '青蛙线',
+	cosmic: '宇宙线',
+};
+const laneStyles: Record<string, string> = {
+	clown: 'border-gold/25 bg-gold/10 text-gold',
+	frog: 'border-radiant/25 bg-radiant/10 text-radiant-soft',
+	cosmic: 'border-dota/25 bg-dota/10 text-dota-light',
+};
+const roundKindLabels: Record<string, string> = {
+	combat: '战斗',
+	boss: '首领',
+	sideshow: '杂耍',
+	finale: '终场',
+	encore: '安可',
+	secret: '隐藏',
+};
+const roundKindStyles: Record<string, string> = {
+	combat: 'bg-surface-3 text-muted',
+	boss: 'bg-gold/10 text-gold',
+	sideshow: 'bg-radiant/10 text-radiant-soft',
+	finale: 'bg-dota/10 text-dota-light',
+	encore: 'bg-dota/15 text-dota-light',
+	secret: 'bg-gold/15 text-gold',
+};
+
+const rounds = MILI_STAGES.rounds;
+const bosses = MILI_STAGES.bosses;
+const monsters = MILI_STAGES.monsters;
+const npcs = MILI_STAGES.npcs;
+const secret = MILI_STAGES.secret;
+const secretText = secret
+	? `隐藏关阿哈利姆在 N${secret.minAsc + 1} 起以 ${secret.chance}% 几率出现，单独列在下方首领图鉴。`
+	: '隐藏关阿哈利姆单独列出。';
+const acts = [...new Set(bosses.map((boss) => boss.act))];
+const bossGroups = acts.map((act) => ({
+	act,
+	bosses: bosses.filter((boss) => boss.act === act),
+}));
+
+function roundMoney(round: (typeof rounds)[number]): string[] {
+	const parts: string[] = [];
+	if (round.gold > 0) parts.push(`金币 ${round.gold.toLocaleString('zh-CN')}`);
+	if (round.shopMax !== null) parts.push(`商店上限 ${round.shopMax.toLocaleString('zh-CN')}`);
+	if (round.reroll !== null) parts.push(`刷新 ${round.reroll}`);
+	if (round.after.length > 0) parts.push(`战后 ${round.after.join('、')}`);
+	return parts;
+}
+
+function encounterDuration(sec: number | null): string | null {
+	if (sec === null) return null;
+	if (sec >= 99999) return '无计时';
+	return `${sec}s`;
+}
+
+function monAsc(boss: MiliBoss): string | null {
+	return boss.minAsc !== null ? `N${boss.minAsc + 1} 起` : null;
+}
+
+function npcWhere(npc: MiliNpc): string {
+	const { where } = npc;
+	if (where.type === 'rescue') return '救援事件后出现';
+	if (where.type === 'boss') {
+		return where.rounds?.length ? `第 ${where.rounds.join(' / ')} 关首领奖励` : '首领奖励';
+	}
+	if (where.type === 'airlock') {
+		const parts: string[] = [];
+		parts.push(where.rounds?.length ? `后台 · 第 ${where.rounds.join(' / ')} 关` : '后台');
+		if (where.chance !== undefined && where.chance < 100) parts.push(`${where.chance}% 几率`);
+		if (where.minAsc !== undefined) parts.push(`N${where.minAsc + 1} 起`);
+		if (where.pick !== undefined) parts.push(`选 ${where.pick} 项`);
+		if (where.back !== undefined) parts.push(`第 ${where.back} 关再来`);
+		return parts.join(' · ');
+	}
+	return npc.where.type;
+}
+
+const difficultyRules = MILI_STAGES.ascRules.map((rule, index) => ({
+	level: MILI_STAGES.asc[index + 1] ?? `N${index + 2}`,
+	rule,
+}));
+const tools = MILI_STAGES.tools;
+const monsterRows = monsters.map((monster) => ({
+	...monster,
+	hits: monster.dmg ? `${monster.dmg[0]}–${monster.dmg[1]}` : '—',
+	appearsText:
+		monster.appears.length === 0
+			? '—'
+			: monster.appears.length <= 2
+				? monster.appears.join('、')
+				: `${monster.appears.slice(0, 2).join('、')} +${monster.appears.length - 2}`,
+}));
+---
+
+<section id="stages" class="mt-10 scroll-mt-24">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">
+				{rounds.length} 关一局 · {bosses.length} 首领 · {monsters.length} 怪物 · {npcs.length} 位奇遇 NPC
+			</p>
+			<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">关卡图鉴：每关给多少钱，首领怎么打</h2>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+				一局 {rounds.length} 关，中途穿插杂耍表演，第三幕末打木偶王，N4 起还要面对安可形态；{secretText}
+				这里把每关金币、商店上限、三条分支遭遇、首领技能与数值、{monsters.length} 种怪物和 {npcs.length} 位奇遇/后台 NPC 的奖励全部摊开。
+			</p>
+		</div>
+		<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+			图鉴核对 <span class="text-cream">{MILI_ATLAS_META.built}</span> · 版本 {MILI_ATLAS_META.gameVersion}
+		</div>
+	</div>
+
+	<section class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">一局路线</p>
+				<h3 class="mt-1 font-display text-xl text-cream">{rounds.length} 关收益与遭遇分支</h3>
+			</div>
+			<p class="text-[11px] text-faint">普通战斗关有 3 条分支可选，每关用时约 70–90 秒；通关金币与商店上限随关卡递增</p>
+		</div>
+		<div class="mt-3 overflow-hidden rounded-xl border border-line bg-ink/25">
+			<div class="hidden grid-cols-[10.5rem_minmax(0,1fr)] gap-2 border-b border-line bg-ink/35 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-faint sm:grid">
+				<span>关卡</span>
+				<span>收益 · 遭遇</span>
+			</div>
+			<div class="divide-y divide-line/70">
+				{
+					rounds.map((round) => (
+						<div class="grid gap-2 px-3 py-2.5 sm:grid-cols-[10.5rem_minmax(0,1fr)] sm:items-start">
+							<div class="flex items-center gap-2">
+								<span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line bg-ink/45 text-[11px] font-semibold text-cream tabular-nums">
+									{round.n}
+								</span>
+								<div class="min-w-0">
+									<p class="truncate text-xs font-semibold text-cream">{round.name}</p>
+									<span class:list={['mt-0.5 inline-block rounded px-1.5 py-0.5 text-[9px] font-semibold', roundKindStyles[round.kind] ?? 'bg-surface-3 text-muted']}>
+										{roundKindLabels[round.kind] ?? round.kind}
+									</span>
+								</div>
+							</div>
+							<div class="min-w-0">
+								<div class="flex flex-wrap gap-1.5">
+									{roundMoney(round).map((text) => (
+										<span class="rounded border border-line/80 bg-ink/35 px-1.5 py-0.5 text-[10px] text-muted tabular-nums">{text}</span>
+									))}
+								</div>
+								{round.encounters.length > 0 && (
+									<div class="mt-1.5 flex flex-wrap gap-1.5">
+										{round.encounters.map((encounter) => {
+											const duration = encounterDuration(encounter.sec);
+											const laneLabel = encounter.lane ? (laneLabels[encounter.lane] ?? encounter.lane) : '';
+											return (
+												<span class:list={['inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px]', encounter.lane ? (laneStyles[encounter.lane] ?? 'border-line bg-ink/35 text-muted') : 'border-line bg-ink/35 text-muted']}>
+													{laneLabel && <span class="font-semibold">{laneLabel}</span>}
+													<span>{encounter.name}</span>
+													{duration && <span class="opacity-70 tabular-nums">{duration}</span>}
+												</span>
+											);
+										})}
+									</div>
+								)}
+								{round.bosses.length > 0 && (
+									<div class="mt-1.5 flex flex-wrap gap-1.5">
+										{round.bosses.map((boss) => (
+											<span class="inline-flex items-center gap-1 rounded border border-gold/25 bg-gold/10 px-1.5 py-0.5 text-[10px] text-gold">
+												{boss.lane && <span class="opacity-80">{laneLabels[boss.lane] ?? boss.lane}</span>}
+												<span class="font-semibold">{boss.name}</span>
+											</span>
+										))}
+									</div>
+								)}
+							</div>
+						</div>
+					))
+				}
+			</div>
+		</div>
+	</section>
+
+	<section class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">首领图鉴</p>
+				<h3 class="mt-1 font-display text-xl text-cream">{bosses.length} 位首领 · 点开看技能与数值</h3>
+			</div>
+			<p class="text-[11px] text-faint">生命、攻击、护甲、魔抗为基础值；难度提升会按倍率放大，具体以游戏内为准</p>
+		</div>
+		<div class="mt-4 space-y-5">
+			{
+				bossGroups.map((group) => (
+					<div>
+						<div class="flex flex-wrap items-baseline gap-2">
+							<h4 class="text-sm font-semibold text-cream">{group.act}</h4>
+							<span class="text-[11px] text-faint">{group.bosses.map((boss) => boss.lane).join(' / ')}</span>
+						</div>
+						<div class="mt-2.5 grid gap-2.5 xl:grid-cols-2">
+							{group.bosses.map((boss) => (
+								<details class="group rounded-xl border border-line bg-surface open:border-gold/35 open:bg-surface-2/50">
+									<summary class="flex cursor-pointer list-none flex-col gap-2 p-3.5">
+										<span class="flex flex-wrap items-center gap-2">
+											<span class="font-display text-lg leading-6 text-cream">{boss.name}</span>
+											<span class="rounded border border-gold/25 bg-gold/10 px-1.5 py-0.5 text-[10px] font-semibold text-gold">
+												{boss.lane}
+											</span>
+											{monAsc(boss) && (
+												<span class="rounded border border-dota/25 bg-dota/10 px-1.5 py-0.5 text-[10px] font-semibold text-dota-light">
+													{monAsc(boss)}
+												</span>
+											)}
+											<span class="ml-auto text-[10px] text-faint transition group-open:text-gold">技能详情</span>
+										</span>
+										<span class="flex flex-wrap gap-1.5 text-[10px] text-muted tabular-nums">
+											<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">生命 {boss.hp.toLocaleString('zh-CN')}</span>
+											<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">护甲 {boss.armor}</span>
+											<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">魔抗 {boss.mr}%</span>
+											<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">移速 {boss.ms}</span>
+											{boss.dmg && (boss.dmg[0] > 0 || boss.dmg[1] > 0) && (
+												<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">攻击 {boss.dmg[0]}–{boss.dmg[1]}</span>
+											)}
+											<span class="rounded border border-line/80 bg-ink/40 px-1.5 py-0.5">攻击距离 {boss.range}</span>
+										</span>
+									</summary>
+									<div class="border-t border-line px-3.5 py-3">
+										<div class="grid gap-2 md:grid-cols-2">
+											{boss.abilities.map((ability) => (
+												<div class="rounded-lg border border-line/75 bg-ink/35 p-2.5">
+													<div class="flex flex-wrap items-center gap-1.5">
+														<h5 class="text-xs font-semibold text-cream">{ability.name}</h5>
+														{ability.cd && (
+															<span class="rounded bg-ink/60 px-1.5 py-0.5 text-[10px] text-faint tabular-nums">冷却 {ability.cd}</span>
+														)}
+														{ability.type && (
+															<span class="rounded bg-gold/10 px-1.5 py-0.5 text-[10px] text-gold">{ability.type}</span>
+														)}
+													</div>
+													<p class="mt-1.5 text-[11px] leading-5 text-muted">{ability.note}</p>
+													{ability.scale.length > 0 && (
+														<p class="mt-1.5 text-[10px] leading-4 text-faint tabular-nums">
+															难度 {ability.scale.length} 档：{ability.scale.join(' / ')}
+														</p>
+													)}
+												</div>
+											))}
+										</div>
+									</div>
+								</details>
+							))}
+						</div>
+					</div>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">怪物表</p>
+				<h3 class="mt-1 font-display text-xl text-cream">{monsters.length} 种普通怪物与精英 · 按生命从高到低</h3>
+			</div>
+			<p class="text-[11px] text-faint">
+				攻击为伤害区间；出现遭遇列展示其登场的遭遇名<span class="text-muted sm:hidden"> · 左右滑动查看完整列</span>
+			</p>
+		</div>
+		<div class="mt-3 overflow-x-auto rounded-xl border border-line">
+			<table class="w-full min-w-[46rem] border-collapse text-left text-[11px]">
+				<thead class="bg-ink/40 text-[10px] uppercase tracking-[0.12em] text-faint">
+					<tr>
+						<th class="px-3 py-2 font-semibold">怪物</th>
+						<th class="px-3 py-2 text-right font-semibold">生命</th>
+						<th class="px-3 py-2 text-right font-semibold">攻击</th>
+						<th class="px-3 py-2 text-right font-semibold">护甲</th>
+						<th class="px-3 py-2 text-right font-semibold">魔抗</th>
+						<th class="px-3 py-2 text-right font-semibold">移速</th>
+						<th class="px-3 py-2 font-semibold">类型</th>
+						<th class="px-3 py-2 font-semibold">出现遭遇</th>
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-line/70">
+					{
+						monsterRows.map((monster) => (
+							<tr class="bg-surface/40 text-muted transition hover:bg-surface-2/60">
+								<td class="px-3 py-2 font-medium text-cream">{monster.name}</td>
+								<td class="px-3 py-2 text-right tabular-nums">{monster.hp.toLocaleString('zh-CN')}</td>
+								<td class="px-3 py-2 text-right tabular-nums">{monster.hits}</td>
+								<td class="px-3 py-2 text-right tabular-nums">{monster.armor}</td>
+								<td class="px-3 py-2 text-right tabular-nums">{monster.mr}%</td>
+								<td class="px-3 py-2 text-right tabular-nums">{monster.ms}</td>
+								<td class="px-3 py-2">{monster.melee ? '近战' : '远程'}</td>
+								<td class="px-3 py-2 text-faint">{monster.appearsText}</td>
+							</tr>
+						))
+					}
+				</tbody>
+			</table>
+		</div>
+	</section>
+
+	<section class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="flex flex-wrap items-baseline justify-between gap-2">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">奇遇与后台</p>
+				<h3 class="mt-1 font-display text-xl text-cream">{npcs.length} 位 NPC · 触发时机与奖励选项</h3>
+			</div>
+			<p class="text-[11px] text-faint">救援事件与关卡后台都会遇到；奖励选项随难度和关卡变化</p>
+		</div>
+		<div class="mt-3 grid gap-2.5 md:grid-cols-2">
+			{
+				npcs.map((npc) => (
+					<article class="rounded-xl border border-line bg-ink/30 p-3">
+						<div class="flex flex-wrap items-center gap-2">
+							<h4 class="text-sm font-semibold text-cream">{npc.name}</h4>
+							<span class="rounded border border-gold/25 bg-gold/10 px-1.5 py-0.5 text-[10px] text-gold">{npcWhere(npc)}</span>
+						</div>
+						<ul class="mt-2 space-y-1.5">
+							{npc.options.map((option) => (
+								<li class="rounded-md border border-line/70 bg-surface/50 px-2 py-1.5">
+									<p class="text-[11px] font-medium text-cream">{option.name}</p>
+									{option.desc && <p class="mt-0.5 text-[10px] leading-4 text-muted">{option.desc}</p>}
+								</li>
+							))}
+						</ul>
+					</article>
+				))
+			}
+		</div>
+	</section>
+
+	<section class="mt-5 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<div class="grid gap-3 md:grid-cols-2">
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">强化工具</p>
+				<h3 class="mt-1 font-display text-xl text-cream">商店里的两类工具</h3>
+				<div class="mt-3 space-y-2">
+					{
+						tools.map((tool) => (
+							<div class="rounded-xl border border-line bg-ink/30 p-3">
+								<div class="flex items-center justify-between gap-2">
+									<h4 class="text-xs font-semibold text-cream">{tool.name}</h4>
+									<span class="rounded bg-ink/60 px-1.5 py-0.5 text-[10px] text-gold tabular-nums">{tool.cost.toLocaleString('zh-CN')} 金</span>
+								</div>
+								<p class="mt-1.5 text-[11px] leading-5 text-muted">{tool.desc}</p>
+							</div>
+						))
+					}
+				</div>
+			</div>
+			<div>
+				<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">难度阶梯</p>
+				<h3 class="mt-1 font-display text-xl text-cream">{MILI_STAGES.asc.join(' → ')}</h3>
+				<div class="mt-3 space-y-1.5">
+					{
+						difficultyRules.map((entry) => (
+							<div class="flex gap-2 rounded-lg border border-line bg-ink/30 px-2.5 py-2 text-[11px] leading-5">
+								<span class="shrink-0 font-semibold text-gold">{entry.level}</span>
+								<span class="text-muted">{entry.rule}</span>
+							</div>
+						))
+					}
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section id="boss" class="mt-5 scroll-mt-24 rounded-2xl border border-line bg-surface/65 p-4 sm:p-5">
+		<p class="text-xs font-semibold uppercase tracking-[0.16em] text-gold">打法与奖励</p>
+		<h3 class="mt-1 font-display text-xl text-cream">高难与木偶王：输出够用就行，先别死</h3>
+		<p class="mt-2 text-sm leading-7 text-muted">
+			高难与前两档是两种游戏。社区多个高难帖的共同结论是：N4 之后 BOSS 有第二阶段，机制伤害远高于小怪，
+			纯站桩物理在聚光灯、滚球和轮盘面前很难把输出打完。法系脱手技能、持续回复、护盾、位移与团队保命装优先级都会上升。
+		</p>
+		<div class="mt-4 grid gap-3 sm:grid-cols-2">
+			<div class="rounded-xl border border-line bg-ink/30 p-3.5">
+				<h4 class="text-sm font-semibold text-cream">木偶王重点机制</h4>
+				<ul class="mt-2.5 space-y-2 text-sm leading-6 text-muted">
+					<li><strong class="text-cream">箱子：</strong>被关进箱子会锁住一件装备，清掉对应箱子才能拿回。</li>
+					<li><strong class="text-cream">滚球与轮盘：</strong>高难常见减员点，提前留跳刀、风杖、推推、BKB 或团队护甲。</li>
+					<li><strong class="text-cream">聚光灯：</strong>场地边缘持续伤害，必须跟着安全区走。</li>
+					<li><strong class="text-cream">鞭子与恐惧：</strong>脚下预警圈很好躲，别因为贪一刀吃到第二段。</li>
+				</ul>
+			</div>
+			<div class="rounded-xl border border-line bg-ink/30 p-3.5">
+				<h4 class="text-sm font-semibold text-cream">难度和奖励怎么看</h4>
+				<ul class="mt-2.5 space-y-2 text-sm leading-6 text-muted">
+					<li>• 12 月 10 日更新后开放花衣小丑与木偶王（难度 5），并追加贝格至友等可用英雄。</li>
+					<li>• 在木偶王难度击败科里奥克奇，可获得百戏大王不朽套装「宇宙之王」。</li>
+					<li>• 用全部 31 个英雄在木偶王或更高难度击败 BOSS，可获得信使「混乱寰宇肉山宝宝」。</li>
+					<li>• 疯魔模式每次通关都会提高下一次难度，先把 1–5 档的机制练熟再碰。</li>
+				</ul>
+			</div>
+		</div>
+		<p class="mt-3 text-xs leading-6 text-faint">
+			首领与怪物数值来自 {MILI_ATLAS_META.built} 图鉴快照（版本 {MILI_ATLAS_META.gameVersion}）；
+			难度倍率与热修会改变实际战斗数值，以游戏内为准。
+		</p>
+	</section>
+</section>

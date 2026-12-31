@@ -10,6 +10,8 @@ export interface TimedEventGuide {
 	slug: string;
 	title: string;
 	shortTitle: string;
+	/** 首页活动卡片上的一句摘要，只写已核对过的内容范围，不写未验证的结论。 */
+	homeSummary?: string;
 	/** 官方活动开始时间（ISO，带时区）。 */
 	startsAt: string;
 	/** 官方公布的结束时间；尚未公布时留 null，不能把本站复核日写成官方结束日。 */

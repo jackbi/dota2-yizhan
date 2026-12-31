@@ -3,6 +3,14 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MILI_ITEM_CATALOG } from '../src/data/miliItemCatalog.ts';
 import {
+	MILI_ATLAS_META,
+	MILI_COGS,
+	MILI_EQUIPMENT,
+	MILI_HERO_HANDBOOK,
+	MILI_STAGES,
+	MILI_TIPS,
+} from '../src/data/miliAtlasData.ts';
+import {
 	MILI_ANTIQUES,
 	MILI_GENERIC_AUGMENTS,
 	MILI_GUIDE_META,
@@ -23,6 +31,7 @@ import {
 } from '../src/lib/miliUpgradeFormat.ts';
 import {
 	MILI_HERO_AUGMENT_ALIASES,
+	type RawHandbook,
 	type RawStats,
 	type RawTujian,
 } from './miliGuideFixtures.ts';
@@ -44,6 +53,9 @@ const raw = JSON.parse(
 const tujian = JSON.parse(
 	readFileSync(new URL('./fixtures/midway-tujian-2026-12-17.json', import.meta.url), 'utf8'),
 ) as RawTujian;
+const handbook = JSON.parse(
+	readFileSync(new URL('./fixtures/midway-handbook-2026-12-30.json', import.meta.url), 'utf8'),
+) as RawHandbook;
 
 let cases = 0;
 const ok = (label: string): void => {
@@ -192,14 +204,21 @@ for (const [npc, source] of expectedStats) {
 }
 ok('31 位英雄的全服表现、前五核心装与最高难构筑逐项匹配原始快照');
 
-assert.equal(catalogKeys.length, 66, '当前快照与构筑共涉及 66 件装备');
-assert.equal(catalogKeys.filter((key) => catalog[key].img.startsWith('/events/mili/items/')).length, 24);
-assert.equal(catalogKeys.filter((key) => catalog[key].img.startsWith('https://')).length, 42);
+assert.equal(catalogKeys.length, 183, '装备目录应覆盖 12-30 图鉴的全部 183 件装备');
+assert.deepEqual(
+	[...catalogKeys].sort(),
+	handbook.equipment.map((item) => item.key).sort(),
+	'装备目录与 12-30 装备快照必须一一对应',
+);
+const localCatalogKeys = catalogKeys.filter((key) => catalog[key].img.startsWith('/events/mili/'));
+const remoteCatalogKeys = catalogKeys.filter((key) => catalog[key].img.startsWith('https://'));
+assert.ok(localCatalogKeys.length > 0 && remoteCatalogKeys.length > 0, '装备图标应同时包含本地活动图标与官方装备库');
+assert.equal(localCatalogKeys.length + remoteCatalogKeys.length, catalogKeys.length);
 for (const key of catalogKeys) {
 	const item = catalog[key];
 	assert.ok(item.name.trim(), `${key} 缺少中文名`);
 	assert.ok(item.img.trim(), `${key} 缺少图片地址`);
-	if (item.img.startsWith('/events/mili/items/')) {
+	if (item.img.startsWith('/events/mili/')) {
 		const file = fileURLToPath(new URL(`../public${item.img}`, import.meta.url));
 		assert.ok(existsSync(file), `本地装备图标不存在：${item.img}`);
 		assert.ok(statSync(file).size > 500, `本地装备图标疑似损坏：${item.img}`);
@@ -216,7 +235,7 @@ for (const key of catalogKeys) {
 		assert.match(item.img, /^https:\/\/www\.dota2\.com\.cn\/items\/png\//, `${item.name} 应走官方装备库`);
 	}
 }
-ok('66 件核心装目录全部有名称与真实图片，24 张本地图标格式与尺寸有效');
+ok('183 件装备目录全部有名称与真实图片，本地图标格式与尺寸有效');
 
 assert.equal(MILI_ANTIQUES.length, 25, '应覆盖 25 件活动古董');
 assert.equal(new Set(MILI_ANTIQUES.map((item) => item.key)).size, 25, '古董 key 不应重复');
@@ -235,11 +254,16 @@ assert.equal(new Set(MILI_SOUVENIRS.map((item) => item.key)).size, 186, '纪念�
 const expectedSouvenirs = tujian.souvenirs
 	.map((item) => {
 		const stat = raw.global.souvenirs[item.key];
+		const overview = handbook.souvenirs.find((entry) => entry.key === item.key);
+		assert.ok(overview, `12-30 快照缺少纪念品 ${item.key}`);
 		return {
 			key: item.key,
 			name: item.name,
 			img: item.img,
 			cost: item.cost,
+			effect: overview.effect,
+			flex: overview.flex,
+			disabled: overview.disabled,
 			upgrades: item.upgrades,
 			globalPickRate: stat ? stat[0] : null,
 			globalSample: stat ? stat[1] : null,
@@ -253,6 +277,13 @@ const expectedSouvenirs = tujian.souvenirs
 			left.name.localeCompare(right.name, 'zh-CN'),
 	);
 assert.deepEqual(MILI_SOUVENIRS, expectedSouvenirs, '纪念品目录、强化数值与全局选取率应匹配来源');
+assert.ok(MILI_SOUVENIRS.every((item) => item.effect.trim().length > 0), '186 件纪念品必须全部带有效果文本');
+assert.equal(MILI_SOUVENIRS.filter((item) => item.flex).length, 59, '通用池纪念品应为 59 件');
+assert.deepEqual(
+	MILI_SOUVENIRS.filter((item) => item.disabled).map((item) => item.name).sort(),
+	['影墟水晶', '猴爪'].sort(),
+	'12-30 图鉴标记暂未开放的纪念品只能是影墟水晶与猴爪',
+);
 for (const item of MILI_SOUVENIRS) {
 	assertLocalIcon(item.img);
 	for (const upgrade of item.upgrades) {
@@ -531,6 +562,197 @@ assert.deepEqual(formatMiliUpgradeRows([{ label: '持续时间', tiers: ['1', '0
 ]);
 ok('四档强化格式化由共享纯函数统一处理');
 
+assert.equal(MILI_ATLAS_META.built, handbook.meta.built);
+assert.equal(MILI_ATLAS_META.built, '2026-12-30');
+assert.equal(MILI_ATLAS_META.gameVersion, '7052');
+assert.equal(MILI_ATLAS_META.equipmentCount, 183);
+assert.equal(MILI_ATLAS_META.antiqueCount, 26);
+assert.equal(MILI_ATLAS_META.shopCount, 38);
+assert.equal(MILI_ATLAS_META.componentCount, 119);
+assert.equal(MILI_ATLAS_META.bossCount, 9);
+assert.equal(MILI_ATLAS_META.monsterCount, 33);
+assert.equal(MILI_ATLAS_META.npcCount, 16);
+assert.equal(MILI_ATLAS_META.roundCount, 15);
+assert.equal(MILI_ATLAS_META.skillCount, 153);
+assert.equal(MILI_ATLAS_META.cogRouteCount, 8);
+assert.equal(MILI_ATLAS_META.cogNodeCount, 64);
+assert.equal(MILI_ATLAS_META.tipCount, 30);
+assert.equal(MILI_GUIDE_META.handbookBuilt, handbook.meta.built);
+assert.equal(MILI_GUIDE_META.equipmentCount, 183);
+
+const expectedEquipment = handbook.equipment.map((item) => ({
+	...item,
+	img: catalog[item.key as CatalogKey].img,
+}));
+assert.deepEqual(MILI_EQUIPMENT, expectedEquipment, '装备图鉴应与 12-30 快照及目录图标逐项一致');
+assert.equal(MILI_EQUIPMENT.length, 183);
+const equipmentByKey = new Map(MILI_EQUIPMENT.map((item) => [item.key, item]));
+assert.equal(equipmentByKey.size, 183, '装备 key 不应重复');
+assert.equal(MILI_EQUIPMENT.filter((item) => item.kind === 'antique').length, 26);
+assert.equal(MILI_EQUIPMENT.filter((item) => item.kind === 'shop').length, 38);
+assert.equal(MILI_EQUIPMENT.filter((item) => item.kind === 'component').length, 119);
+const npcReward = MILI_EQUIPMENT.filter((item) => item.npcReward);
+assert.deepEqual(npcReward.map((item) => item.name), ['坚毅之件']);
+assert.equal(npcReward[0]!.slots, 4, '坚毅之件按图鉴应为 4 孔');
+assert.equal(npcReward[0]!.heroes.length, 0);
+
+function expectedLeafCount(key: string, seen: Set<string> = new Set()): string[] {
+	if (seen.has(key)) return [];
+	const nextSeen = new Set(seen);
+	nextSeen.add(key);
+	const item = equipmentByKey.get(key);
+	if (!item || !item.recipe || item.recipe.components.length === 0) return [key];
+	let shortest: string[] | null = null;
+	for (const group of item.recipe.components) {
+		const leaves: string[] = [];
+		for (const component of group) {
+			if (component.startsWith('recipe')) continue;
+			leaves.push(...expectedLeafCount(component, nextSeen));
+		}
+		if (leaves.length === 0) leaves.push(key);
+		if (shortest === null || leaves.length < shortest.length) shortest = leaves;
+	}
+	return shortest ?? [key];
+}
+
+let recipeCount = 0;
+let antiqueRecipeCount = 0;
+for (const item of MILI_EQUIPMENT) {
+	assert.ok(item.name.trim(), `${item.key} 缺少中文名`);
+	assert.ok(item.img.trim(), `${item.key} 缺少图标`);
+	assert.ok(item.effect.trim().length > 0 || item.values.length > 0, `${item.name} 缺少效果与属性文本`);
+	assert.ok(item.slots >= 1 && item.slots <= 12, `${item.name} 的镶孔数异常：${item.slots}`);
+	if (item.recipe) {
+		recipeCount += 1;
+		if (item.kind === 'antique') antiqueRecipeCount += 1;
+		for (const group of item.recipe.components) {
+			for (const component of group) {
+				assert.ok(equipmentByKey.has(component), `${item.name} 的配方引用了不存在的组件 ${component}`);
+			}
+		}
+		if (!item.npcReward) {
+			assert.equal(
+				item.slots,
+				expectedLeafCount(item.key).length,
+				`${item.name} 的镶孔数应等于拆到底的散件数`,
+			);
+		}
+	}
+	for (const target of item.buildsInto) {
+		assert.ok(equipmentByKey.has(target), `${item.name} 的升级目标 ${target} 不存在`);
+	}
+}
+assert.ok(recipeCount >= 120, '装备图鉴应给出完整合成配方');
+assert.equal(antiqueRecipeCount, 25, '除奇遇奖励外的 25 件古董都应有合成配方');
+const antiqueEquipment = MILI_EQUIPMENT.filter((item) => item.kind === 'antique' && !item.npcReward);
+const antiquePoolMap = new Map(antiqueEquipment.map((item) => [item.key, new Set(item.heroes)]));
+for (const hero of MILI_HEROES) {
+	const pool = tujian.heroPools[hero.npc]!;
+	const poolKeys = new Set(pool.antiques.map((key) => key.replace(/^item_/, '')));
+	for (const key of pool.antiques) {
+		assert.ok(
+			antiquePoolMap.get(key.replace(/^item_/, ''))?.has(hero.npc),
+			`${hero.name} 的古董池 ${key} 与装备页英雄列表不一致`,
+		);
+	}
+	for (const key of antiquePoolMap.keys()) {
+		if (antiquePoolMap.get(key)?.has(hero.npc)) {
+			assert.ok(poolKeys.has(key), `${hero.name} 的装备页古董 ${key} 不在 12-17 古董池中`);
+		}
+	}
+}
+for (const item of antiqueEquipment) {
+	assert.ok(item.heroes.length >= 5, `${item.name} 应在多个英雄古董池中出现`);
+}
+ok('183 件装备的效果、镶孔、合成配方、升级目标与古董英雄池逐项匹配 12-30 快照');
+
+assert.deepEqual(MILI_HERO_HANDBOOK, handbook.heroes, '英雄手册应与 12-30 快照一致');
+assert.equal(MILI_HERO_HANDBOOK.length, 31);
+assert.deepEqual(
+	[...MILI_HERO_HANDBOOK.map((hero) => hero.npc)].sort(),
+	[...MILI_HEROES.map((hero) => hero.npc)].sort(),
+	'英雄手册必须覆盖全部 31 位可用英雄',
+);
+const unlockCounts = MILI_HERO_HANDBOOK.reduce<Record<string, number>>((counts, hero) => {
+	counts[hero.unlockGroup] = (counts[hero.unlockGroup] ?? 0) + 1;
+	return counts;
+}, {});
+assert.deepEqual(unlockCounts, { new: 2, initial: 8, cogs: 12, story: 9 });
+assert.equal(
+	MILI_HERO_HANDBOOK.reduce((sum, hero) => sum + hero.abilities.length, 0),
+	153,
+	'31 位英雄应包含 153 个改版技能',
+);
+for (const hero of MILI_HERO_HANDBOOK) {
+	assert.ok(hero.abilities.length >= 2, `${hero.name} 的改版技能数量异常`);
+	for (const ability of hero.abilities) {
+		assert.ok(ability.name.trim() && ability.desc.trim(), `${hero.name} 存在空的改版技能说明`);
+	}
+}
+assert.equal(MILI_HERO_HANDBOOK.find((hero) => hero.name === '贝格至友')?.unlockGroup, 'new');
+assert.equal(MILI_HERO_HANDBOOK.find((hero) => hero.name === '破晓辰星')?.unlockGroup, 'new');
+ok('31 位英雄的解锁分组、153 条改版技能说明与 12-30 快照逐项一致');
+
+assert.deepEqual(MILI_STAGES, handbook.stages, '关卡图鉴应与 12-30 快照一致');
+assert.equal(MILI_STAGES.rounds.length, 15);
+assert.deepEqual(
+	MILI_STAGES.rounds.map((round) => round.n),
+	Array.from({ length: 15 }, (_, index) => index + 1),
+	'一局路线应连续覆盖 15 关',
+);
+assert.equal(MILI_STAGES.rounds[0]!.gold, 800);
+assert.equal(MILI_STAGES.rounds[0]!.shopMax, 1000);
+assert.equal(MILI_STAGES.rounds[0]!.encounters.length, 3, '第 1 关应有三条分支遭遇');
+assert.equal(MILI_STAGES.bosses.length, 9);
+assert.equal(MILI_STAGES.bosses.find((boss) => boss.name === '木偶王科里奥克奇')?.hp, 150000);
+assert.equal(MILI_STAGES.bosses.find((boss) => boss.name === '寰宇科里奥克奇')?.minAsc, 3);
+assert.equal(MILI_STAGES.bosses.find((boss) => boss.name === '巅峰法师阿哈利姆')?.hp, 150000);
+for (const boss of MILI_STAGES.bosses) {
+	assert.ok(boss.abilities.length >= 3, `${boss.name} 缺少技能数据`);
+	for (const ability of boss.abilities) {
+		assert.ok(ability.name.trim() && ability.note.trim(), `${boss.name} 存在空的技能说明`);
+	}
+}
+assert.equal(MILI_STAGES.monsters.length, 33);
+assert.equal(MILI_STAGES.monsters[0]!.hp, Math.max(...MILI_STAGES.monsters.map((monster) => monster.hp)));
+assert.equal(MILI_STAGES.npcs.length, 16);
+assert.equal(MILI_STAGES.tools.length, 2);
+assert.equal(MILI_STAGES.asc.length, 6);
+assert.equal(MILI_STAGES.ascRules.length, 5);
+ok('15 关路线、9 位首领技能、33 种怪物、16 位 NPC 与难度规则完整匹配 12-30 快照');
+
+assert.deepEqual(MILI_COGS, handbook.cogs, '齿轮升级树应与 12-30 快照一致');
+assert.equal(MILI_COGS.nodeCount, 64);
+assert.equal(MILI_COGS.unlockHeroCost, 100);
+assert.equal(MILI_COGS.routes.length, 8);
+assert.deepEqual(
+	MILI_COGS.routes.map((route) => route.key),
+	['商店', '资源', '强化', '折扣', '运气', '生存', '进攻', '技能'],
+	'齿轮升级树应保持 8 条路线顺序',
+);
+assert.equal(MILI_COGS.totalPoints, 146);
+assert.equal(
+	MILI_COGS.routes.reduce((sum, route) => sum + route.nodes.length, 0),
+	64,
+	'8 条路线节点之和应为 64',
+);
+for (const route of MILI_COGS.routes) {
+	assert.equal(route.nodes.length, 8, `${route.name} 路线应有 8 个节点`);
+	assert.equal(
+		route.totalCost,
+		route.nodes.reduce((sum, node) => sum + node.cost, 0),
+		`${route.name} 路线总花费应等于节点花费之和`,
+	);
+	for (const node of route.nodes) {
+		assert.ok(node.title.trim() && node.desc.trim(), `${route.name} 存在空的节点说明`);
+	}
+}
+assert.deepEqual(MILI_TIPS, handbook.tips, '实战技巧应与 12-30 快照一致');
+assert.equal(MILI_TIPS.length, 30);
+assert.ok(MILI_TIPS.some((tip) => tip.kind === '秘闻') && MILI_TIPS.some((tip) => tip.kind === '奇技'));
+assert.ok(MILI_TIPS.every((tip) => tip.title.trim() && tip.body.trim() && tip.highlight.trim()));
+ok('64 个齿轮节点、8 条路线、146 点满级与 30 条社区技巧完整匹配 12-30 快照');
+
 {
 	const guide = readFileSync(new URL('../src/components/events/MiliGuide.astro', import.meta.url), 'utf8');
 	const data = readFileSync(new URL('../src/data/miliGuideData.ts', import.meta.url), 'utf8');
@@ -607,6 +829,121 @@ ok('四档强化格式化由共享纯函数统一处理');
 	assert.doesNotMatch(strength, /#[0-9a-f]{3,8}\b|rgba?\(/i, '强度配置不能携带颜色');
 	assert.match(guide, /data-tier=/, '强度颜色应通过语义数据属性选择主题 token');
 	assert.doesNotMatch(guide, /style=\{`--tier-accent/, '页面不能内联梯队颜色');
+
+	const equipmentBrowser = readFileSync(
+		new URL('../src/components/events/MiliEquipmentBrowser.astro', import.meta.url),
+		'utf8',
+	);
+	const equipmentScript = readFileSync(
+		new URL('../src/scripts/miliEquipmentBrowser.ts', import.meta.url),
+		'utf8',
+	);
+	const heroHandbook = readFileSync(
+		new URL('../src/components/events/MiliHeroHandbook.astro', import.meta.url),
+		'utf8',
+	);
+	const heroHandbookScript = readFileSync(
+		new URL('../src/scripts/miliHeroHandbookBrowser.ts', import.meta.url),
+		'utf8',
+	);
+	const souvenirStatus = readFileSync(
+		new URL('../src/lib/miliSouvenirStatus.ts', import.meta.url),
+		'utf8',
+	);
+	const heroUnlock = readFileSync(
+		new URL('../src/lib/miliHeroHandbook.ts', import.meta.url),
+		'utf8',
+	);
+	const stagesGuide = readFileSync(
+		new URL('../src/components/events/MiliStagesGuide.astro', import.meta.url),
+		'utf8',
+	);
+	const cogsGuide = readFileSync(
+		new URL('../src/components/events/MiliCogsGuide.astro', import.meta.url),
+		'utf8',
+	);
+	const tipsBoard = readFileSync(
+		new URL('../src/components/events/MiliTipsBoard.astro', import.meta.url),
+		'utf8',
+	);
+	const atlasData = readFileSync(new URL('../src/data/miliAtlasData.ts', import.meta.url), 'utf8');
+	const atlasBuild = readFileSync(
+		new URL('./buildMiliAtlasData.ts', import.meta.url),
+		'utf8',
+	);
+	const allMiliSources = [guide, equipmentBrowser, equipmentScript, heroHandbook, heroHandbookScript, stagesGuide, cogsGuide, tipsBoard, souvenirCard, browser, souvenirStatus, heroUnlock].join('\n');
+	const renderedMiliSources = [guide, equipmentBrowser, heroHandbook, stagesGuide, cogsGuide, tipsBoard, souvenirCard].join('\n');
+
+	assert.match(guide, /MiliHeroHandbook/, '页面必须接入英雄手册');
+	assert.match(guide, /MiliEquipmentBrowser/, '页面必须接入装备图鉴');
+	assert.match(guide, /MiliStagesGuide/, '页面必须接入关卡与首领图鉴');
+	assert.match(guide, /MiliCogsGuide/, '页面必须接入齿轮升级树');
+	assert.match(guide, /MiliTipsBoard/, '页面必须接入实战技巧');
+	assert.match(guide, /MILI_ATLAS_META/, '页面必须标注详细图鉴的日期与版本');
+	assert.doesNotMatch(guide, /href\s*=\s*["']https?:/, '迷乱奇境页面不能出现第三方跳转链接');
+	assert.doesNotMatch(renderedMiliSources, /target="_blank"/, '迷乱奇境页面不能打开新窗口跳转第三方');
+	assert.doesNotMatch(allMiliSources, /href:\s*['"]https?:\/\//, '来源数据不能保留第三方外链地址');
+	assert.match(guide, /站内阅读/, '页面需明确全程站内阅读');
+	assert.match(guide, /item\.effect/, '完整纪念品图鉴需展示效果文本');
+	assert.match(souvenirCard, /item\.effect/, '热门纪念品卡片需展示效果文本');
+	assert.match(souvenirCard, /souvenirStatusLabel/, '纪念品卡片需复用暂未开放/通用池/专属池状态判断');
+	assert.match(browser, /item\.effect/, '英雄面板纪念品卡片需展示效果文本');
+	assert.match(browser, /souvenirStatusLabel/, '英雄面板需复用共享的专属池/通用池/暂未开放状态判断');
+	assert.match(souvenirStatus, /暂未开放/, '纪念品状态模块需提供暂未开放标签');
+	assert.match(equipmentBrowser, /MILI_EQUIPMENT/, '装备图鉴需消费 183 件装备数据');
+	assert.match(equipmentBrowser, /data-mili-equipment-search/, '装备图鉴需支持搜索');
+	assert.match(equipmentBrowser, /data-mili-equipment-filter/, '装备图鉴需支持按古董/商店/散件筛选');
+	assert.match(equipmentBrowser, /data-mili-equipment-dialog/, '装备图鉴需提供详情弹层');
+	assert.match(equipmentBrowser, /合成配方/, '装备图鉴需展示合成配方');
+	assert.match(equipmentBrowser, /id="mili-equipment-data"/, '装备图鉴需内嵌详情数据');
+	assert.match(equipmentScript, /item\.recipe/, '装备交互脚本需读取并渲染合成配方');
+	assert.match(equipmentScript, /componentChip/, '配方组件需支持继续点开查看');
+	assert.match(equipmentScript, /data-mili-equipment-jump/, '配方组件点击需能跳转到对应装备详情');
+	assert.match(equipmentScript, /item\.values/, '装备详情需展示属性数值');
+	assert.match(equipmentScript, /item\.heroes/, '古董详情需展示可刷到的英雄池');
+	assert.match(equipmentScript, /data-mili-equipment-close/, '装备详情弹层需可关闭');
+	assert.doesNotMatch(equipmentScript, /window\.open|location\.href\s*=/, '装备图鉴不能跳出当前站点');
+	assert.match(heroHandbook, /MILI_HERO_HANDBOOK/, '英雄手册需消费 31 位英雄技能数据');
+	assert.match(heroHandbook, /data-mili-handbook-hero/, '英雄手册需提供英雄切换');
+	assert.match(heroHandbook, /data-mili-handbook-panel/, '英雄手册需提供详情面板');
+	assert.match(heroHandbook, /id="mili-handbook-data"/, '英雄手册需内嵌技能数据');
+	assert.match(heroHandbook, /role="tablist"/, '英雄手册需提供 tablist 语义');
+	assert.match(heroHandbook, /role="tab"/, '英雄按钮需使用 tab 语义');
+	assert.match(heroHandbook, /defaultHeroId/, '英雄手册 SSR 需把默认选中项传给脚本');
+	assert.match(heroHandbookScript, /skill\.desc/, '英雄手册脚本需渲染改版技能说明');
+	assert.match(heroHandbookScript, /skill\.values/, '英雄手册脚本需渲染技能数值');
+	assert.match(equipmentScript, /from '\.\.\/lib\/articleHtml'/, '装备脚本需复用共享 HTML 转义');
+	assert.match(heroHandbookScript, /from '\.\.\/lib\/articleHtml'/, '英雄手册脚本需复用共享 HTML 转义');
+	assert.match(browser, /from '\.\.\/lib\/articleHtml'/, '纪念品脚本需复用共享 HTML 转义');
+	assert.match(heroHandbookScript, /defaultHeroId/, '英雄手册脚本需复用 SSR 的默认选中项');
+	assert.match(heroHandbookScript, /tablist/, '英雄手册方向键需绑定在 tablist 上');
+	assert.doesNotMatch(heroHandbook, /12 月 9 日/, '英雄手册日期需与官方 12 月 10 日口径一致');
+	assert.doesNotMatch(heroHandbookScript, /12 月 9 日/, '英雄手册脚本日期需与官方 12 月 10 日口径一致');
+	assert.match(stagesGuide, /MILI_STAGES/, '关卡区需消费关卡、首领、怪物与 NPC 数据');
+	assert.match(stagesGuide, /id="stages"/, '关卡区需有独立锚点');
+	assert.match(stagesGuide, /rounds\.length/, '关卡区需按数据推导关卡数量');
+	assert.match(stagesGuide, /encounterDuration/, '关卡区需过滤 99999 等占位计时值');
+	assert.match(stagesGuide, /secretText/, '关卡区需展示隐藏关出现概率');
+	assert.match(stagesGuide, /bosses\.map|bossGroups\.map/, '关卡区需逐首领展示技能');
+	assert.match(stagesGuide, /monsters\.map|monsterRows\.map/, '关卡区需展示全部怪物表');
+	assert.match(stagesGuide, /npcs\.map/, '关卡区需展示全部奇遇 NPC');
+	assert.match(cogsGuide, /MILI_COGS/, '齿轮区需消费 64 节点升级树');
+	assert.match(cogsGuide, /MILI_COGS\.routes\.map/, '齿轮区需按 8 条路线展示节点');
+	assert.match(cogsGuide, /146|totalPoints/, '齿轮区需标注 146 点满级');
+	assert.match(cogsGuide, /unlockCostTotal/, '齿轮区需按实际解锁花费汇总所需齿轮');
+	assert.match(cogsGuide, /heroesNeedingUnlock/, '齿轮区需按实际需解锁英雄数量汇总');
+	assert.match(tipsBoard, /MILI_TIPS/, '技巧区需消费 30 条社区技巧');
+	assert.match(tipsBoard, /data-mili-tips-filter/, '技巧区需支持秘闻/奇技筛选');
+	assert.match(atlasData, /export const MILI_EQUIPMENT/, '生成数据需导出装备图鉴');
+	assert.match(atlasData, /export const MILI_HERO_HANDBOOK/, '生成数据需导出英雄手册');
+	assert.match(atlasData, /export const MILI_STAGES/, '生成数据需导出关卡数据');
+	assert.match(atlasData, /export const MILI_COGS/, '生成数据需导出齿轮升级树');
+	assert.match(atlasData, /export const MILI_TIPS/, '生成数据需导出实战技巧');
+	assert.match(atlasBuild, /miliGuideFixtures/, '图鉴生成器应复用共享 fixture 类型');
+	assert.doesNotMatch(atlasBuild, /^interface RawHandbook\b/m, '图鉴生成器不能复制 fixture 类型');
+	for (const source of [equipmentBrowser, equipmentScript, heroHandbook, heroHandbookScript, stagesGuide, cogsGuide, tipsBoard, atlasData, souvenirStatus, heroUnlock]) {
+		assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b|rgba?\(/i, '新增模块不能硬编码颜色');
+	}
 	ok('页面、交互脚本、来源声明与无硬编码颜色约束全部通过');
 }
 

@@ -1,0 +1,145 @@
+---
+import { MILI_ATLAS_META, MILI_EQUIPMENT } from '../../data/miliAtlasData';
+import { MILI_HEROES } from '../../data/miliGuideData';
+
+const heroNameByNpc = new Map(MILI_HEROES.map((hero) => [hero.npc, hero.name]));
+const payload = {
+	equipment: MILI_EQUIPMENT.map((item) => ({
+		...item,
+		heroNames: item.heroes.map((npc) => heroNameByNpc.get(npc) ?? npc),
+	})),
+};
+const payloadJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+
+const kindLabels = {
+	antique: '古董',
+	shop: '商店',
+	component: '组件',
+} as const;
+
+const filters = [
+	{ key: 'all', label: '全部', count: MILI_EQUIPMENT.length },
+	{ key: 'antique', label: '古董', count: MILI_ATLAS_META.antiqueCount },
+	{ key: 'shop', label: '商店', count: MILI_ATLAS_META.shopCount },
+	{ key: 'component', label: '散件', count: MILI_ATLAS_META.componentCount },
+] as const;
+---
+
+<section id="equipment" class="mt-10 scroll-mt-24">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+		<div>
+			<p class="text-xs font-semibold uppercase tracking-[0.18em] text-gold">
+				{MILI_ATLAS_META.equipmentCount} 件装备 · 配方、镶孔与效果
+			</p>
+			<h2 class="mt-2 font-display text-2xl text-cream sm:text-3xl">装备图鉴：从散件一路查到古董</h2>
+			<p class="mt-2 max-w-3xl text-sm leading-6 text-muted">
+				古董、商店装备和合成散件全部摊开：点任意一件查看效果、属性、镶孔数、完整合成路线，以及它在哪些英雄的古董池里。
+				合成配方里的组件也可以继续点开，顺着路线查到底。
+			</p>
+		</div>
+		<div class="shrink-0 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs text-faint">
+			图鉴核对 <span class="text-cream">{MILI_ATLAS_META.built}</span> · 版本 {MILI_ATLAS_META.gameVersion}
+		</div>
+	</div>
+
+	<div class="mt-5 flex flex-col gap-3 rounded-2xl border border-line bg-surface/65 p-3.5 sm:p-4">
+		<div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+			<div class="flex flex-wrap gap-1.5" role="group" aria-label="按装备类别筛选">
+				{
+					filters.map((filter, index) => (
+						<button
+							type="button"
+							data-mili-equipment-filter={filter.key}
+							aria-pressed={index === 0 ? 'true' : 'false'}
+							class:list={[
+								'rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition',
+								index === 0
+									? 'border-gold/60 bg-gold/10 text-gold'
+									: 'border-line bg-ink/35 text-muted hover:border-gold/45 hover:text-cream',
+							]}
+						>
+							{filter.label}
+							<span class="ml-1 tabular-nums opacity-75">{filter.count}</span>
+						</button>
+					))
+				}
+			</div>
+			<div class="flex items-center gap-3">
+				<label class="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-ink/55 px-2.5 py-2 focus-within:border-gold/55 lg:w-72">
+					<span class="text-xs text-faint">搜索</span>
+					<input
+						type="search"
+						data-mili-equipment-search
+						placeholder="装备名称、效果或英文名"
+						class="min-w-0 flex-1 bg-transparent text-xs text-cream outline-none placeholder:text-faint/70"
+					/>
+				</label>
+				<p data-mili-equipment-count class="shrink-0 text-[11px] text-faint tabular-nums">
+					共 {MILI_EQUIPMENT.length} 件
+				</p>
+			</div>
+		</div>
+
+		<div data-mili-equipment-grid class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+			{
+				MILI_EQUIPMENT.map((item) => (
+					<button
+						type="button"
+						data-mili-equipment-card
+						data-key={item.key}
+						data-kind={item.kind}
+						data-search={`${item.name} ${item.nameEn} ${item.key} ${item.effect}`.toLowerCase()}
+						class="group flex min-w-0 items-center gap-2 rounded-xl border border-line bg-surface p-2 text-left transition hover:border-gold/55 hover:bg-surface-2/70"
+					>
+						<img
+							src={item.img}
+							alt={item.name}
+							width="44"
+							height="44"
+							loading="lazy"
+							decoding="async"
+							referrerpolicy="no-referrer"
+							class="h-11 w-11 shrink-0 rounded-lg border border-line/80 bg-ink-2 object-contain p-1"
+						/>
+						<span class="min-w-0 flex-1">
+							<span class="flex items-center gap-1.5">
+								<span class="line-clamp-2 min-w-0 break-words text-xs font-medium leading-4 text-cream">{item.name}</span>
+								{item.kind === 'antique' && (
+									<span class="shrink-0 rounded bg-gold/10 px-1 text-[9px] font-semibold text-gold">
+										{kindLabels[item.kind]}
+									</span>
+								)}
+							</span>
+							<span class="mt-1 flex items-center gap-1 text-[10px] text-faint tabular-nums">
+								<span>{item.npcReward ? '奇遇 NPC' : item.totalCost.toLocaleString('zh-CN')}</span>
+								<span>·</span>
+								<span>{item.slots} 孔</span>
+								<span class="truncate text-faint/75">{kindLabels[item.kind]}</span>
+							</span>
+						</span>
+					</button>
+				))
+			}
+		</div>
+		<p data-mili-equipment-empty hidden class="rounded-xl border border-line bg-ink/30 px-3.5 py-4 text-center text-xs text-faint">
+			没有匹配的装备，换个关键词或切换类别试试。
+		</p>
+		<p class="text-[11px] leading-5 text-faint">
+			镶孔数按“拆到底的散件数”计算，卷轴不计入。古董与活动装备的具体效果以游戏内为准，强度评测与选取率请看本页其他区块。
+		</p>
+	</div>
+
+	<dialog
+		data-mili-equipment-dialog
+		aria-label="装备详情"
+		class="mili-equipment-dialog m-auto max-h-[86vh] w-[min(46rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-cream shadow-2xl backdrop:bg-ink/80"
+	>
+		<div data-mili-equipment-detail></div>
+	</dialog>
+</section>
+
+<script type="application/json" id="mili-equipment-data" set:html={payloadJson} is:inline></script>
+<script>
+	import { initMiliEquipmentBrowser } from '../../scripts/miliEquipmentBrowser';
+	initMiliEquipmentBrowser();
+</script>
