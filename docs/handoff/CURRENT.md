@@ -1,19 +1,19 @@
 ---
 handoff_schema: 1
-updated_at: "2026-12-18T17:06:18+08:00"
+updated_at: "2026-12-31T14:47:18+08:00"
 updated_by: "Codex"
 repo_root: "/Users/jiangwenbin/Documents/mine/hengran/hengran-dota2/site"
 git_available: true
 branch: "develop"
 detached: false
-recorded_head: "4dbb8f0138a36ad429d2debeb7937d6524074f14"
-head_subject: "chore(release): 版本号定为 0.10.0"
+recorded_head: "1c7c58fa4fe337095c120f85bfecc2b3f763c42b"
+head_subject: "docs(handoff): 记录 v0.10.0 发布与线上验收"
 upstream: null
 ahead: 0
 behind: 0
 worktree_dirty: false
 dirty_code_files: []
-dirty_handoff_files: ["docs/handoff/CURRENT.md", "docs/handoff/STATE.md"]
+dirty_handoff_files: ["docs/handoff/CURRENT.md"]
 code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 ---
 
@@ -26,6 +26,8 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 ## Status
 
 2026-12-18，v0.10.0 已发布。版本提交 `4dbb8f0` 已推送到远端 develop 与 main，标签 v0.10.0 已推送，GitHub Release 已创建，生产重建工作流 `50261211096` 成功，Cloudflare Worker 当前版本为 8f2d6e98-ef89-42a3-9f99-e8780653626b。线上 https://dota2.hiwenbin.com/events/mili/ 已通过 HTTP 与 Codex 内置浏览器桌面、移动端验收；本交接文档在发布后单独提交，不改变发布标签指向。
+
+2026-12-31 刷新新会话交接检查点。已完成 Git 状态与交接一致性核对；本次没有重新抓取线上页面、重新部署或重新执行发布验收，下面的发布与线上验收记录均保持 2026-12-18 的实际结果口径。
 
 ## Completed
 
@@ -71,6 +73,7 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 
 - 无发布阻塞。后续若上游热修、英雄池或图鉴变动，需要更新 fixture、人工强度判断与生成数据后重新发布。
 - 本次线上验收使用 Codex 内置浏览器与 390×844 设备模拟，未做实体手机触控测试。
+- 2026-12-18 之后未重新核验线上页面、Cloudflare 当前部署或活动状态；新会话若继续做线上改动，应先重新检查实时状态。
 - 生产构建仍会输出站点已有数据源状态与缓存告警，属于站点持续运行中的上游波动，不影响本次发布成功。
 
 ## Pending
@@ -101,6 +104,7 @@ code_worktree_fingerprint: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495
 - 线上 HTTP：`curl https://dota2.hiwenbin.com/events/mili/` 返回 HTTP 200，Cloudflare 缓存 MISS，HTML 约 1.2 MB，标题正确。
 - 线上 Codex 内置浏览器验收：结构与数据计数正确；玛尔斯、朗戈当前池外样本正常；风行者无样本强化正常；三件空强化纪念品提示正常；1,133 张图片全部加载且 0 破图；控制台无 error/warn；390×844 设备模拟无整页横向溢出。
 - 未验证：实体手机触控、其他页面的逐页回归；本次仅对发布目标活动页和其静态资源做线上验收。
+- 2026-12-31 交接刷新仅核验 Git 与文档状态，未重新执行测试、构建或线上访问。
 
 ## Knowledge Base References
 
