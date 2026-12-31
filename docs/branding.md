@@ -63,4 +63,6 @@ Google Fonts」——这三件事坏掉时页面不会报错，只会静默回�
 
 下面这些**不是**主题色，改主题时不要动：平台品牌色（`src/data/site.ts` 的斗鱼 / 虎牙 /
 B站 / YouTube）、英雄属性色与生命魔法条（`src/lib/heroApi.ts`）、「直播中」的绿色，
-以及英雄详情面板 `#252728 → #101415` 的冷灰渐变（照 DOTA2 官方 DetailsBar 还原的）。
+英雄详情面板 `#252728 → #101415` 的冷灰渐变（照 DOTA2 官方 DetailsBar 还原的），以及 CDEC
+专题的身份强调色 `--color-cdec-senior` / `--color-cdec-mid` / `--color-cdec-student`
+（只用于区分高级导师、中级导师与学员，不参与站点主题梯度）。
